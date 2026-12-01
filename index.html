@@ -572,7 +572,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-01-05";
+const BUILD_ID = "2026-12-01-06";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -15093,6 +15093,11 @@ function renderSideRail(section) {
   if (!el) return;
   const items = [
     { key: "overview", icon: "&#127968;", label: "Home", hint: "Your day at a glance", click: "switchSection('overview')" },
+    ...(employeesListId ? [
+      { grp: "My Info" },
+      { key: "team", icon: "&#128101;", label: "My Team", hint: "Roster & org chart", click: "openMyTeam()" },
+      { key: "profile", icon: "&#128100;", label: "My Profile", hint: "My records & leave", click: "openMyProfile()" }
+    ] : []),
     { grp: "Library" },
     { key: "docs", icon: "&#128193;", label: "Document Repository", hint: "Policies & files", click: "switchSection('docs')" },
     { key: "handbook", icon: "&#128214;", label: "Employee Handbook", hint: "Company rules & benefits", click: "window.open('handbook.html','_blank','noopener')" },
@@ -15111,9 +15116,7 @@ function renderTabs() {
     { key: "tasks", label: "My Tasks", icon: "&#9989;", hint: "Deadlines & calendar", click: "switchSection('tasks')", badge: taskAlertBadgeCount() },
     { key: "hub", label: "Work Hub", icon: "&#128270;", hint: "What needs my action", click: "switchSection('hub')", badge: hubBadgeCount() + hubSevere() },
     { key: "requests", label: "Requests", icon: "&#10133;", hint: "Submit & track requests", click: "switchSection('requests')" },
-    { key: "org", label: "Organization", icon: "&#127970;", hint: "Teams & directory", click: "switchSection('org')", hidden: !employeesListId },
-    { key: "team", label: "My Team", icon: "&#128101;", hint: "Roster & org chart", click: "openMyTeam()", hidden: !employeesListId },
-    { key: "profile", label: "My Profile", icon: "&#128100;", hint: "My records & leave", click: "openMyProfile()", hidden: !employeesListId }
+    { key: "org", label: "Organization", icon: "&#127970;", hint: "Teams & directory", click: "switchSection('org')", hidden: !employeesListId }
   ].filter(n => !n.hidden);
   document.getElementById("mainNav").innerHTML = navItems.map(n =>
     `<div class="tab ${n.key === section ? "active" : ""}" onclick="${n.click}"><span class="nav-ic">${n.icon}</span><span class="nav-tx">${escapeHtml(n.label)}<small>${escapeHtml(n.hint)}</small></span>${n.badge > 0 ? `<span class="req-badge">${n.badge}</span>` : ""}</div>`
