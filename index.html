@@ -181,6 +181,19 @@
   .rq-more { margin: 28px 0 0; }
   @media (max-width: 1000px) { .rq-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 680px) { .rq-cols { grid-template-columns: 1fr; } }
+  .rq-hub { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
+  @media (max-width: 760px) { .rq-hub { grid-template-columns: 1fr; } }
+  .rq-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  .rq-box h4 { margin: 0 0 10px; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+  .rq-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
+  .rq-tile { text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; color: var(--text); cursor: pointer; font: inherit; }
+  .rq-tile:hover:not(.soon) { border-color: var(--accent); }
+  .rq-tile.soon { opacity: .55; cursor: default; }
+  .rq-q { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 10px; background: var(--surface); margin-bottom: 6px; cursor: pointer; border: 1px solid transparent; }
+  .rq-q:hover { border-color: var(--accent); }
+  .rq-lg { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 12.5px; }
+  .rq-lg:first-of-type { border-top: 0; } .rq-lg small { margin-left: auto; color: var(--text3); white-space: nowrap; }
+  .rq-pn.t-mp { --c: #22c55e; } .rq-pn.t-rev { --c: #ef4444; } .rq-pn.t-data { --c: #4f7cff; } .rq-pn.t-case { --c: #f59e0b; } .rq-pn.t-sup { --c: #8b5cf6; }
   .req-badge { background: var(--red, #ef4444); color: #fff; border-radius: 10px; font-size: 10px; font-weight: 700; padding: 1px 7px; margin-left: 6px; }
   .req-todo { border-color: var(--accent); }
   .req-todo-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; cursor: pointer; }
@@ -599,7 +612,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-01-10";
+const BUILD_ID = "2026-12-01-11";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -9161,6 +9174,52 @@ function openMpList(scope) {
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
 }
+// ── Manpower Change hub (Requests → HR / Admin) ──────────────────────────────
+function openMpHub() {
+  if (!mpIsHR()) return;
+  hrView = { mode: "mpHub" };
+  document.getElementById("hrModal").classList.add("open");
+  renderHRModal();
+}
+function mpHubPending() {
+  return (manpowerRequests || []).filter(r => r.status === "Pending" || (r.status === "Approved" && mpIsDue(r)) || (r.status === "Scheduled" && mpIsDue(r)));
+}
+function renderMpHub(box) {
+  box.style.width = "min(980px, 96vw)";
+  const pend = manpowerRequestsListId ? mpHubPending() : [];
+  const recent = (allPositionHistory || []).slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, 8);
+  const tile = (icon, title, desc, onclick, soon) => `<div role="button" class="rq-tile${soon ? " soon" : ""}" ${soon || !onclick ? "" : `onclick="${onclick}"`}>
+      <div class="rq-dot" style="--c:var(--accent); width:34px; height:34px; font-size:17px; margin-bottom:8px;">${icon}</div>
+      <b style="display:block; font-size:13.5px;">${escapeHtml(title)}${soon ? ` <span class="req-tag">Coming soon</span>` : ""}</b>
+      <small style="color:var(--text3); font-size:12px;">${escapeHtml(desc)}</small></div>`;
+  const side = [typeof mpsCard === "function" ? mpsCard() : null, ...(typeof qrReviewCards === "function" ? qrReviewCards() : [])].filter(c => c && c.onclick);
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:4px;">
+      <div><h3 style="margin-bottom:2px;">Manpower Change</h3><div style="font-size:12px; color:var(--text2);">Who joins, moves, grows and leaves — in one place.</div></div>
+      <button class="btn btn-secondary" onclick="closeHRModal()" style="padding:4px 10px;">✕</button>
+    </div>
+    <div class="rq-hub">
+      <div>
+        <div class="rq-box"><h4>Start a change</h4><div class="rq-tiles">
+          ${tile("&#10133;", "Add new hire", "Create the employee record with team, position and start date", employeesListId ? "closeHRModal(); openAddEmployeeForm()" : "")}
+          ${tile("&#128256;", "Change team", "Managers request it; you approve and apply on the effective date", manpowerRequestsListId ? "openMpList('review')" : "")}
+          ${tile("&#128682;", "Resignations", "Notices filed by managers — process on the last day", manpowerRequestsListId ? "openMpList('review')" : "")}
+          ${tile("&#11014;&#65039;", "Promotion", "Apply approved recommendations on the effective date", "", true)}
+          ${tile("&#128176;", "Salary change", "Apply approved recommendations on the effective date", "", true)}
+        </div></div>
+        <div class="rq-box"><h4>Recent changes</h4>
+          ${recent.length ? recent.map(h => `<div class="rq-lg"><b>${escapeHtml(h.employeeName || "")}</b><span style="color:var(--text2);">${escapeHtml(String(h.description || "").slice(0, 90))}</span><small>${escapeHtml(dateOnly(h.date) || "")}</small></div>`).join("") : `<div style="color:var(--text3); font-size:12.5px;">No changes logged yet.</div>`}
+        </div>
+      </div>
+      <div>
+        <div class="rq-box"><h4>Needs action ${pend.length ? `<span class="req-badge" style="margin-left:0;">${pend.length}</span>` : ""}</h4>
+          ${pend.length ? pend.map(r => { const st = mpStatusInfo(r); return `<div class="rq-q" onclick="openMpDetail('${r.itemId}')"><div style="min-width:0;"><b style="font-size:13px;">${escapeHtml(mpSummary(r))}</b><small style="display:block; color:var(--text3);">${escapeHtml(r.refNo || "")} · ${escapeHtml(st.text || r.status)}</small></div><span style="margin-left:auto; color:var(--text3);">›</span></div>`; }).join("") : `<div style="color:var(--text3); font-size:12.5px;">✓ Nothing waiting.</div>`}
+          <div style="margin-top:8px;"><a style="color:var(--accent); cursor:pointer; font-size:12.5px;" onclick="openMpList('review')">See all requests</a></div>
+        </div>
+        ${side.length ? `<div class="rq-box"><h4>Also here</h4>${side.map(c => `<div class="rq-q" onclick="${c.onclick}"><div><b style="font-size:13px;">${escapeHtml(c.title)}</b>${c.desc ? `<small style="display:block; color:var(--text3);">${escapeHtml(c.desc)}</small>` : ""}</div><span style="margin-left:auto; color:var(--text3);">›</span></div>`).join("")}</div>` : ""}
+      </div>
+    </div>`;
+}
 function openMpDetail(itemId) {
   hrView = { mode: "mpDetail", caseId: itemId };
   document.getElementById("hrModal").classList.add("open");
@@ -14354,6 +14413,7 @@ function renderHRModal() {
   if (hrView.mode === "srDetail") { renderSrDetail(box); return; }
   if (hrView.mode === "mpNew") { renderMpNewForm(box); return; }
   if (hrView.mode === "mpList") { renderMpList(box); return; }
+  if (hrView.mode === "mpHub") { renderMpHub(box); return; }
   if (hrView.mode === "mpDetail") { renderMpDetail(box); return; }
   if (hrView.mode === "qfBoard") { renderQfBoard(box); return; }
   if (hrView.mode === "qrBoard") { renderQrBoard(box); return; }
@@ -15408,6 +15468,28 @@ function renderRequestsInbox() {
   </div>`;
 }
 
+function renderHrPanels(hr) {
+  const hubCard = { icon: "&#128101;", title: "Manpower Change", desc: "New hire \u00b7 Team change \u00b7 Resignation \u00b7 review manager requests", onclick: (manpowerRequestsListId || employeesListId) ? "openMpHub()" : "", badge: manpowerRequestsListId ? mpHubPending().length : 0 };
+  const map = {
+    "Manpower Requests": null, "Manpower Change": null,
+    "Manpower Status": "mp", "Quarterly Recommendation Review": "rev", "Quarterly Feedback / Recommendation": "rev",
+    "Employee Directory": "data", "Leave & Sick Status": "data", "HR Report": "data", "Attendance Adjustment": "data", "KPI Entry": "data",
+    "NTE / Coaching / PIP Cases": "case", "Recognition Requests": "case",
+    "Service Requests": "sup", "IT Inventory": "sup"
+  };
+  const g = { mp: [hubCard], rev: [], data: [], case: [], sup: [] };
+  hr.forEach(c => {
+    if (!c || !c.title) return;
+    const k = c.title in map ? map[c.title] : "sup";
+    if (k) g[k].push(c);
+  });
+  const cols = [
+    [reqTopic("t-mp", "Manpower", "People coming, moving and leaving", g.mp), reqTopic("t-rev", "Reviews", "Quarterly cycle", g.rev)],
+    [reqTopic("t-data", "People Data", "Records and reports", g.data)],
+    [reqTopic("t-case", "Cases", "Discipline, coaching and recognition", g.case), reqTopic("t-sup", "Support & Assets", "Company requests and equipment", g.sup)]
+  ].map(c => c.filter(Boolean).join("")).filter(Boolean);
+  return `<div style="font-size:13px; font-weight:700; color:var(--text3); margin:0 0 10px;">HR / Admin</div><div class="rq-cols">${cols.map(c => `<div class="rq-col">${c}</div>`).join("")}</div>`;
+}
 function renderRequests() {
   const isMgmt = canDraftNte(); // APM or higher
   const isHR = canAccessHR || isPermissionAdmin;
@@ -15462,7 +15544,7 @@ function renderRequests() {
   const tTeam = isMgmt ? reqTopic("t-team", "Team & Work", "Headcount, tasks and numbers", pick("Manpower Request", "General Task Request", "KPI Entry")) : (!isHR && evalKpi.length ? reqTopic("t-team", "Team & Work", "KPI entry", evalKpi) : "");
   // three balanced columns: Help + Coaching | Evaluation | Team & Work
   const cols = [[tHelp, tCoach], [tEval], [tTeam]].map(c => c.filter(Boolean).join("")).filter(Boolean);
-  const adminBlocks = `${isHR ? reqGroup("HR / Admin", "HR and administrators", hr) : (qrReviewCards().length ? reqGroup("Review", "Quarterly Recommendation reviewers", qrReviewCards()) : "")}
+  const adminBlocks = `${isHR ? renderHrPanels(hr) : (qrReviewCards().length ? reqGroup("Review", "Quarterly Recommendation reviewers", qrReviewCards()) : "")}
     ${!isHR && itCards().length ? reqGroup("IT", "IT team", itCards()) : ""}`;
   return `<div style="max-width:none; margin:0 auto;">
     <h2 style="margin:4px 0 18px;">Requests</h2>
