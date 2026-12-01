@@ -572,7 +572,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-01-06";
+const BUILD_ID = "2026-12-01-07";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -15095,8 +15095,8 @@ function renderSideRail(section) {
     { key: "overview", icon: "&#127968;", label: "Home", hint: "Your day at a glance", click: "switchSection('overview')" },
     ...(employeesListId ? [
       { grp: "My Info" },
-      { key: "team", icon: "&#128101;", label: "My Team", hint: "Roster & org chart", click: "openMyTeam()" },
-      { key: "profile", icon: "&#128100;", label: "My Profile", hint: "My records & leave", click: "openMyProfile()" }
+      { key: "profile", icon: "&#128100;", label: "My Profile", hint: "My records & leave", click: "openMyProfile()" },
+      { key: "team", icon: "&#128101;", label: "My Team", hint: "Roster & org chart", click: "openMyTeam()" }
     ] : []),
     { grp: "Library" },
     { key: "docs", icon: "&#128193;", label: "Document Repository", hint: "Policies & files", click: "switchSection('docs')" },
