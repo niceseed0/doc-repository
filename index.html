@@ -599,7 +599,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-01-09";
+const BUILD_ID = "2026-12-01-10";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -12000,7 +12000,7 @@ function renderWorkHub() {
   const needsHtml = needs.length ? needs.slice(0, 20).map(r => hubRow(hubUrgChip(r.level) || `<span class="hub-chip">To do</span>`, r.title, r.sub, "", r.click)).join("") + (needs.length > 20 ? `<div class="hub-hint">+ ${needs.length - 20} more</div>` : "") : `<div class="hub-hint" style="color:var(--green);">&#10003; Nothing needs your action.</div>`;
   const waitHtml = waiting.length ? waiting.slice(0, 8).map(r => hubRow(`<span class="hub-chip">${escapeHtml(r.label)}</span>`, r.title, `${r.ref} · ${r.text}`, "", r.click)).join("") : `<div class="hub-hint">Nothing of yours is waiting on someone else.</div>`;
   const remHtml = hubMyReminders().map(r => `<div class="hub-row" style="border-left:3px solid var(--accent);"><span class="hub-chip">Reminder</span><div class="hub-grow" ${(() => { const [t, i] = r.key.split(/:(.*)/); const c = hubOpenCall(t, i); return c ? `onclick="${c}" style="cursor:pointer;"` : ""; })()}><div class="hub-t">${escapeHtml(r.title)}</div><div class="hub-s">from ${escapeHtml(r.fromName)} · ${escapeHtml(dateOnly(r.created) || "")}</div></div><button class="btn btn-secondary btn-sm" onclick="hubDismissReminder('${jsAttrEscape(r.itemId)}')">Dismiss</button></div>`).join("");
-  return `<div style="max-width:1280px; margin:0 auto;">
+  return `<div style="max-width:none; margin:0 auto;">
     <style>
       .hub-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:16px; }
       .hub-kpi { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 14px; }
@@ -15464,7 +15464,7 @@ function renderRequests() {
   const cols = [[tHelp, tCoach], [tEval], [tTeam]].map(c => c.filter(Boolean).join("")).filter(Boolean);
   const adminBlocks = `${isHR ? reqGroup("HR / Admin", "HR and administrators", hr) : (qrReviewCards().length ? reqGroup("Review", "Quarterly Recommendation reviewers", qrReviewCards()) : "")}
     ${!isHR && itCards().length ? reqGroup("IT", "IT team", itCards()) : ""}`;
-  return `<div style="max-width:1280px; margin:0 auto;">
+  return `<div style="max-width:none; margin:0 auto;">
     <h2 style="margin:4px 0 18px;">Requests</h2>
     ${renderRequestsInbox()}
     <div class="rq-cols">${cols.map(c => `<div class="rq-col">${c}</div>`).join("")}</div>
@@ -15578,7 +15578,7 @@ function renderTodoBoard() {
 }
 
 function renderMyTasks() {
-  return `<div style="max-width:1500px; margin:0 auto;">
+  return `<div style="max-width:none; margin:0 auto;">
     <h2 style="margin:4px 0 18px;">My Tasks</h2>
     ${renderReportsOverviewRow()}
     ${renderCalendar()}
