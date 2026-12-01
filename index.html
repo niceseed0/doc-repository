@@ -417,7 +417,27 @@
   /* nav: no visible scrollbar; hints only when there is room for them */
   .tabs-wrapper { scrollbar-width: none; -ms-overflow-style: none; }
   .tabs-wrapper::-webkit-scrollbar { display: none; }
-  @media (max-width: 2100px) { .main-nav .nav-tx small { display: none; } .main-nav .tab { padding: 12px 14px; } .main-nav .tabs, .tabs.main-nav { justify-content: flex-start; } }
+  @media (max-width: 1100px) { .main-nav .nav-tx small { display: none; } .main-nav .tab { padding: 12px 14px; } }
+  /* left icon rail */
+  #app { padding-left: 64px; }
+  .side-rail { position: fixed; top: 0; left: 0; bottom: 0; width: 64px; z-index: 150; background: var(--surface); border-right: 1px solid var(--border); padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; transition: width .18s ease; }
+  .side-rail:hover, .side-rail:focus-within { width: 236px; box-shadow: 16px 0 40px -20px rgba(0,0,0,.6); }
+  .rail-btn { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 6px; border-radius: 12px; border: 0; background: none; color: var(--text2); font: 600 13px 'Inter', sans-serif; white-space: nowrap; text-align: left; width: 100%; cursor: pointer; }
+  .rail-btn:hover { background: var(--surface2); color: var(--text); }
+  .rail-btn.on { background: rgba(79,124,255,.14); color: var(--text); }
+  .rail-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; background: var(--surface2); flex: none; }
+  .rail-btn.on .rail-ic { background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+  .rail-tx { opacity: 0; transition: opacity .12s; line-height: 1.2; }
+  .rail-tx small { display: block; font-weight: 400; font-size: 11px; color: var(--text3); }
+  .rail-grp { font-size: 11px; color: var(--text3); padding: 14px 8px 2px; opacity: 0; transition: opacity .15s; white-space: nowrap; height: 32px; }
+  .side-rail:hover .rail-tx, .side-rail:focus-within .rail-tx, .side-rail:hover .rail-grp, .side-rail:focus-within .rail-grp { opacity: 1; }
+  @media (max-width: 760px) {
+    #app { padding-left: 0; padding-bottom: 62px; }
+    .side-rail { top: auto; right: 0; width: 100%; height: 58px; flex-direction: row; justify-content: space-around; padding: 6px 8px; border-right: 0; border-top: 1px solid var(--border); }
+    .side-rail:hover, .side-rail:focus-within { width: 100%; box-shadow: none; }
+    .rail-grp, .rail-tx { display: none; }
+    .rail-btn { width: auto; height: 46px; }
+  }
 </style>
 </head>
 <body>
@@ -435,6 +455,7 @@
 </div>
 
 <div id="app" style="display:none">
+  <nav id="sideRail" class="side-rail" aria-label="Library and learning"></nav>
   <div id="testModeBanner" style="display:none"></div>
   <div class="sticky-top-group">
   <div class="header">
@@ -550,7 +571,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-01-02";
+const BUILD_ID = "2026-12-01-03";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -15064,23 +15085,38 @@ function itemsForTab(tabKey) {
   return allItems.filter(it => it.values[groupField] === tabKey && !isTrashed(it));
 }
 
+// Left icon rail: Home + reference/learning pages (expands on hover).
+function renderSideRail(section) {
+  const el = document.getElementById("sideRail");
+  if (!el) return;
+  const items = [
+    { key: "overview", icon: "&#127968;", label: "Home", hint: "Your day at a glance", click: "switchSection('overview')" },
+    { grp: "Library" },
+    { key: "docs", icon: "&#128193;", label: "Document Repository", hint: "Policies & files", click: "switchSection('docs')" },
+    { key: "handbook", icon: "&#128214;", label: "Employee Handbook", hint: "Company rules & benefits", click: "window.open('handbook.html','_blank','noopener')" },
+    { grp: "Learning" },
+    { key: "training", icon: "&#127891;", label: "New Hire Training", hint: "10-day onboarding", click: "window.open('training.html','_blank','noopener')" },
+    { key: "istqb", icon: "&#129514;", label: "ISTQB Training", hint: "Study guide & mock exams", click: "window.open('istqb.html','_blank','noopener')" }
+  ];
+  el.innerHTML = items.map(n => n.grp
+    ? `<div class="rail-grp">${n.grp}</div>`
+    : `<button type="button" class="rail-btn ${n.key === section ? "on" : ""}" onclick="${n.click}" title="${escapeAttr(n.label)}"><span class="rail-ic">${n.icon}</span><span class="rail-tx">${escapeHtml(n.label)}<small>${escapeHtml(n.hint)}</small></span></button>`
+  ).join("");
+}
 function renderTabs() {
   const section = currentSection();
   const navItems = [
-    { key: "overview", label: "Home", icon: "&#127968;", hint: "Your day at a glance", click: "switchSection('overview')" },
     { key: "tasks", label: "My Tasks", icon: "&#9989;", hint: "Deadlines & calendar", click: "switchSection('tasks')", badge: taskAlertBadgeCount() },
     { key: "hub", label: "Work Hub", icon: "&#128270;", hint: "What needs my action", click: "switchSection('hub')", badge: hubBadgeCount() + hubSevere() },
     { key: "requests", label: "Requests", icon: "&#10133;", hint: "Submit & track requests", click: "switchSection('requests')" },
     { key: "org", label: "Organization", icon: "&#127970;", hint: "Teams & directory", click: "switchSection('org')", hidden: !employeesListId },
     { key: "team", label: "My Team", icon: "&#128101;", hint: "Roster & org chart", click: "openMyTeam()", hidden: !employeesListId },
-    { key: "profile", label: "My Profile", icon: "&#128100;", hint: "My records & leave", click: "openMyProfile()", hidden: !employeesListId },
-    { key: "docs", label: "Document Repository", icon: "&#128193;", hint: "Policies & files", click: "switchSection('docs')" },
-    { key: "istqb", label: "ISTQB Training", icon: "&#129514;", hint: "Study guide & mock exams", click: "window.open('istqb.html','_blank','noopener')" },
-    { key: "training", label: "New Hire Training", icon: "&#127891;", hint: "10-day onboarding", click: "window.open('training.html','_blank','noopener')" }
+    { key: "profile", label: "My Profile", icon: "&#128100;", hint: "My records & leave", click: "openMyProfile()", hidden: !employeesListId }
   ].filter(n => !n.hidden);
   document.getElementById("mainNav").innerHTML = navItems.map(n =>
     `<div class="tab ${n.key === section ? "active" : ""}" onclick="${n.click}"><span class="nav-ic">${n.icon}</span><span class="nav-tx">${escapeHtml(n.label)}<small>${escapeHtml(n.hint)}</small></span>${n.badge > 0 ? `<span class="req-badge">${n.badge}</span>` : ""}</div>`
   ).join("");
+  renderSideRail(section);
 
   const tabsEl = document.getElementById("tabs");
   const subWrap = document.getElementById("subTabsWrapper");
