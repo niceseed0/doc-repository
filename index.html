@@ -572,7 +572,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-01-04";
+const BUILD_ID = "2026-12-01-05";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -15357,7 +15357,6 @@ function renderRequests() {
     ...srEmployeeCards(),
     ...srAssignedCard(),
     mrCard(),
-    { icon: "&#128214;", title: "View Employee Handbook", desc: "Open the Employee Handbook in a new tab.", onclick: "window.open('handbook.html','_blank','noopener')" },
     ...(generalTasksListId && myGeneralTaskAssignments().length ? [{ icon: "&#128203;", title: "My Task Assignments", desc: "Tasks assigned to you — acknowledge, decline, or submit.", onclick: "openGeneralTaskList(false)", badge: myPendingGeneralTasks().length }] : [])
   ];
   const management = [
