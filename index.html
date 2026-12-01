@@ -17,7 +17,7 @@
   }
 </script>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&display=swap');
 
   :root {
     --bg: #0f1117;
@@ -376,6 +376,45 @@
     .form-row { grid-template-columns: 1fr; }
     .header-actions .btn span { display: none; }
   }
+  /* ── Visual refresh (2026-12): display font, hero, Today strip, nav with icons, softer cards ── */
+  .home-hero-title, .welcome-card h2, .ts-hd b, .ts-n, .logo-text h1 { font-family: 'Bricolage Grotesque', 'Inter', sans-serif; }
+  .welcome-card { border-radius: 16px; box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 10px 30px -16px rgba(0,0,0,.55); }
+  html[data-theme="light"] .welcome-card { box-shadow: 0 1px 2px rgba(20,30,70,.06), 0 10px 24px -16px rgba(20,30,70,.2); }
+  .welcome-card h2 { font-size: 19px; letter-spacing: -.2px; }
+  .main-nav .tab { display: flex; align-items: center; gap: 9px; padding: 10px 16px; font-weight: 600; }
+  .main-nav .nav-ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 14px; background: var(--surface2); flex: none; }
+  .main-nav .tab.active .nav-ic { background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+  .main-nav .nav-tx { display: block; line-height: 1.2; }
+  .main-nav .nav-tx small { display: block; font-size: 10.5px; font-weight: 400; color: var(--text3); margin-top: 1px; }
+  .main-nav .tab.active .nav-tx small { color: var(--text2); }
+  .home-hero { position: relative; margin: 4px 0 18px; padding: 24px 26px; border-radius: 20px; border: 1px solid var(--border); overflow: hidden;
+    background: radial-gradient(800px 240px at 88% -30%, rgba(109,139,255,.26), transparent 62%), radial-gradient(520px 220px at 6% 130%, rgba(167,139,250,.16), transparent 62%), var(--surface); }
+  .home-hero-title { font-size: 32px; font-weight: 800; line-height: 1.12; letter-spacing: -.7px; }
+  .home-hero-sub { margin: 6px 0 16px; color: var(--text2); font-size: 14.5px; }
+  .home-hero-sub strong { color: var(--text); }
+  .home-hero-status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+  .today-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 18px; }
+  .today-strip.two { grid-template-columns: repeat(2, 1fr); }
+  .ts-box { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; box-shadow: 0 10px 30px -18px rgba(0,0,0,.55); }
+  .ts-box::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--c); }
+  .ts-hd { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .ts-hd b { font-size: 16px; font-weight: 700; }
+  .ts-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; background: color-mix(in srgb, var(--c) 16%, transparent); }
+  .ts-n { margin-left: auto; font-size: 30px; font-weight: 800; line-height: 1; color: var(--c); }
+  .ts-it { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin: 0 -10px; border-radius: 10px; color: var(--text2); cursor: pointer; }
+  .ts-it:hover { background: var(--surface2); color: var(--text); }
+  .ts-t { flex: 1; min-width: 0; font-size: 13px; line-height: 1.3; }
+  .ts-t small { display: block; font-size: 11px; color: var(--text3); margin-top: 1px; }
+  .ts-chip { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); border-radius: 6px; padding: 0 7px; white-space: nowrap; }
+  .ts-a { font-size: 12px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+  .ts-more { font-size: 12px; font-weight: 600; color: var(--accent); padding: 6px 0 0; cursor: pointer; }
+  .ts-clear { color: var(--green); font-weight: 600; font-size: 13px; padding: 8px 0; }
+  .ts-req { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ts-req button { background: var(--surface2); border: 1px solid var(--border); border-radius: 11px; padding: 10px; text-align: left; font: 600 12.5px 'Inter', sans-serif; color: var(--text); display: flex; gap: 8px; align-items: center; cursor: pointer; transition: border-color .15s, transform .15s; }
+  .ts-req button:hover { border-color: var(--accent); transform: translateY(-1px); }
+  @media (max-width: 960px) { .today-strip, .today-strip.two { grid-template-columns: 1fr; } .home-hero-title { font-size: 26px; } }
+  @media (prefers-reduced-motion: reduce) { .ts-req button { transition: none; } }
+  @media (max-width: 1500px) { .main-nav .nav-tx small { display: none; } .main-nav .tab { padding: 12px 14px; } }
 </style>
 </head>
 <body>
@@ -508,7 +547,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-11-25-01";
+const BUILD_ID = "2026-12-01-01";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -15025,19 +15064,19 @@ function itemsForTab(tabKey) {
 function renderTabs() {
   const section = currentSection();
   const navItems = [
-    { key: "overview", label: "Home", click: "switchSection('overview')" },
-    { key: "org", label: "Organization", click: "switchSection('org')", hidden: !employeesListId },
-    { key: "profile", label: "My Profile", click: "openMyProfile()", hidden: !employeesListId },
-    { key: "team", label: "My Team", click: "openMyTeam()", hidden: !employeesListId },
-    { key: "hub", label: "Work Hub", click: "switchSection('hub')", badge: hubBadgeCount() + hubSevere() },
-    { key: "tasks", label: "My Tasks", click: "switchSection('tasks')", badge: taskAlertBadgeCount() },
-    { key: "requests", label: "Requests", click: "switchSection('requests')" },
-    { key: "docs", label: "Document Repository", click: "switchSection('docs')" },
-    { key: "istqb", label: "ISTQB Training", click: "window.open('istqb.html','_blank','noopener')" },
-    { key: "training", label: "New Hire Training", click: "window.open('training.html','_blank','noopener')" }
+    { key: "overview", label: "Home", icon: "&#127968;", hint: "Your day at a glance", click: "switchSection('overview')" },
+    { key: "tasks", label: "My Tasks", icon: "&#9989;", hint: "Deadlines & calendar", click: "switchSection('tasks')", badge: taskAlertBadgeCount() },
+    { key: "hub", label: "Work Hub", icon: "&#128270;", hint: "What needs my action", click: "switchSection('hub')", badge: hubBadgeCount() + hubSevere() },
+    { key: "requests", label: "Requests", icon: "&#10133;", hint: "Submit & track requests", click: "switchSection('requests')" },
+    { key: "org", label: "Organization", icon: "&#127970;", hint: "Teams & directory", click: "switchSection('org')", hidden: !employeesListId },
+    { key: "team", label: "My Team", icon: "&#128101;", hint: "Roster & org chart", click: "openMyTeam()", hidden: !employeesListId },
+    { key: "profile", label: "My Profile", icon: "&#128100;", hint: "My records & leave", click: "openMyProfile()", hidden: !employeesListId },
+    { key: "docs", label: "Document Repository", icon: "&#128193;", hint: "Policies & files", click: "switchSection('docs')" },
+    { key: "istqb", label: "ISTQB Training", icon: "&#129514;", hint: "Study guide & mock exams", click: "window.open('istqb.html','_blank','noopener')" },
+    { key: "training", label: "New Hire Training", icon: "&#127891;", hint: "10-day onboarding", click: "window.open('training.html','_blank','noopener')" }
   ].filter(n => !n.hidden);
   document.getElementById("mainNav").innerHTML = navItems.map(n =>
-    `<div class="tab ${n.key === section ? "active" : ""}" onclick="${n.click}">${escapeHtml(n.label)}${n.badge > 0 ? `<span class="req-badge">${n.badge}</span>` : ""}</div>`
+    `<div class="tab ${n.key === section ? "active" : ""}" onclick="${n.click}"><span class="nav-ic">${n.icon}</span><span class="nav-tx">${escapeHtml(n.label)}<small>${escapeHtml(n.hint)}</small></span>${n.badge > 0 ? `<span class="req-badge">${n.badge}</span>` : ""}</div>`
   ).join("");
 
   const tabsEl = document.getElementById("tabs");
@@ -16723,11 +16762,11 @@ function renderGreeting() {
   const firstName = me && me.name ? me.name.split(" ")[0] : null;
   const msgs = homeGreetingMessages();
   const tail = msgs.length ? msgs.join(" ") : HOME_TEXT.defaultByPart[greetingPart()];
-  return `<div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin-bottom:6px;">
-      <span style="font-size:22px; font-weight:700;">${HOME_TEXT.hello}${firstName ? ", " + escapeHtml(firstName) : ""} &#128075;</span>
-      <span id="homeStatusLine" style="display:contents;">${homeStatusLineHtml()}</span>
-    </div>
-    <div style="font-size:14px; color:var(--text2); margin-bottom:20px;"><strong style="color:var(--text);">${greetingTimeOfDay()}.</strong> ${escapeHtml(tail)}</div>`;
+  return `<div class="home-hero">
+    <div class="home-hero-title">${HOME_TEXT.hello}${firstName ? ", " + escapeHtml(firstName) : ""} &#128075;</div>
+    <div class="home-hero-sub"><strong>${greetingTimeOfDay()}.</strong> ${escapeHtml(tail)}</div>
+    <div class="home-hero-status"><span id="homeStatusLine" style="display:contents;">${homeStatusLineHtml()}</span></div>
+  </div>`;
 }
 
 function scheduleComingSoonBox(icon, title, desc) {
@@ -17588,10 +17627,42 @@ function renderOrganization() {
   return `<div class="welcome-grid">${renderOrgChart()}${renderPeopleDirectory()}</div>`;
 }
 
+// "Today" strip under the greeting: what to do, what to review, what can be requested.
+// Reuses the Work Hub data (hubNeedsAction): rows with a deadline level are "To do",
+// rows waiting on my decision/signature are "To review".
+function todayStripBox(title, icon, color, rows, emptyText, moreClick) {
+  const MAX = 3;
+  const body = rows.length
+    ? rows.slice(0, MAX).map(r => `<div class="ts-it" ${r.click ? `onclick="${r.click}"` : ""}><span class="ts-t">${escapeHtml(r.title)}${r.sub ? `<small>${escapeHtml(r.sub)}</small>` : ""}</span>${r.level === "due" ? `<em class="ts-chip">Due</em>` : r.level === "d1" ? `<em class="ts-chip">Tomorrow</em>` : ""}<span class="ts-a">Open &rarr;</span></div>`).join("")
+      + (rows.length > MAX ? `<div class="ts-more" onclick="${moreClick}">+ ${rows.length - MAX} more &rarr;</div>` : "")
+    : `<div class="ts-clear">&#10003; ${escapeHtml(emptyText)}</div>`;
+  return `<div class="ts-box" style="--c:${color};"><div class="ts-hd"><span class="ts-ico">${icon}</span><b>${escapeHtml(title)}</b><span class="ts-n">${rows.length}</span></div>${body}</div>`;
+}
+function renderTodayStrip() {
+  let rows = [];
+  try { rows = hubNeedsAction(); } catch (e) { rows = []; }
+  const todo = rows.filter(r => r.level);
+  const review = rows.filter(r => !r.level);
+  let showReview = review.length > 0;
+  try { showReview = showReview || canDraftNte() || canAccessHR; } catch (e) { /* ignore */ }
+  let reqBtns = [];
+  try {
+    reqBtns = srEmployeeCards().filter(c => c.actions && c.actions[0]).map(c => ({ icon: c.icon, label: c.title, click: c.actions[0].onclick }));
+  } catch (e) { reqBtns = []; }
+  reqBtns = reqBtns.slice(0, 3);
+  const reqBox = `<div class="ts-box" style="--c:var(--accent);"><div class="ts-hd"><span class="ts-ico">&#10133;</span><b>Request</b></div>
+    <div class="ts-req">${reqBtns.map(b => `<button type="button" onclick="${b.click}"><span>${b.icon}</span>${escapeHtml(b.label)}</button>`).join("")}<button type="button" onclick="switchSection('requests')"><span>&#128194;</span>All requests</button></div></div>`;
+  return `<div class="today-strip ${showReview ? "" : "two"}">
+    ${todayStripBox("To do", "&#9989;", "var(--red)", todo, "All clear \u2014 nothing due soon", "switchSection('hub')")}
+    ${showReview ? todayStripBox("To review", "&#128270;", "var(--yellow)", review, "Nothing waiting for you", "switchSection('hub')") : ""}
+    ${reqBox}
+  </div>`;
+}
 function renderWelcome() {
   return `
   <div style="max-width:1680px; margin:0 auto; display:flex; flex-direction:column; gap:6px;">
     ${renderGreeting()}
+    ${renderTodayStrip()}
     <div class="home-grid">
       <div class="home-col">
         ${renderMySchedule()}
