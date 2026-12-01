@@ -414,7 +414,10 @@
   .ts-req button:hover { border-color: var(--accent); transform: translateY(-1px); }
   @media (max-width: 960px) { .today-strip, .today-strip.two { grid-template-columns: 1fr; } .home-hero-title { font-size: 26px; } }
   @media (prefers-reduced-motion: reduce) { .ts-req button { transition: none; } }
-  @media (max-width: 1500px) { .main-nav .nav-tx small { display: none; } .main-nav .tab { padding: 12px 14px; } }
+  /* nav: no visible scrollbar; hints only when there is room for them */
+  .tabs-wrapper { scrollbar-width: none; -ms-overflow-style: none; }
+  .tabs-wrapper::-webkit-scrollbar { display: none; }
+  @media (max-width: 2100px) { .main-nav .nav-tx small { display: none; } .main-nav .tab { padding: 12px 14px; } .main-nav .tabs, .tabs.main-nav { justify-content: flex-start; } }
 </style>
 </head>
 <body>
@@ -547,7 +550,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-01-01";
+const BUILD_ID = "2026-12-01-02";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
