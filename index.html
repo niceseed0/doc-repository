@@ -213,6 +213,13 @@
   .rq-new { font-size: 10px; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); border-radius: 999px; padding: 1px 8px; }
   .rq-empty { padding: 40px 0; text-align: center; color: var(--text3); font-size: 13.5px; }
   .rq-hl { color: var(--accent); font-weight: 700; }
+  .rq-mc { display: flex; gap: 14px; align-items: flex-start; }
+  .rq-mc > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+  .rq-mc .rq-row { padding: 8px 14px; }
+  .rq-mc .rq-row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rq-mc .rq-row .req-actions { margin-top: 5px; }
+  .rq-mc .rq-row .req-actions .btn { padding: 2px 9px; font-size: 11.5px; }
+  .rq-hrtag { font-size: 10px; font-weight: 700; color: var(--text2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; margin-left: 2px; }
   @media (max-width: 1000px) { .rq-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 680px) { .rq-cols { grid-template-columns: 1fr; } }
   .rq-hub { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
@@ -646,7 +653,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-02-04";
+const BUILD_ID = "2026-12-02-05";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -15666,7 +15673,7 @@ function renderRequestsTodo() {
 
 const RQ_NEW_TITLES = ["Manpower Change", "Quarterly Feedback / Recommendation"];
 const RQ_NEW_UNTIL = "2027-01-31"; // "New" tags disappear on their own after this date
-let rqCat = "All", rqQ = "", rqCats = [];
+let rqCat = "All", rqQ = "", rqCats = [], rqPanels = [], rqLastN = 0;
 function rqIsNew(it) { return RQ_NEW_TITLES.includes(it.title) && toLocalYMD(new Date()) <= RQ_NEW_UNTIL; }
 function rqHl(t) {
   const q = rqQ.trim().toLowerCase();
@@ -15688,14 +15695,14 @@ function reqRow(it) {
     <div class="rq-dot">${it.icon || ""}</div>
     <div style="min-width:0; flex:1;">
       <b><span>${rqHl(it.title)}</span>${rqIsNew(it) ? `<span class="rq-new">New</span>` : ""}${it.badge > 0 ? `<span class="req-badge" style="margin-left:0;">${it.badge}</span>` : ""}${soon ? `<span class="req-tag">Coming soon</span>` : ""}</b>
-      ${it.desc ? `<small>${rqHl(it.desc)}</small>` : ""}
+      ${it.desc ? `<small title="${escapeAttr(it.desc)}">${rqHl(it.desc)}</small>` : ""}
       ${it.actions ? `<div class="req-actions">${it.actions.map(a => a.onclick
         ? `<button class="btn btn-secondary btn-sm" onclick="${a.onclick}">${escapeHtml(a.label)}${a.badge > 0 ? `<span class="req-badge">${a.badge}</span>` : ""}</button>`
         : `<span class="req-tag" style="margin-left:0;">${escapeHtml(a.label)} · soon</span>`).join("")}</div>` : ""}
     </div>
   </div>`;
 }
-function reqTopic(cls, title, sub, items, cat) {
+function reqTopic(cls, title, sub, items, cat, isHr) {
   items = items.filter(Boolean);
   cat = cat || title;
   if (!items.length) return "";
@@ -15704,7 +15711,17 @@ function reqTopic(cls, title, sub, items, cat) {
   if (rqCat !== "All" && rqCat !== cat) return "";
   items = items.filter(it => rqMatch(it, cat));
   if (!items.length) return "";
-  return `<div class="rq-pn ${cls}"><h4>${escapeHtml(title)}<i>${items.length}</i></h4><p>${escapeHtml(sub)}</p>${items.map(reqRow).join("")}</div>`;
+  const html = `<div class="rq-pn ${cls}"><h4>${escapeHtml(title)}${isHr ? `<span class="rq-hrtag">HR</span>` : ""}<i>${items.length}</i></h4><p>${escapeHtml(sub)}</p>${items.map(reqRow).join("")}</div>`;
+  const h = 64 + items.reduce((a, it) => a + 50 + ((it.actions && it.actions.length) ? 30 : 0), 0);
+  rqPanels.push({ html, h });
+  return html;
+}
+function rqNCols() { const w = window.innerWidth; return w >= 1500 ? 4 : w >= 1000 ? 3 : w >= 680 ? 2 : 1; }
+function rqMasonry() {
+  const n = rqLastN = rqNCols();
+  const cols = Array.from({ length: n }, () => ({ h: 0, html: "" }));
+  rqPanels.forEach(p => { const c = cols.reduce((a, b) => (b.h < a.h ? b : a)); c.h += p.h + 14; c.html += p.html; });
+  return `<div class="rq-mc">${cols.map(c => `<div>${c.html}</div>`).join("")}</div>`;
 }
 function renderRequestsInbox() {
   let rows = [];
@@ -15731,15 +15748,15 @@ function renderHrPanels(hr) {
     const k = c.title in map ? map[c.title] : "sup";
     if (k) g[k].push(c);
   });
-  const cols = [
-    [reqTopic("t-mp", "Manpower", "People coming, moving and leaving", g.mp, "HR / Admin"), reqTopic("t-rev", "Reviews", "Quarterly cycle", g.rev, "HR / Admin")],
-    [reqTopic("t-data", "People Data", "Records and reports", g.data, "HR / Admin")],
-    [reqTopic("t-case", "Cases", "Discipline, coaching and recognition", g.case, "HR / Admin"), reqTopic("t-sup", "Support & Assets", "Company requests and equipment", g.sup, "HR / Admin")]
-  ].map(c => c.filter(Boolean).join("")).filter(Boolean);
-  return `<div style="font-size:13px; font-weight:700; color:var(--text3); margin:0 0 10px;">HR / Admin</div><div class="rq-cols">${cols.map(c => `<div class="rq-col">${c}</div>`).join("")}</div>`;
+  reqTopic("t-mp", "Manpower", "People coming, moving and leaving", g.mp, "HR / Admin", true);
+  reqTopic("t-rev", "Reviews", "Quarterly cycle", g.rev, "HR / Admin", true);
+  reqTopic("t-data", "People Data", "Records and reports", g.data, "HR / Admin", true);
+  reqTopic("t-case", "Cases", "Discipline, coaching and recognition", g.case, "HR / Admin", true);
+  reqTopic("t-sup", "Support & Assets", "Company requests and equipment", g.sup, "HR / Admin", true);
+  return "";
 }
 function renderRequestsParts() {
-  rqCats = [];
+  rqCats = []; rqPanels = [];
   const isMgmt = canDraftNte(); // APM or higher
   const isHR = canAccessHR || isPermissionAdmin;
   const nteQueue = nteApprovalQueue().length;
@@ -15761,7 +15778,7 @@ function renderRequestsParts() {
     { icon: "&#128221;", title: "Performance Evaluation", desc: "Yearly & probationary evaluations for the people you manage — fill in, send for signature.", onclick: evalListId && employeesListId && evalCanOpen() ? "openEvaluation()" : "" },
     ...kpiCard(),
     { icon: "&#128221;", title: "Quarterly Feedback / Recommendation", desc: "One session per person: feedback and the promotion / salary recommendation. Recognition requests are separate.",
-      actions: quarterlyFeedbackListId ? [{ label: "Team Board", onclick: "openQfBoard()", badge: qfBoardBadge() }, { label: "My Submissions", onclick: "openQuarterlyFeedbackList(true)" }, ...(qfCanOverview() ? [{ label: "Overview", onclick: "openQfOverview()" }] : [])] : undefined },
+      actions: quarterlyFeedbackListId ? [{ label: "Team Board", onclick: "openQfBoard()", badge: qfBoardBadge() }, { label: "My Submissions", onclick: "openQuarterlyFeedbackList(true)" }, ...(qfCanOverview() ? [{ label: "Overview", onclick: "openQfOverview()" }] : []), ...(canViewAllQuarterlyFeedback() ? [{ label: "All Sessions", onclick: "openQuarterlyFeedbackList(false)" }] : [])] : undefined },
   ];
   const hr = [
     ...srHrCard(),
@@ -15782,7 +15799,7 @@ function renderRequestsParts() {
       ] },
     { icon: "&#128260;", title: "Manpower Change", desc: "New hire · Transfer · Promotion · Salary change" },
     { icon: "&#128340;", title: "Attendance Adjustment", desc: "" },
-    ...(quarterlyFeedbackListId ? [{ icon: "&#128221;", title: "Quarterly Feedback / Recommendation", desc: "Submission rates by quarter, cluster and team — drill down to every session.", actions: [{ label: "Overview", onclick: "openQfOverview()" }, { label: "All Sessions", onclick: "openQuarterlyFeedbackList(false)" }] }] : [{ icon: "&#128221;", title: "Quarterly Feedback / Recommendation", desc: "" }])
+    ...(isMgmt ? [] : (quarterlyFeedbackListId ? [{ icon: "&#128221;", title: "Quarterly Feedback / Recommendation", desc: "Submission rates by quarter, cluster and team — drill down to every session.", actions: [{ label: "Overview", onclick: "openQfOverview()" }, { label: "All Sessions", onclick: "openQuarterlyFeedbackList(false)" }] }] : [{ icon: "&#128221;", title: "Quarterly Feedback / Recommendation", desc: "" }]))
   ];
   const evalKpi = kpiCard();
   const pick = (...titles) => management.filter(c => titles.includes(c.title));
@@ -15790,16 +15807,13 @@ function renderRequestsParts() {
   const tCoach = isMgmt ? reqTopic("t-coach", "Coaching & Discipline", "Address performance or conduct", pick("Create Coaching Form", "Create PIP", "Request NTE")) : "";
   const tEval = isMgmt ? reqTopic("t-eval", "Evaluation", "Evaluate, give feedback, recommend", pick("Performance Evaluation", "Quarterly Feedback / Recommendation", "Quarterly Recommendation", "Request Recognition")) : "";
   const tTeam = isMgmt ? reqTopic("t-team", "Team & Work", "Headcount, tasks and numbers", pick("Manpower Request", "General Task Request", "KPI Entry")) : (!isHR && evalKpi.length ? reqTopic("t-team", "Team & Work", "KPI entry", evalKpi) : "");
-  // three balanced columns: Help + Coaching | Evaluation | Team & Work
-  const cols = [[tHelp, tCoach], [tEval], [tTeam]].map(c => c.filter(Boolean).join("")).filter(Boolean);
   const flt = rqCat !== "All" || !!rqQ.trim();
   const adminBlocks = `${isHR ? renderHrPanels(hr) : (!flt && qrReviewCards().length ? reqGroup("Review", "Quarterly Recommendation reviewers", qrReviewCards()) : "")}
     ${!isHR && !flt && itCards().length ? reqGroup("IT", "IT team", itCards()) : ""}`;
-  const hasPn = (adminBlocks.includes('class="rq-pn') || cols.length > 0);
   const body = `${flt ? "" : renderRequestsInbox()}
-    <div class="rq-cols${flt ? " flt" : ""}">${cols.map(c => `<div class="rq-col">${c}</div>`).join("")}</div>
-    ${adminBlocks.trim() ? `<div class="rq-more"${flt && !cols.length ? ' style="margin-top:0"' : ""}>${adminBlocks}</div>` : ""}
-    ${hasPn ? "" : `<div class="rq-empty">No request matches &ldquo;${escapeHtml(rqQ)}&rdquo;.<br><small>Try &ldquo;room&rdquo;, &ldquo;NTE&rdquo; or &ldquo;promotion&rdquo;.</small></div>`}`;
+    ${rqPanels.length ? rqMasonry() : ""}
+    ${adminBlocks.trim() ? `<div class="rq-more"${rqPanels.length ? "" : ' style="margin-top:0"'}>${adminBlocks}</div>` : ""}
+    ${(rqPanels.length || adminBlocks.trim()) ? "" : `<div class="rq-empty">No request matches &ldquo;${escapeHtml(rqQ)}&rdquo;.<br><small>Try &ldquo;room&rdquo;, &ldquo;NTE&rdquo; or &ldquo;promotion&rdquo;.</small></div>`}`;
   return { body, cats: rqCats.slice() };
 }
 function rqChipsHtml(cats) {
@@ -15839,7 +15853,7 @@ function rqOnScroll() {
 if (!window._rqScrollBound) {
   window._rqScrollBound = true;
   window.addEventListener("scroll", rqOnScroll, { passive: true });
-  window.addEventListener("resize", rqPinHeader);
+  window.addEventListener("resize", () => { rqPinHeader(); clearTimeout(window._rqRz); window._rqRz = setTimeout(() => { if (document.getElementById("rqBody") && rqNCols() !== rqLastN) rqRefresh(); }, 120); });
   document.addEventListener("keydown", e => {
     const el = document.getElementById("rqSearch");
     if (!el || e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
