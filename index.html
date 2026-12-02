@@ -525,9 +525,43 @@
   :where(#mainContent) :where(input:not([type]), input[type="text"], input[type="search"], select) { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px; font-family: inherit; font-size: 13px; outline: 0; }
   :where(#mainContent) :where(input:not([type]), input[type="text"], input[type="search"], select):focus { border-color: var(--accent); }
   #gtAddSearch { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px; font-family: inherit; font-size: 13px; outline: 0; }
-  html body .header { padding-right: 68px; }
-  html body .main-nav .tab.active .nav-ic { background: rgba(255,255,255,.22); }
+    html body .main-nav .tab.active .nav-ic { background: rgba(255,255,255,.22); }
   html body .main-nav .tab.active .nav-tx small { color: rgba(255,255,255,.9); }
+  /* ── Slim top bar: search, user menu, sub-bar actions ── */
+  .header-actions { flex-wrap: nowrap; }
+  .qs-btn { display: flex; align-items: center; gap: 8px; min-width: 280px; background: var(--surface); border: 1px solid var(--border); color: var(--text3); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+  .qs-btn:hover { border-color: var(--accent); }
+  .qs-btn kbd, .qs-in kbd { margin-left: auto; font: 600 10.5px ui-monospace, monospace; border: 1px solid var(--border); border-radius: 5px; padding: 0 6px; color: var(--text2); }
+  .um-wrap { position: relative; }
+  .user-pill { cursor: pointer; font-family: inherit; }
+  .user-pill:hover { border-color: var(--accent); }
+  .um { position: absolute; right: 0; top: calc(100% + 8px); width: 250px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 24px 60px -18px rgba(0,0,0,.7); padding: 6px; display: none; z-index: 600; }
+  .um.open { display: block; }
+  .um-hd { padding: 8px 10px 6px; } .um-hd b { display: block; font-size: 13.5px; } .um-hd small { color: var(--text3); font-size: 12px; }
+  .um-dv { height: 1px; background: var(--border); margin: 5px 0; }
+  .um .btn, .um .trash-icon-btn, .um .um-item { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; text-align: left; background: none; border: 0; border-radius: 9px; padding: 8px 10px; font: inherit; font-size: 13px; font-weight: 500; color: var(--text); cursor: pointer; line-height: 1.2; }
+  .um .btn:hover, .um .trash-icon-btn:hover, .um .um-item:hover { background: var(--surface2); }
+  .um .btn-primary, .um .trash-icon-btn.active { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
+  .um .btn span, .um .trash-icon-btn span { display: inline; }
+  .um .um-i { width: 20px; text-align: center; font-size: 15px; }
+  .um .trash-icon-btn .tab-count { position: static; margin-left: auto; }
+  .sub-tabs-wrapper { display: flex; align-items: center; gap: 12px; }
+  .sub-tabs-wrapper > .tabs { flex: 1; min-width: 0; margin: 0; max-width: none; overflow-x: auto; scrollbar-width: none; }
+  .sub-actions { display: flex; gap: 8px; flex: none; }
+  @media (max-width: 1000px) { .qs-btn { min-width: 0; } .qs-btn span, .qs-btn kbd { display: none; } }
+  .qs-ov { position: fixed; inset: 0; background: rgba(5,7,12,.62); z-index: 800; display: none; align-items: flex-start; justify-content: center; padding-top: 12vh; }
+  .qs-ov.open { display: flex; }
+  .qs-pal { width: min(640px, 92vw); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 30px 80px -20px rgba(0,0,0,.7); overflow: hidden; }
+  .qs-in { display: flex; gap: 10px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .qs-in input { flex: 1; background: none !important; border: 0 !important; outline: 0; color: var(--text); font: inherit; font-size: 15px; padding: 0; }
+  .qs-rl { max-height: 52vh; overflow: auto; padding: 6px; }
+  .qs-gh { font-size: 11px; letter-spacing: .05em; color: var(--text3); padding: 8px 10px 4px; text-transform: uppercase; }
+  .qs-it { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 9px; font-size: 13.5px; cursor: pointer; }
+  .qs-it.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .qs-it small { color: var(--text3); margin-left: auto; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+  .qs-it .qi { width: 22px; text-align: center; flex: none; }
+  .qs-ft { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--border); color: var(--text3); font-size: 11.5px; }
+  .qs-em { padding: 28px; text-align: center; color: var(--text3); font-size: 13.5px; }
   /* ── My Tasks side column, Document Center team cards, pill sub-tabs ── */
   .mt-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 14px; align-items: start; }
   .mt-grid.solo { grid-template-columns: 1fr; }
@@ -553,7 +587,7 @@
 </head>
 <body>
 
-<button id="themeToggleBtn" class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle light/dark mode">&#127769;</button>
+
 
 <div class="center-screen" id="authScreen">
   <div class="login-card" id="authCard">
@@ -579,29 +613,28 @@
         </div>
       </div>
       <div class="header-actions">
-        <button class="trash-icon-btn" onclick="openFormerEmployeesList()" id="formerEmployeesBtn" style="display:none" title="Former Employees">
-          &#128100;&#128683;
-          <span class="tab-count" id="formerEmployeesCount" style="display:none"></span>
-        </button>
-        <button class="trash-icon-btn" onclick="openTestModePicker()" id="testModeBtn" style="display:none" title="Test Mode">
-          &#129514;
-        </button>
-        <button class="trash-icon-btn" onclick="showTrash()" id="trashBtn" style="display:none" title="Trash">
-          &#128465;
-          <span class="tab-count" id="trashCount" style="display:none"></span>
-        </button>
-        <div class="user-pill">
-          <span class="sync-dot" id="syncDot"></span>
-          <span class="user-avatar" id="userAvatar">?</span>
-          <span id="userName">-</span>
-        </div>
-        <button class="btn btn-secondary" onclick="reloadData()">&#10227; <span>Refresh</span></button>
-        <button class="btn btn-secondary" onclick="showHistory()" id="historyBtn" style="display:none">&#128337; <span>History</span></button>
+        <button class="qs-btn" id="qsBtn" onclick="qsOpen()" title="Search (Ctrl K)">&#128269; <span>Search pages, requests, people&hellip;</span><kbd>Ctrl K</kbd></button>
         <button class="btn btn-secondary" onclick="showApprovals()" id="approvalsBtn" style="display:none">&#9989; <span>Approvals</span> <span class="tab-count" id="approvalsCount" style="display:none"></span></button>
-        <button class="btn btn-secondary" onclick="showPermissions()" id="permissionsBtn" style="display:none">&#128273; <span>Permissions</span></button>
-        <button class="btn btn-secondary" onclick="exportCSV()" id="exportBtn">&#8681; <span>Export CSV</span></button>
-        <button class="btn btn-primary" onclick="openAddModal()" id="addEntryBtn">&#65291; <span>Add Entry</span></button>
-        <button class="btn btn-secondary" onclick="logout()">Log out</button>
+        <button class="btn btn-secondary" onclick="reloadData()" title="Refresh">&#10227;</button>
+        <div class="um-wrap">
+          <button class="user-pill" id="userPill" onclick="toggleUserMenu(event)" aria-haspopup="true">
+            <span class="sync-dot" id="syncDot"></span>
+            <span class="user-avatar" id="userAvatar">?</span>
+            <span id="userName">-</span><span style="opacity:.6">&#9662;</span>
+          </button>
+          <div class="um" id="userMenu">
+            <div class="um-hd"><b id="umName">-</b><small id="umEmail"></small></div>
+            <div class="um-dv"></div>
+            <button class="trash-icon-btn" onclick="closeUserMenu(); openFormerEmployeesList()" id="formerEmployeesBtn" style="display:none" title="Former Employees"><span class="um-i">&#128100;</span><span>Former employees</span><span class="tab-count" id="formerEmployeesCount" style="display:none"></span></button>
+            <button class="btn btn-secondary" onclick="closeUserMenu(); showHistory()" id="historyBtn" style="display:none"><span class="um-i">&#128337;</span><span>History</span></button>
+            <button class="btn btn-secondary" onclick="closeUserMenu(); showPermissions()" id="permissionsBtn" style="display:none"><span class="um-i">&#128273;</span><span>Permissions</span></button>
+            <button class="trash-icon-btn" onclick="closeUserMenu(); showTrash()" id="trashBtn" style="display:none" title="Trash"><span class="um-i">&#128465;</span><span>Trash</span><span class="tab-count" id="trashCount" style="display:none"></span></button>
+            <button class="trash-icon-btn" onclick="closeUserMenu(); openTestModePicker()" id="testModeBtn" style="display:none" title="Test Mode"><span class="um-i">&#129514;</span><span>Test mode</span></button>
+            <div class="um-dv"></div>
+            <button class="um-item" id="themeToggleBtn" onclick="toggleTheme()"></button>
+            <button class="um-item" onclick="logout()"><span class="um-i">&#128682;</span><span>Log out</span></button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -611,6 +644,10 @@
   </div>
   <div class="tabs-wrapper sub-tabs-wrapper" id="subTabsWrapper" style="display:none">
     <div class="tabs" id="tabs"></div>
+    <div class="sub-actions">
+      <button class="btn btn-secondary" onclick="exportCSV()" id="exportBtn">&#8681; <span>Export CSV</span></button>
+      <button class="btn btn-primary" onclick="openAddModal()" id="addEntryBtn">&#65291; <span>Add Entry</span></button>
+    </div>
   </div>
   </div>
 
@@ -682,7 +719,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-02-07";
+const BUILD_ID = "2026-12-02-08";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -14296,13 +14333,14 @@ function dirRefresh() {
   document.getElementById("dirBody").innerHTML = rows.length ? rows.map(e => {
     const s = dirSalaryOf(e);
     return `<tr>
-      <td><a style="color:var(--accent); cursor:pointer;" onclick="openEmployeeDetail('${e.id}')">${escapeHtml(e.name)}</a></td>
-      <td>${escapeHtml(e.team || "—")}</td><td>${escapeHtml(dirClusterOf(e))}</td><td>${escapeHtml(e.position || "—")}</td>
-      <td><span style="color:${dirStatusClass(e.status)}; font-weight:600; font-size:12px;">${escapeHtml(e.status)}</span></td>
+      <td><a class="dir-nm" onclick="openEmployeeDetail('${e.id}')"><span class="dir-av">${escapeHtml(e.name.split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join("").toUpperCase())}</span>${escapeHtml(e.name)}</a></td>
+      <td>${e.team ? `<span class="dir-pill">${escapeHtml(e.team)}</span>` : "—"}</td><td>${escapeHtml(dirClusterOf(e))}</td><td>${escapeHtml(e.position || "—")}</td>
+      <td><span class="dir-st" style="color:${dirStatusClass(e.status)}; background:color-mix(in srgb, ${dirStatusClass(e.status)} 16%, transparent);">&#9679; ${escapeHtml(e.status)}</span></td>
       <td>${escapeHtml(dateOnly(e.hireDate) || "—")}</td><td>${dirTenureText(dirTenureMonths(e))}</td>
       ${dirSalaryOk ? `<td class="dir-num"><span style="${showSal ? "" : "filter:blur(5px); user-select:none;"}">${s ? s.amount.toLocaleString("en-PH") : "—"}</span></td><td>${s && s.date ? escapeHtml(dateOnly(s.date)) : "—"}</td>` : ""}
     </tr>`;
   }).join("") : `<tr><td colspan="${cols.length}" style="color:var(--text2); padding:14px;">No matching employees.</td></tr>`;
+  const dirCnt = document.getElementById("dirCount"); if (dirCnt) dirCnt.textContent = rows.length + (rows.length === 1 ? " person" : " people");
   const withSal = rows.map(dirSalaryOf).filter(Boolean), tot = withSal.reduce((a, s) => a + s.amount, 0);
   const blur = showSal ? "" : "filter:blur(5px); user-select:none;";
   document.getElementById("dirFoot").innerHTML = `<span><b>${rows.length}</b> ${rows.length === 1 ? "person" : "people"}</span>` +
@@ -14321,29 +14359,37 @@ function dirExportCsv() {
   a.download = "employee-directory-" + new Date().toISOString().slice(0, 10) + ".csv";
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+function dirChip(key, value) { dirState[key] = value; renderHRModal(); dirRefresh(); }
 function renderDirectory(box) {
-  box.style.width = "min(1700px, 98vw)"; box.style.padding = "20px 22px";
+  box.style.width = "min(1700px, 98vw)"; box.style.padding = "0";
   const st = dirState, uniq = f => [...new Set(employees.map(f).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const sel = (key, all, vals) => `<select onchange="dirSet('${key}', this.value)" style="width:auto;"><option value="">${all}</option>${vals.map(v => `<option value="${escapeHtml(v)}" ${st[key] === v ? "selected" : ""}>${escapeHtml(v)}</option>`).join("")}</select>`;
+  const clusters = [...new Set(employees.map(dirClusterOf))].sort((a, b) => a.localeCompare(b));
+  const chip = (v, label) => `<span class="dir-chip ${st.cluster === v ? "on" : ""}" onclick="dirChip('cluster', '${jsAttrEscape(v)}')">${escapeHtml(label)}</span>`;
+  const clusterUi = clusters.length <= 6 ? `${chip("", "All clusters")}${clusters.map(c => chip(c, c)).join("")}<span class="dir-sep"></span>` : sel("cluster", "All clusters", clusters);
   box.innerHTML = `
-    <style>.dir-wrap{border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:68vh}.dir-wrap table{border-collapse:collapse;width:100%;min-width:1000px}.dir-wrap th,.dir-wrap td{padding:7px 11px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--border);font-size:13px}.dir-th{position:sticky;top:0;background:var(--surface2);cursor:pointer;user-select:none;font-size:11.5px!important;text-transform:uppercase;letter-spacing:.03em;color:var(--text2)}.dir-bar input,.dir-bar select{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 9px;font:inherit;font-size:13px}.dir-num{text-align:right!important;font-variant-numeric:tabular-nums}.dir-wrap tbody tr:hover{background:rgba(255,255,255,.04)}</style>
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:2px;">
-      <div><h3 style="margin-bottom:2px;">Employee Directory</h3><div style="font-size:12px; color:var(--text2);">Click a column heading to sort (&#9650; low to high, click again &#9660; high to low). Click a name to open the HR page.</div></div>
-      <button class="btn btn-secondary" onclick="closeHRModal()" style="padding:4px 10px;">✕</button>
+    <style>.dir-wrap{overflow:auto;max-height:66vh}.dir-wrap table{border-collapse:collapse;width:100%;min-width:1000px}.dir-wrap th,.dir-wrap td{padding:9px 14px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--border);font-size:13px}.dir-wrap tbody tr:hover{background:rgba(79,124,255,.06)}.dir-th{position:sticky;top:0;z-index:2;background:var(--surface2);cursor:pointer;user-select:none;font-size:11px!important;text-transform:uppercase;letter-spacing:.05em;color:var(--text3)}.dir-num{text-align:right!important;font-variant-numeric:tabular-nums}
+    .dir-hd{display:flex;align-items:center;gap:12px;padding:16px 22px;border-bottom:1px solid var(--border)}.dir-hd h3{margin:0;font-size:18px;font-family:'Bricolage Grotesque','Inter',sans-serif}.dir-cnt{font-size:11.5px;font-weight:700;color:var(--text2);background:var(--surface2);border-radius:999px;padding:2px 10px}
+    .dir-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 22px;border-bottom:1px solid var(--border)}.dir-bar input,.dir-bar select{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:6px 13px;font:inherit;font-size:13px;outline:0}.dir-bar input:focus,.dir-bar select:focus{border-color:var(--accent)}
+    .dir-chip{font-size:12.5px;font-weight:600;color:var(--text2);border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:5px 12px;cursor:pointer;user-select:none}.dir-chip:hover{border-color:var(--accent)}.dir-chip.on{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}.dir-sep{width:1px;height:20px;background:var(--border);margin:0 4px}
+    .dir-nm{display:inline-flex;align-items:center;gap:10px;color:var(--text);font-weight:600;cursor:pointer}.dir-nm:hover{color:var(--accent)}.dir-av{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--surface2);font-size:11px;font-weight:700;color:var(--text2)}
+    .dir-pill{font-size:11px;font-weight:700;color:var(--text2);background:var(--surface2);border-radius:999px;padding:1px 9px}.dir-st{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 9px}</style>
+    <div class="dir-hd"><h3>Employee Directory</h3><span class="dir-cnt" id="dirCount"></span><span style="flex:1;"></span>
+      <button class="btn btn-secondary btn-sm" onclick="dirToggle('sal')">${st.sal ? "&#128176; Salary: shown" : "&#128176; Salary: hidden"}</button>
+      <button class="btn btn-secondary btn-sm" onclick="dirExportCsv()">&#11015; Export CSV</button>
+      <button class="btn btn-secondary btn-sm" onclick="closeHRModal()">&#10005;</button>
     </div>
-    <div class="dir-bar" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0;">
-      <input type="text" placeholder="Search name…" value="${escapeHtml(st.q)}" oninput="dirSet('q', this.value)" style="width:170px;" />
-      ${sel("cluster", "All clusters", [...new Set(employees.map(dirClusterOf))].sort((a, b) => a.localeCompare(b)))}
+    <div class="dir-bar">
+      <input type="text" placeholder="Search name&hellip;" value="${escapeHtml(st.q)}" oninput="dirSet('q', this.value)" style="width:210px;" />
+      ${clusterUi}
       ${sel("team", "All teams", uniq(e => e.team))}
       ${sel("pos", "All positions", uniq(e => e.position))}
       ${sel("stat", "All statuses", uniq(e => e.status))}
-      <button class="btn btn-secondary btn-sm" onclick="dirToggle('former')">${st.former ? "Hide former members" : "Show former members"}</button>
       <span style="flex:1;"></span>
-      <button class="btn btn-secondary btn-sm" onclick="dirToggle('sal')">${st.sal ? "&#128176; Salary: shown" : "&#128176; Salary: hidden"}</button>
-      <button class="btn btn-secondary btn-sm" onclick="dirExportCsv()">&#11015; Export CSV</button>
+      <span class="dir-chip ${st.former ? "on" : ""}" onclick="dirToggle('former')">${st.former ? "Hide former members" : "Show former members"}</span>
     </div>
     <div class="dir-wrap"><table><thead><tr id="dirHead"></tr></thead><tbody id="dirBody"></tbody></table></div>
-    <div id="dirFoot" style="display:flex; gap:18px; flex-wrap:wrap; font-size:12.5px; color:var(--text2); margin-top:10px;"></div>`;
+    <div id="dirFoot" style="display:flex; gap:18px; flex-wrap:wrap; font-size:12.5px; color:var(--text2); padding:10px 22px; border-top:1px solid var(--border);"></div>`;
   dirRefresh();
 }
 
@@ -15331,6 +15377,8 @@ function renderUserPill() {
   const name = currentAccount?.name || currentAccount?.username || "User";
   document.getElementById("userName").textContent = name;
   document.getElementById("userAvatar").textContent = name.slice(0,1).toUpperCase();
+  const umN = document.getElementById("umName"); if (umN) umN.textContent = name;
+  const umE = document.getElementById("umEmail"); if (umE) umE.textContent = (currentAccount && currentAccount.username) || "";
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -15702,7 +15750,7 @@ function renderRequestsTodo() {
 
 const RQ_NEW_TITLES = ["Manpower Change", "Quarterly Feedback / Recommendation"];
 const RQ_NEW_UNTIL = "2027-01-31"; // "New" tags disappear on their own after this date
-let rqCat = "All", rqQ = "", rqCats = [], rqPanels = [], rqLastN = 0;
+let rqCat = "All", rqQ = "", rqCats = [], rqPanels = [], rqLastN = 0, rqIndex = [];
 function rqIsNew(it) { return RQ_NEW_TITLES.includes(it.title) && toLocalYMD(new Date()) <= RQ_NEW_UNTIL; }
 function rqHl(t) {
   const q = rqQ.trim().toLowerCase();
@@ -15735,6 +15783,10 @@ function reqTopic(cls, title, sub, items, cat, isHr) {
   items = items.filter(Boolean);
   cat = cat || title;
   if (!items.length) return "";
+  items.forEach(it => {
+    if (it.onclick && !it.actions) rqIndex.push({ title: it.title, sub: cat, js: it.onclick, icon: it.icon });
+    (it.actions || []).forEach(a => { if (a.onclick) rqIndex.push({ title: `${it.title} \u2014 ${a.label}`, sub: cat, js: a.onclick, icon: it.icon }); });
+  });
   const c = rqCats.find(x => x.cat === cat);
   if (c) c.n += items.length; else rqCats.push({ cat, n: items.length });
   if (rqCat !== "All" && rqCat !== cat) return "";
@@ -15785,7 +15837,7 @@ function renderHrPanels(hr) {
   return "";
 }
 function renderRequestsParts() {
-  rqCats = []; rqPanels = [];
+  rqCats = []; rqPanels = []; rqIndex = [];
   const isMgmt = canDraftNte(); // APM or higher
   const isHR = canAccessHR || isPermissionAdmin;
   const nteQueue = nteApprovalQueue().length;
@@ -15892,6 +15944,83 @@ if (!window._rqScrollBound) {
     e.preventDefault(); el.focus();
   });
 }
+// ── User menu + quick search (Ctrl K) ───────────────────────────────────
+function toggleUserMenu(ev) { if (ev) ev.stopPropagation(); const m = document.getElementById("userMenu"); if (m) m.classList.toggle("open"); }
+function closeUserMenu() { const m = document.getElementById("userMenu"); if (m) m.classList.remove("open"); }
+document.addEventListener("click", e => { if (!e.target.closest || !e.target.closest(".um-wrap")) closeUserMenu(); });
+let qsItems = [], qsSel = 0;
+function qsRun(js) { try { new Function(js)(); } catch (e) { console.error(e); } }
+function qsIndex() {
+  const g = [];
+  const sec = [["tasks", "\u2705", "My Tasks", "Deadlines & calendar"], ["hub", "\uD83D\uDD0E", "Work Hub", "What needs my action"], ["requests", "\u2795", "Requests", "Submit & track requests"]];
+  if (employeesListId) sec.push(["org", "\uD83C\uDFDB\uFE0F", "Organization", "Teams & directory"]);
+  const pages = sec.map(x => ({ title: x[2], sub: x[3], icon: x[1], js: `switchSection('${x[0]}')` }));
+  try { getTabList().forEach(t => pages.push({ title: t === "__DOCCENTER__" ? "Document Center" : tabLabel(t), sub: "Documents", icon: "\uD83D\uDCC1", js: `switchTab('${jsAttrEscape(t)}')` })); } catch (e) {}
+  g.push({ name: "Pages", items: pages });
+  let reqs = [];
+  try { const sc = rqCat, sq = rqQ; rqCat = "All"; rqQ = ""; try { renderRequestsParts(); reqs = rqIndex.slice(); } finally { rqCat = sc; rqQ = sq; } } catch (e) {}
+  g.push({ name: "Requests", items: reqs.map(r => ({ title: r.title, sub: r.sub, icon: r.icon || "\uD83D\uDCDD", js: r.js })) });
+  let ppl = [];
+  try { if (employeesListId && Array.isArray(employees)) ppl = employees.filter(e => e.status !== "Resigned" && e.name).map(e => ({ title: e.name, sub: [e.team, e.position].filter(Boolean).join(" \u00b7 "), icon: "\uD83D\uDC64", js: `switchSection('org'); setTimeout(() => selectPeopleDirectoryPerson('${jsAttrEscape(e.id)}'), 0)` })); } catch (e) {}
+  g.push({ name: "People", items: ppl });
+  const act = [{ title: "Refresh data", sub: "", icon: "\uD83D\uDD04", js: "reloadData()" }, { title: "Toggle light / dark", sub: "", icon: "\uD83C\uDF13", js: "toggleTheme()" }];
+  const vis = id => { const b = document.getElementById(id); return b && b.style.display !== "none"; };
+  if (vis("approvalsBtn")) act.push({ title: "Approvals", sub: "", icon: "\u2705", js: "showApprovals()" });
+  if (vis("historyBtn")) act.push({ title: "History", sub: "", icon: "\uD83D\uDD58", js: "showHistory()" });
+  if (vis("permissionsBtn")) act.push({ title: "Permissions", sub: "", icon: "\uD83D\uDD11", js: "showPermissions()" });
+  if (vis("trashBtn")) act.push({ title: "Trash", sub: "", icon: "\uD83D\uDDD1\uFE0F", js: "showTrash()" });
+  if (vis("formerEmployeesBtn")) act.push({ title: "Former employees", sub: "", icon: "\uD83D\uDC64", js: "openFormerEmployeesList()" });
+  act.push({ title: "Log out", sub: "", icon: "\uD83D\uDEAA", js: "logout()" });
+  g.push({ name: "Actions", items: act });
+  return g;
+}
+function qsRecent() { try { return JSON.parse(localStorage.getItem("qsRecent") || "[]"); } catch (e) { return []; } }
+function qsPush(it, grp) { try { const r = qsRecent().filter(x => !(x.t === it.title && x.g === grp)); r.unshift({ t: it.title, g: grp }); localStorage.setItem("qsRecent", JSON.stringify(r.slice(0, 5))); } catch (e) {} }
+function qsDraw() {
+  const q = document.getElementById("qsQ").value.trim().toLowerCase();
+  const groups = qsIndex();
+  let out = [];
+  if (!q) {
+    const rec = qsRecent().map(r => { const gg = groups.find(x => x.name === r.g); const it = gg && gg.items.find(i => i.title === r.t); return it ? { g: r.g, it } : null; }).filter(Boolean);
+    if (rec.length) out.push({ name: "Recent", rows: rec });
+    out.push({ name: "Pages", rows: groups[0].items.slice(0, 5).map(it => ({ g: "Pages", it })) });
+    out.push({ name: "Actions", rows: groups[3].items.slice(0, 2).map(it => ({ g: "Actions", it })) });
+  } else {
+    groups.forEach(gr => {
+      const sc = it => { const t = it.title.toLowerCase(), s2 = (it.sub || "").toLowerCase(); return t.startsWith(q) ? 0 : t.includes(q) ? 1 : s2.includes(q) ? 2 : 9; };
+      const rows = gr.items.filter(it => sc(it) < 9).sort((a, b) => sc(a) - sc(b)).slice(0, gr.name === "People" ? 8 : 6).map(it => ({ g: gr.name, it }));
+      if (rows.length) out.push({ name: gr.name, rows });
+    });
+  }
+  qsItems = [];
+  let h = "";
+  out.forEach(gr => { h += `<div class="qs-gh">${escapeHtml(gr.name)}</div>`; gr.rows.forEach(r => { const k = qsItems.length; qsItems.push(r); h += `<div class="qs-it ${k === qsSel ? "sel" : ""}" data-k="${k}"><span class="qi">${r.it.icon || ""}</span><span>${escapeHtml(r.it.title)}</span><small>${escapeHtml(r.it.sub || "")}</small></div>`; }); });
+  document.getElementById("qsR").innerHTML = h || `<div class="qs-em">No result for &ldquo;${escapeHtml(document.getElementById("qsQ").value)}&rdquo;.</div>`;
+  const sel = document.querySelector("#qsR .qs-it.sel"); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest" });
+}
+function qsOpen() {
+  let ov = document.getElementById("qsOv");
+  if (!ov) {
+    ov = document.createElement("div"); ov.id = "qsOv"; ov.className = "qs-ov";
+    ov.innerHTML = `<div class="qs-pal"><div class="qs-in">&#128269;<input id="qsQ" placeholder="Search pages, requests, people&hellip;" autocomplete="off"><kbd>Esc</kbd></div><div class="qs-rl" id="qsR"></div><div class="qs-ft"><span>&uarr;&darr; move</span><span>&crarr; open</span><span>Esc close</span></div></div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener("click", e => { if (e.target === ov) qsClose(); const it = e.target.closest && e.target.closest(".qs-it"); if (it) qsGo(+it.dataset.k); });
+    document.getElementById("qsQ").addEventListener("input", () => { qsSel = 0; qsDraw(); });
+  }
+  closeUserMenu(); qsSel = 0; ov.classList.add("open");
+  const q = document.getElementById("qsQ"); q.value = ""; qsDraw(); q.focus();
+}
+function qsClose() { const ov = document.getElementById("qsOv"); if (ov) ov.classList.remove("open"); }
+function qsGo(k) { const r = qsItems[k]; if (!r) return; qsPush(r.it, r.g); qsClose(); qsRun(r.it.js); }
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key && e.key.toLowerCase() === "k") { if (!document.getElementById("app") || document.getElementById("app").style.display === "none") return; e.preventDefault(); qsOpen(); return; }
+  const ov = document.getElementById("qsOv");
+  if (!ov || !ov.classList.contains("open")) { if (e.key === "Escape") closeUserMenu(); return; }
+  if (e.key === "Escape") { qsClose(); return; }
+  if (e.key === "ArrowDown") { e.preventDefault(); qsSel = Math.min(qsSel + 1, qsItems.length - 1); qsDraw(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); qsSel = Math.max(qsSel - 1, 0); qsDraw(); }
+  else if (e.key === "Enter") { e.preventDefault(); qsGo(qsSel); }
+});
 function renderRequests() {
   const r = renderRequestsParts();
   if (rqCat !== "All" && !r.cats.some(c => c.cat === rqCat)) { rqCat = "All"; return renderRequests(); }
@@ -19193,7 +19322,7 @@ function jsAttrEscape(s) {
 function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
   const btn = document.getElementById("themeToggleBtn");
-  if (btn) btn.innerHTML = theme === "light" ? "&#127769;" : "&#9728;&#65039;";
+  if (btn) btn.innerHTML = `<span class="um-i">${theme === "light" ? "&#127769;" : "&#9728;&#65039;"}</span><span>${theme === "light" ? "Dark mode" : "Light mode"}</span>`;
 }
 function toggleTheme() {
   const current = document.documentElement.getAttribute("data-theme") || "dark";
