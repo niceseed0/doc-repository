@@ -152,7 +152,7 @@
   .cal-cell:hover .cal-add { opacity: 1; }
   .cal-more { font-size: 10px; color: var(--text3); cursor: pointer; text-decoration: underline; }
   .cal-more:hover { color: var(--accent); }
-  .cal-cell { min-height: 120px; }
+  .cal-cell { min-height: 92px; }
   @media (max-width: 640px) { .cal-cell { min-height: 64px; padding: 3px; } .cal-dow { padding: 6px 2px; font-size: 10px; } .cal-title { font-size: 16px; } }
   /* Requests page: topic panels + action strip */
   .rq-strip { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 16px; }
@@ -528,6 +528,27 @@
   html body .header { padding-right: 68px; }
   html body .main-nav .tab.active .nav-ic { background: rgba(255,255,255,.22); }
   html body .main-nav .tab.active .nav-tx small { color: rgba(255,255,255,.9); }
+  /* ── My Tasks side column, Document Center team cards, pill sub-tabs ── */
+  .mt-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 14px; align-items: start; }
+  .mt-grid.solo { grid-template-columns: 1fr; }
+  .mt-side { display: flex; flex-direction: column; gap: 14px; }
+  .mt-side > .req-card { width: auto !important; max-width: none !important; flex: none !important; }
+  @media (max-width: 1100px) { .mt-grid { grid-template-columns: 1fr; } }
+  .dc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
+  .dc-card { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--surface2); cursor: pointer; transition: border-color .15s, transform .15s; }
+  .dc-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .dc-n { font-size: 13px; color: var(--text2); }
+  .dc-t { font-size: 26px; font-weight: 800; margin: 2px 0 8px; font-family: 'Bricolage Grotesque', 'Inter', sans-serif; }
+  .dc-bar { height: 8px; border-radius: 5px; background: var(--surface); display: flex; overflow: hidden; }
+  .dc-bar i { display: block; height: 100%; }
+  .dc-s { font-size: 11.5px; color: var(--text3); margin-top: 8px; }
+  html body .sub-tabs-wrapper { background: var(--bg); padding: 10px 20px; }
+  html body .sub-tabs-wrapper .tabs { gap: 6px; align-items: center; }
+  html body .sub-tabs-wrapper .tab { border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 600; background: var(--surface); color: var(--text2); }
+  html body .sub-tabs-wrapper .tab:hover { border-color: var(--accent); color: var(--text); }
+  html body .sub-tabs-wrapper .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  html body .sub-tabs-wrapper .tab-count { margin-left: 6px; }
+  html body .sub-tabs-wrapper .tab.active .tab-count { background: rgba(255,255,255,.22); color: #fff; }
 </style>
 </head>
 <body>
@@ -661,7 +682,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-02-06";
+const BUILD_ID = "2026-12-02-07";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -6351,9 +6372,9 @@ function renderAttendanceOverview() {
 
 // Add more report-type overview widgets here later and list them alongside these.
 function renderReportsOverviewRow() {
-  const widgets = [renderWeeklyReportOverview(), renderAttendanceOverview(), renderWorkStatus()].filter(Boolean);
+  const widgets = [renderWorkStatus(), renderWeeklyReportOverview(), renderAttendanceOverview()].filter(Boolean);
   if (!widgets.length) return "";
-  return `<div id="reportsOverviewRow" style="display:flex; flex-wrap:wrap; gap:14px; margin-bottom:20px; align-items:flex-start;">${widgets.join("")}</div>`;
+  return `<div id="reportsOverviewRow" class="mt-side">${widgets.join("")}</div>`;
 }
 
 // Recurring-task admin settings, one small card per report type. Rendered in a row (see
@@ -15995,8 +16016,7 @@ function renderTodoBoard() {
 function renderMyTasks() {
   return `<div style="max-width:none; margin:0 auto;">
     <h2 style="margin:4px 0 18px;">My Tasks</h2>
-    ${renderReportsOverviewRow()}
-    ${renderCalendar()}
+    ${(() => { const side = renderReportsOverviewRow(); return `<div class="mt-grid${side ? "" : " solo"}"><div class="mt-main">${renderCalendar()}</div>${side}</div>`; })()}
     <div style="font-size:12px; color:var(--text3); margin-top:14px;">Your to-dos, approvals, deadlines and anything stuck now live in <a href="#" onclick="switchSection('hub'); return false;" style="color:var(--accent);">Work Hub</a>.</div>
     ${renderReportsSettingsRow()}
   </div>`;
@@ -16535,17 +16555,13 @@ function renderDocumentCenter() {
         else if (s.includes("archive")) tCounts.archived++;
       });
     }
-    return `
-    <div class="overview-row overview-row-clickable" onclick="switchTab('${jsAttrEscape(t)}')" title="Go to ${escapeAttr(t)}">
-      <span class="overview-team">${escapeHtml(t)}</span>
-      <span class="overview-breakdown">
-        ${sCol ? `
-        <span class="overview-mini overview-mini-green" title="Active">${tCounts.active}</span>
-        <span class="overview-mini overview-mini-yellow" title="Pending">${tCounts.pending}</span>
-        <span class="overview-mini overview-mini-red" title="Archived">${tCounts.archived}</span>
-        ` : ""}
-        <span class="overview-count">${teamItems.length}</span>
-      </span>
+    const tot = teamItems.length;
+    const seg = (n, c) => tot ? `<i style="width:${(n / tot * 100).toFixed(1)}%; background:${c};"></i>` : "";
+    return `<div class="dc-card" onclick="switchTab('${jsAttrEscape(t)}')" title="Go to ${escapeAttr(t)}">
+      <div class="dc-n">${escapeHtml(t)}</div>
+      <div class="dc-t">${tot}</div>
+      ${sCol ? `<div class="dc-bar">${seg(tCounts.active, "#22c55e")}${seg(tCounts.pending, "#f59e0b")}${seg(tCounts.archived, "#ef4444")}</div>
+      <div class="dc-s">${tCounts.active} active · ${tCounts.pending} pending · ${tCounts.archived} archived</div>` : ""}
     </div>`;
   }).join("");
 
@@ -16598,7 +16614,7 @@ function renderDocumentCenter() {
   const showGuidelineBody = guidelineExpanded || guideEditing;
 
   return `
-  <div class="welcome-card">
+  <div class="welcome-card" style="max-width:none">
     <div class="welcome-card-header"><h2>Overall Document Status</h2></div>
     <div class="stats" style="margin-top:16px">
       <div class="stat-card"><div class="stat-dot blue"></div><div><div class="stat-num">${totalAll}</div><div class="stat-label">Total</div></div></div>
@@ -16608,7 +16624,7 @@ function renderDocumentCenter() {
       <div class="stat-card"><div class="stat-dot red"></div><div><div class="stat-num">${counts.archived}</div><div class="stat-label">Archived</div></div></div>
       ` : ""}
     </div>
-    <div class="overview-list">${overviewHeaderRow}${perTeamRows}</div>
+    <div class="dc-grid">${perTeamRows}</div>
   </div>
 
   <div class="welcome-card" style="margin-top:20px; max-width:none">
