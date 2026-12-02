@@ -179,6 +179,40 @@
   .rq-row small { display: block; color: var(--text3); font-size: 12px; line-height: 1.4; margin-top: 1px; }
   .rq-row .req-actions { margin-top: 7px; }
   .rq-more { margin: 28px 0 0; }
+
+  /* ── Pill top menu + Requests header (2026-12-02) ── */
+  .main-nav-wrapper { padding: 8px 20px; }
+  .main-nav { gap: 6px; }
+  .main-nav .tab { border-bottom: 0; border-radius: 999px; padding: 6px 16px 6px 7px; transition: background .15s, color .15s; }
+  .main-nav .tab:hover { background: var(--surface2); color: var(--text); }
+  .main-nav .tab.active { background: var(--accent); color: #fff; }
+  .main-nav .tab.active .nav-ic { background: rgba(255,255,255,.22); }
+  .main-nav .tab.active .nav-tx small { color: rgba(255,255,255,.85); }
+  .main-nav .tab .req-badge { margin-left: 2px; }
+  .rq-hd { position: sticky; top: 0; z-index: 40; background: var(--bg); padding: 6px 0 12px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+  .rq-hd .rq-tl { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .rq-hd h2 { margin: 0; font-family: 'Bricolage Grotesque', 'Inter', sans-serif; font-size: 34px; font-weight: 800; letter-spacing: -.6px; transition: font-size .2s; }
+  .rq-hd .rq-search { flex: 1; min-width: 220px; max-width: 420px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 7px 14px; color: var(--text3); }
+  .rq-hd .rq-search:focus-within { border-color: var(--accent); }
+  .rq-hd .rq-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 13.5px; }
+  .rq-hd .rq-search kbd { font: 600 10.5px ui-monospace, monospace; border: 1px solid var(--border); border-radius: 5px; padding: 0 6px; color: var(--text2); }
+  .rq-hd .rq-cn { color: var(--text3); font-size: 12.5px; }
+  .rq-hd .rq-sub { color: var(--text2); font-size: 14px; margin: 4px 0 14px; max-height: 30px; overflow: hidden; opacity: 1; transition: max-height .2s, opacity .15s, margin .2s; }
+  .rq-hd .rq-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .rq-hd .rq-sub + .rq-chips { margin-top: 0; }
+  .rq-hd .rq-chip { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text2); border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 4px 12px; user-select: none; }
+  .rq-hd .rq-chip i { font-style: normal; color: var(--text3); font-weight: 500; margin-left: 3px; }
+  .rq-hd .rq-chip:hover { border-color: var(--accent); }
+  .rq-hd .rq-chip.on { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .rq-hd.mini { padding: 10px 0 12px; }
+  .rq-hd.mini h2 { font-size: 22px; }
+  .rq-hd.mini .rq-sub { max-height: 0; opacity: 0; margin: 0; }
+  .rq-hd.mini .rq-chips { margin-top: 10px; }
+  .rq-cols.flt { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .rq-cols.flt .rq-col { display: contents; }
+  .rq-new { font-size: 10px; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); border-radius: 999px; padding: 1px 8px; }
+  .rq-empty { padding: 40px 0; text-align: center; color: var(--text3); font-size: 13.5px; }
+  .rq-hl { color: var(--accent); font-weight: 700; }
   @media (max-width: 1000px) { .rq-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 680px) { .rq-cols { grid-template-columns: 1fr; } }
   .rq-hub { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
@@ -612,7 +646,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-02-03";
+const BUILD_ID = "2026-12-02-04";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -15630,22 +15664,45 @@ function renderRequestsTodo() {
   </div>`;
 }
 
+const RQ_NEW_TITLES = ["Manpower Change", "Quarterly Feedback / Recommendation"];
+const RQ_NEW_UNTIL = "2027-01-31"; // "New" tags disappear on their own after this date
+let rqCat = "All", rqQ = "", rqCats = [];
+function rqIsNew(it) { return RQ_NEW_TITLES.includes(it.title) && toLocalYMD(new Date()) <= RQ_NEW_UNTIL; }
+function rqHl(t) {
+  const q = rqQ.trim().toLowerCase();
+  if (!q) return escapeHtml(t);
+  const i = String(t).toLowerCase().indexOf(q);
+  if (i < 0) return escapeHtml(t);
+  return escapeHtml(t.slice(0, i)) + `<span class="rq-hl">${escapeHtml(t.slice(i, i + q.length))}</span>` + escapeHtml(t.slice(i + q.length));
+}
+function rqMatch(it, cat) {
+  const q = rqQ.trim().toLowerCase();
+  if (!q) return true;
+  const acts = (it.actions || []).map(a => a.label).join(" ");
+  return `${it.title} ${it.desc || ""} ${acts} ${cat}`.toLowerCase().includes(q);
+}
 function reqRow(it) {
   const soon = !it.onclick && !it.actions;
   const click = it.onclick && !it.actions ? ` onclick="${it.onclick}"` : "";
   return `<div class="rq-row ${soon ? "soon" : (it.actions ? "" : "act")}"${click}>
     <div class="rq-dot">${it.icon || ""}</div>
     <div style="min-width:0; flex:1;">
-      <b><span>${escapeHtml(it.title)}</span>${it.badge > 0 ? `<span class="req-badge" style="margin-left:0;">${it.badge}</span>` : ""}${soon ? `<span class="req-tag">Coming soon</span>` : ""}</b>
-      ${it.desc ? `<small>${escapeHtml(it.desc)}</small>` : ""}
+      <b><span>${rqHl(it.title)}</span>${rqIsNew(it) ? `<span class="rq-new">New</span>` : ""}${it.badge > 0 ? `<span class="req-badge" style="margin-left:0;">${it.badge}</span>` : ""}${soon ? `<span class="req-tag">Coming soon</span>` : ""}</b>
+      ${it.desc ? `<small>${rqHl(it.desc)}</small>` : ""}
       ${it.actions ? `<div class="req-actions">${it.actions.map(a => a.onclick
         ? `<button class="btn btn-secondary btn-sm" onclick="${a.onclick}">${escapeHtml(a.label)}${a.badge > 0 ? `<span class="req-badge">${a.badge}</span>` : ""}</button>`
         : `<span class="req-tag" style="margin-left:0;">${escapeHtml(a.label)} · soon</span>`).join("")}</div>` : ""}
     </div>
   </div>`;
 }
-function reqTopic(cls, title, sub, items) {
+function reqTopic(cls, title, sub, items, cat) {
   items = items.filter(Boolean);
+  cat = cat || title;
+  if (!items.length) return "";
+  const c = rqCats.find(x => x.cat === cat);
+  if (c) c.n += items.length; else rqCats.push({ cat, n: items.length });
+  if (rqCat !== "All" && rqCat !== cat) return "";
+  items = items.filter(it => rqMatch(it, cat));
   if (!items.length) return "";
   return `<div class="rq-pn ${cls}"><h4>${escapeHtml(title)}<i>${items.length}</i></h4><p>${escapeHtml(sub)}</p>${items.map(reqRow).join("")}</div>`;
 }
@@ -15675,13 +15732,14 @@ function renderHrPanels(hr) {
     if (k) g[k].push(c);
   });
   const cols = [
-    [reqTopic("t-mp", "Manpower", "People coming, moving and leaving", g.mp), reqTopic("t-rev", "Reviews", "Quarterly cycle", g.rev)],
-    [reqTopic("t-data", "People Data", "Records and reports", g.data)],
-    [reqTopic("t-case", "Cases", "Discipline, coaching and recognition", g.case), reqTopic("t-sup", "Support & Assets", "Company requests and equipment", g.sup)]
+    [reqTopic("t-mp", "Manpower", "People coming, moving and leaving", g.mp, "HR / Admin"), reqTopic("t-rev", "Reviews", "Quarterly cycle", g.rev, "HR / Admin")],
+    [reqTopic("t-data", "People Data", "Records and reports", g.data, "HR / Admin")],
+    [reqTopic("t-case", "Cases", "Discipline, coaching and recognition", g.case, "HR / Admin"), reqTopic("t-sup", "Support & Assets", "Company requests and equipment", g.sup, "HR / Admin")]
   ].map(c => c.filter(Boolean).join("")).filter(Boolean);
   return `<div style="font-size:13px; font-weight:700; color:var(--text3); margin:0 0 10px;">HR / Admin</div><div class="rq-cols">${cols.map(c => `<div class="rq-col">${c}</div>`).join("")}</div>`;
 }
-function renderRequests() {
+function renderRequestsParts() {
+  rqCats = [];
   const isMgmt = canDraftNte(); // APM or higher
   const isHR = canAccessHR || isPermissionAdmin;
   const nteQueue = nteApprovalQueue().length;
@@ -15734,13 +15792,76 @@ function renderRequests() {
   const tTeam = isMgmt ? reqTopic("t-team", "Team & Work", "Headcount, tasks and numbers", pick("Manpower Request", "General Task Request", "KPI Entry")) : (!isHR && evalKpi.length ? reqTopic("t-team", "Team & Work", "KPI entry", evalKpi) : "");
   // three balanced columns: Help + Coaching | Evaluation | Team & Work
   const cols = [[tHelp, tCoach], [tEval], [tTeam]].map(c => c.filter(Boolean).join("")).filter(Boolean);
-  const adminBlocks = `${isHR ? renderHrPanels(hr) : (qrReviewCards().length ? reqGroup("Review", "Quarterly Recommendation reviewers", qrReviewCards()) : "")}
-    ${!isHR && itCards().length ? reqGroup("IT", "IT team", itCards()) : ""}`;
+  const flt = rqCat !== "All" || !!rqQ.trim();
+  const adminBlocks = `${isHR ? renderHrPanels(hr) : (!flt && qrReviewCards().length ? reqGroup("Review", "Quarterly Recommendation reviewers", qrReviewCards()) : "")}
+    ${!isHR && !flt && itCards().length ? reqGroup("IT", "IT team", itCards()) : ""}`;
+  const hasPn = (adminBlocks.includes('class="rq-pn') || cols.length > 0);
+  const body = `${flt ? "" : renderRequestsInbox()}
+    <div class="rq-cols${flt ? " flt" : ""}">${cols.map(c => `<div class="rq-col">${c}</div>`).join("")}</div>
+    ${adminBlocks.trim() ? `<div class="rq-more"${flt && !cols.length ? ' style="margin-top:0"' : ""}>${adminBlocks}</div>` : ""}
+    ${hasPn ? "" : `<div class="rq-empty">No request matches &ldquo;${escapeHtml(rqQ)}&rdquo;.<br><small>Try &ldquo;room&rdquo;, &ldquo;NTE&rdquo; or &ldquo;promotion&rdquo;.</small></div>`}`;
+  return { body, cats: rqCats.slice() };
+}
+function rqChipsHtml(cats) {
+  const tot = cats.reduce((a, c) => a + c.n, 0);
+  const chip = (k, label, n) => `<span class="rq-chip ${rqCat === k ? "on" : ""}" data-k="${escapeAttr(k)}" onclick="rqSetCat(this.dataset.k)">${escapeHtml(label)}<i>${n}</i></span>`;
+  return chip("All", "All", tot) + cats.map(c => chip(c.cat, c.cat, c.n)).join("");
+}
+function rqShowCount() {
+  const el = document.getElementById("rqCn");
+  if (!el) return;
+  const n = document.querySelectorAll("#rqBody .rq-row").length;
+  el.textContent = (rqCat !== "All" || rqQ.trim()) ? `${n} shown` : "";
+}
+function rqRefresh() {
+  const bodyEl = document.getElementById("rqBody");
+  if (!bodyEl) return renderContent();
+  const r = renderRequestsParts();
+  bodyEl.innerHTML = r.body;
+  const ch = document.getElementById("rqChips");
+  if (ch) ch.innerHTML = rqChipsHtml(r.cats);
+  rqShowCount();
+}
+function rqSetCat(k) { rqCat = k; rqRefresh(); }
+function rqSetQ(v) { rqQ = v || ""; rqRefresh(); }
+function rqPinHeader() {
+  const hd = document.getElementById("rqHd");
+  const g = document.querySelector(".sticky-top-group");
+  if (hd && g) hd.style.top = g.offsetHeight + "px";
+}
+function rqOnScroll() {
+  const hd = document.getElementById("rqHd");
+  if (!hd) return;
+  rqPinHeader();
+  const y = Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0);
+  hd.classList.toggle("mini", y > 40);
+}
+if (!window._rqScrollBound) {
+  window._rqScrollBound = true;
+  window.addEventListener("scroll", rqOnScroll, { passive: true });
+  window.addEventListener("resize", rqPinHeader);
+  document.addEventListener("keydown", e => {
+    const el = document.getElementById("rqSearch");
+    if (!el || e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target, tag = t && t.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable)) return;
+    if (document.getElementById("hrModal")?.classList.contains("open")) return;
+    e.preventDefault(); el.focus();
+  });
+}
+function renderRequests() {
+  const r = renderRequestsParts();
+  if (rqCat !== "All" && !r.cats.some(c => c.cat === rqCat)) { rqCat = "All"; return renderRequests(); }
+  setTimeout(() => { rqPinHeader(); rqOnScroll(); rqShowCount(); }, 0);
   return `<div style="max-width:none; margin:0 auto;">
-    <h2 style="margin:4px 0 18px;">Requests</h2>
-    ${renderRequestsInbox()}
-    <div class="rq-cols">${cols.map(c => `<div class="rq-col">${c}</div>`).join("")}</div>
-    ${adminBlocks.trim() ? `<div class="rq-more">${adminBlocks}</div>` : ""}
+    <div class="rq-hd" id="rqHd">
+      <div class="rq-tl"><h2>Requests</h2>
+        <label class="rq-search">&#128269;<input id="rqSearch" placeholder="Search requests…" autocomplete="off" value="${escapeAttr(rqQ)}" oninput="rqSetQ(this.value)"><kbd>/</kbd></label>
+        <span class="rq-cn" id="rqCn"></span></div>
+      <div class="rq-sub">Submit and track requests. Pick a topic, or search for what you need.</div>
+      <div class="rq-chips" id="rqChips">${rqChipsHtml(r.cats)}</div>
+    </div>
+    <div id="rqBody">${r.body}</div>
   </div>`;
 }
 
