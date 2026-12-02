@@ -520,6 +520,14 @@
     .rail-grp, .rail-tx { display: none; }
     .rail-btn { width: auto; height: 46px; }
   }
+
+  /* ── Fixes (2026-12-02): plain inputs, theme button vs header, active pill text ── */
+  :where(#mainContent) :where(input:not([type]), input[type="text"], input[type="search"], select) { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px; font-family: inherit; font-size: 13px; outline: 0; }
+  :where(#mainContent) :where(input:not([type]), input[type="text"], input[type="search"], select):focus { border-color: var(--accent); }
+  #gtAddSearch { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px; font-family: inherit; font-size: 13px; outline: 0; }
+  html body .header { padding-right: 68px; }
+  html body .main-nav .tab.active .nav-ic { background: rgba(255,255,255,.22); }
+  html body .main-nav .tab.active .nav-tx small { color: rgba(255,255,255,.9); }
 </style>
 </head>
 <body>
@@ -653,7 +661,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-02-05";
+const BUILD_ID = "2026-12-02-06";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -12326,7 +12334,7 @@ function renderWorkHub() {
       ${hubCard("Needs my action", "Overdue and due first, then approvals / reviews / signatures, then deadlines within 7 days", needsHtml)}
       ${hubCard("Waiting for others", "Things I submitted and where they are now", waitHtml)}
     </div>
-    ${hubCanSeeStuck() ? `<div class="hub-grid">${hubPipelines()}${hubProgressSection()}</div>` : ""}
+    ${hubCanSeeStuck() ? `<div class="hub-grid" style="align-items:start;">${hubPipelines()}${hubProgressSection()}</div>` : ""}
     ${hubOpenItemsSection()}
   </div>`;
 }
