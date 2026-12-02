@@ -612,7 +612,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-01-11";
+const BUILD_ID = "2026-12-02-01";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -9184,9 +9184,98 @@ function openMpHub() {
 function mpHubPending() {
   return (manpowerRequests || []).filter(r => r.status === "Pending" || (r.status === "Approved" && mpIsDue(r)) || (r.status === "Scheduled" && mpIsDue(r)));
 }
+// ── Stage 2: approved Quarterly Recommendations → apply on the Effective Date ─
+// MD's final approval never changes the HR profile by itself. HR sets an Effective Date; once that date is
+// reached, "Apply" updates Employees (+ Position History / Salary History) and marks the result as applied.
+function mpHubReady() {
+  if (!qrRecsListId || !qrReviewsListId || !qrMyStages().includes("HR")) return [];
+  const out = [];
+  qrBatches.forEach(b => {
+    if (b.stage !== "Done") return;
+    qrRecommended(b.year, b.quarter).forEach(r => {
+      const st = qrRowState(r);
+      if (!st.finalApproved || !st.rv || (st.rv.applied && st.rv.applied.date)) return;
+      out.push({ rec: r, st, key: `${r.year}-${r.quarter}-${r.employeeId}` });
+    });
+  });
+  return out;
+}
+function mpHubFocusReady() { const el = document.getElementById("mpHubReady"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+async function mpHubSetDate(key) {
+  const x = mpHubReady().find(i => i.key === key); if (!x) return;
+  const el = document.getElementById("qhd_" + key); const v = el ? el.value : "";
+  if (!v) { toast("Pick an effective date.", "error"); return; }
+  setSyncing(true);
+  try {
+    await graphFetch(`/sites/${siteId}/lists/${qrReviewsListId}/items/${x.st.rv.itemId}/fields`, { method: "PATCH", body: JSON.stringify({ EffectiveDate: v }) });
+    x.st.rv.effective = v;
+    setSyncing(false, true); toast("Effective date saved ✓", "success"); renderHRModal();
+  } catch (err) { setSyncing(false, false); toast("Could not save the date. Does the 'HR Recommendation Reviews' list have an EffectiveDate column? " + err.message, "error"); }
+}
+async function mpHubApply(key) {
+  const x = mpHubReady().find(i => i.key === key); if (!x) return;
+  const { rec, st } = x; const eff = st.rv.effective;
+  if (!eff) { toast("Set the effective date first.", "error"); return; }
+  if (eff > mpToday()) { toast(`This can be applied on ${eff}.`, "error"); return; }
+  const emp = employees.find(e => String(e.id) === String(rec.employeeId));
+  if (!emp) { toast("The employee record was not found.", "error"); return; }
+  if (emp.status === "Resigned") { toast(`${emp.name} has already resigned.`, "error"); return; }
+  const qLabel = quarterLabel(rec.quarter, rec.year);
+  const isPromo = rec.recommendation === "Promotion";
+  setSyncing(true);
+  try {
+    if (isPromo) {
+      const newPos = String(st.detail || "").trim();
+      if (!newPos) throw new Error("The final position title is empty.");
+      if (!confirm(`Apply this promotion now?\n${emp.name}: ${emp.position || "\u2014"} \u2192 ${newPos} (effective ${eff})`)) { setSyncing(false, true); return; }
+      if ((emp.position || "") !== newPos) {
+        const histId = await mpLogHistory(emp, eff, `Position: ${emp.position || "\u2014"} \u2192 ${newPos} (Quarterly Recommendation ${qLabel})`);
+        try { await graphFetch(`/sites/${siteId}/lists/${employeesListId}/items/${emp.id}/fields`, { method: "PATCH", body: JSON.stringify({ Position: newPos }) }); }
+        catch (e) { await mpUndoHistory(histId); throw e; }
+        emp.position = newPos;
+      }
+    } else {
+      if (!canAccessSalary || !salaryHistoryListId) throw new Error("Salary access is required to apply a salary increase.");
+      const el = document.getElementById("qha_" + key); const amt = el ? el.value : "";
+      if (amt === "" || !(Number(amt) > 0)) throw new Error("Enter the new monthly salary.");
+      if (!confirm(`Apply this salary increase now?\n${emp.name}, effective ${eff}.`)) { setSyncing(false, true); return; }
+      await graphFetch(`/sites/${siteId}/lists/${salaryHistoryListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: emp.name, EmployeeId: String(emp.id), EffectiveDate: eff, Amount: Number(amt) } }) });
+      try { await mpLogHistory(emp, eff, `Salary increase (Quarterly Recommendation ${qLabel})`); } catch (e) { console.warn("History line skipped:", e); }
+    }
+    await qrSetApplied(rec, true);
+    setSyncing(false, true); toast("Applied ✓", "success"); renderHRModal();
+    try { renderTabs(); } catch (e) { /* ignore */ }
+  } catch (err) { setSyncing(false, false); toast("Could not apply: " + err.message, "error"); }
+}
+function mpHubReadyHtml() {
+  const rows = mpHubReady();
+  if (!rows.length) return `<div style="color:var(--text3); font-size:12.5px;">\u2713 Nothing approved is waiting.</div>`;
+  const today = mpToday();
+  return rows.map(({ rec, st, key }) => {
+    const eff = st.rv.effective || "";
+    const promo = rec.recommendation === "Promotion";
+    const due = eff && eff <= today;
+    const salaryBlocked = !promo && !canAccessSalary;
+    const what = promo ? `Promotion \u2192 <b>${escapeHtml(st.detail || "\u2014")}</b>` : `Salary increase${canAccessSalary ? ` \u2192 level <b>${escapeHtml(st.detail || "\u2014")}</b>` : ""}`;
+    const state = !eff ? `<span class="req-tag" style="color:var(--yellow);">Set date</span>` : due ? `<span class="req-tag" style="color:var(--green);">Due</span>` : `<span class="req-tag">Scheduled</span>`;
+    return `<div class="rq-q" style="cursor:default; flex-direction:column; align-items:stretch; gap:6px;">
+      <div style="display:flex; gap:8px; align-items:center;"><b style="font-size:13px;">${escapeHtml(rec.employeeName)}</b><span style="font-size:11px; color:var(--text3);">${escapeHtml(quarterLabel(rec.quarter, rec.year))}</span><span style="margin-left:auto;">${state}</span></div>
+      <div style="font-size:12px; color:var(--text2);">${what}</div>
+      ${salaryBlocked ? `<div style="font-size:11.5px; color:var(--text3);">Salary access is required to apply this.</div>` : `
+      <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+        <label style="font-size:11px; color:var(--text3);">Effective</label>
+        <input type="date" id="qhd_${key}" value="${escapeAttr(eff)}" style="padding:3px 6px; font-size:12px;" />
+        <button class="btn btn-secondary btn-sm" onclick="mpHubSetDate('${key}')">${eff ? "Update date" : "Save date"}</button>
+        ${!promo ? `<input type="number" id="qha_${key}" min="0" step="0.01" placeholder="New salary (\u20b1 / month)" style="padding:3px 6px; font-size:12px; width:170px;" />` : ""}
+        <button class="btn btn-primary btn-sm" ${due ? "" : "disabled"} onclick="mpHubApply('${key}')">Apply</button>
+      </div>`}
+    </div>`;
+  }).join("");
+}
 function renderMpHub(box) {
   box.style.width = "min(980px, 96vw)";
   const pend = manpowerRequestsListId ? mpHubPending() : [];
+  const ready = mpHubReady();
   const recent = (allPositionHistory || []).slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, 8);
   const tile = (icon, title, desc, onclick, soon) => `<div role="button" class="rq-tile${soon ? " soon" : ""}" ${soon || !onclick ? "" : `onclick="${onclick}"`}>
       <div class="rq-dot" style="--c:var(--accent); width:34px; height:34px; font-size:17px; margin-bottom:8px;">${icon}</div>
@@ -9204,9 +9293,13 @@ function renderMpHub(box) {
           ${tile("&#10133;", "Add new hire", "Create the employee record with team, position and start date", employeesListId ? "closeHRModal(); openAddEmployeeForm()" : "")}
           ${tile("&#128256;", "Change team", "Managers request it; you approve and apply on the effective date", manpowerRequestsListId ? "openMpList('review')" : "")}
           ${tile("&#128682;", "Resignations", "Notices filed by managers — process on the last day", manpowerRequestsListId ? "openMpList('review')" : "")}
-          ${tile("&#11014;&#65039;", "Promotion", "Apply approved recommendations on the effective date", "", true)}
-          ${tile("&#128176;", "Salary change", "Apply approved recommendations on the effective date", "", true)}
+          ${tile("&#11014;&#65039;", "Promotion", "Approved recommendations \u2014 apply on the effective date", "mpHubFocusReady()", !qrReviewsListId)}
+          ${canAccessSalary ? tile("&#128176;", "Salary change", "Approved recommendations \u2014 apply on the effective date", "mpHubFocusReady()", !qrReviewsListId) : ""}
         </div></div>
+        <div class="rq-box" id="mpHubReady"><h4>Approved \u2014 ready to apply ${ready.length ? `<span class="req-badge" style="margin-left:0;">${ready.length}</span>` : ""}</h4>
+          <div style="font-size:11.5px; color:var(--text3); margin:-4px 0 8px;">Set an effective date. On that date, Apply updates the HR profile and history.</div>
+          ${mpHubReadyHtml()}
+        </div>
         <div class="rq-box"><h4>Recent changes</h4>
           ${recent.length ? recent.map(h => `<div class="rq-lg"><b>${escapeHtml(h.employeeName || "")}</b><span style="color:var(--text2);">${escapeHtml(String(h.description || "").slice(0, 90))}</span><small>${escapeHtml(dateOnly(h.date) || "")}</small></div>`).join("") : `<div style="color:var(--text3); font-size:12.5px;">No changes logged yet.</div>`}
         </div>
@@ -10387,7 +10480,7 @@ function qrMapReview(it) {
   const f = it.fields;
   const d = {};
   QR_STAGES.forEach(s => { d[s] = { decision: f[s + "Decision"] || "", by: f[s + "ByName"] || "", date: f[s + "Date"] || null, note: f[s + "Note"] || "", detail: f[s + "Detail"] || "" }; });
-  return { itemId: it.id, year: parseInt(f["Year"], 10) || null, quarter: parseInt(f["Quarter"], 10) || null, employeeId: String(f["EmployeeId"] || ""), d, applied: { by: f["AppliedByName"] || "", date: f["AppliedDate"] || null } };
+  return { itemId: it.id, year: parseInt(f["Year"], 10) || null, quarter: parseInt(f["Quarter"], 10) || null, employeeId: String(f["EmployeeId"] || ""), d, applied: { by: f["AppliedByName"] || "", date: f["AppliedDate"] || null }, effective: String(f["EffectiveDate"] || "").slice(0, 10) };
 }
 async function qrFetchAll(listId, filter) {
   let url = `/sites/${siteId}/lists/${listId}/items?$expand=fields&$top=1000` + (filter ? `&$filter=${filter}` : "");
@@ -15469,7 +15562,7 @@ function renderRequestsInbox() {
 }
 
 function renderHrPanels(hr) {
-  const hubCard = { icon: "&#128101;", title: "Manpower Change", desc: "New hire \u00b7 Team change \u00b7 Resignation \u00b7 review manager requests", onclick: (manpowerRequestsListId || employeesListId) ? "openMpHub()" : "", badge: manpowerRequestsListId ? mpHubPending().length : 0 };
+  const hubCard = { icon: "&#128101;", title: "Manpower Change", desc: "New hire \u00b7 Team change \u00b7 Resignation \u00b7 review manager requests", onclick: (manpowerRequestsListId || employeesListId) ? "openMpHub()" : "", badge: (manpowerRequestsListId ? mpHubPending().length : 0) + mpHubReady().filter(x => x.st.rv.effective && x.st.rv.effective <= mpToday()).length };
   const map = {
     "Manpower Requests": null, "Manpower Change": null,
     "Manpower Status": "mp", "Quarterly Recommendation Review": "rev", "Quarterly Feedback / Recommendation": "rev",
