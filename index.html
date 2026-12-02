@@ -612,7 +612,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-02-02";
+const BUILD_ID = "2026-12-02-03";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -7157,6 +7157,18 @@ function openQuarterlyFeedbackNewForm() {
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
 }
+function qfCanEdit(f) {
+  const myEmail = ((currentAccount && currentAccount.username) || "").toLowerCase();
+  return !!f && (canViewAllQuarterlyFeedback() || (f.facilitatedBy && f.facilitatedBy.toLowerCase() === myEmail));
+}
+function openQuarterlyFeedbackEdit(itemId) {
+  const f = quarterlyFeedback.find(x => x.itemId === itemId);
+  if (!f || !qfCanEdit(f)) return;
+  qfNewEmployeeId = String(f.employeeId);
+  hrView = { mode: "qfNew", edit: itemId, back: hrView && hrView.back, preset: { employeeId: String(f.employeeId), quarter: f.quarter, year: f.year } };
+  document.getElementById("hrModal").classList.add("open");
+  renderHRModal();
+}
 function openQuarterlyFeedbackNewFromRequests() { openQuarterlyFeedbackNewForm(); }
 function openQuarterlyFeedbackList(mine) {
   if (!quarterlyFeedbackListId) return;
@@ -7274,6 +7286,27 @@ async function submitQuarterlyFeedback() {
   const quarter = Math.floor(new Date(sessionDate + "T00:00:00").getMonth() / 3) + 1;
   const year = new Date(sessionDate + "T00:00:00").getFullYear();
   if (preset && (quarter !== preset.quarter || year !== preset.year)) { toast(`The session date must fall in ${quarterLabel(preset.quarter, preset.year)}.`, "error"); return; }
+  const editId = hrView && hrView.edit;
+  if (editId) {
+    const old = quarterlyFeedback.find(x => x.itemId === editId);
+    if (!old || !qfCanEdit(old)) { toast("You can't edit this session.", "error"); return; }
+    const mirrored = qrRecsListId ? qrRec(old.employeeId, old.quarter, old.year) : null;
+    const locked = qrRecsListId && qrStageOf(old.year, old.quarter) !== "Collecting";
+    const recChanged = recommendation !== old.recommendation || recommendationReason !== (old.recommendationReason || "") || (recommendation === "Promotion" && mirrored && recommendedPosition !== (mirrored.recommendedPosition || ""));
+    if (locked && recChanged) { toast("This quarter has been released for review — the recommendation can no longer be changed. You can still edit the feedback text.", "error"); return; }
+    const upd = { SessionDate: sessionDate, Recommendation: recommendation, RecommendationReason: recommendationReason, EmployeeFeedback: employeeFeedback, FacilitatorFeedback: facilitatorFeedback, SatisfactionRating: String(rating), WillingMoreResponsibility: willingMoreResponsibility, Quarter: String(quarter), Year: String(year) };
+    setSyncing(true);
+    try {
+      await graphFetch(`/sites/${siteId}/lists/${quarterlyFeedbackListId}/items/${editId}/fields`, { method: "PATCH", body: JSON.stringify(upd) });
+      Object.assign(old, { sessionDate, recommendation, recommendationReason, employeeFeedback, facilitatorFeedback, satisfactionRating: rating, willingMoreResponsibility, quarter, year });
+      let synced = true;
+      if (!locked) { try { synced = await qrUpsertFromFeedback(emp, quarter, year, recommendation, recommendationReason, recommendedPosition); } catch (e) { console.warn("Recommendation sync failed:", e); synced = false; } }
+      setSyncing(false, true);
+      toast(synced ? "Quarterly feedback updated ✓" : "Feedback updated, but the recommendation could not be sent to review. Ask HR to check the Quarterly Recommendation list.", synced ? "success" : "error");
+      openQuarterlyFeedbackDetail(editId, hrView && hrView.back);
+    } catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); }
+    return;
+  }
   const fields = {
     Title: emp.name, SessionDate: sessionDate, FacilitatedBy: facilitatedBy, FacilitatorName: facilitatorName,
     EmployeeId: String(emp.id), Position: emp.position || "", Team: emp.team || "", Cluster: emp.cluster || "",
@@ -7349,7 +7382,7 @@ function renderQuarterlyFeedbackNewForm(box) {
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:2px;">
       <div>
-        <h3 style="margin-bottom:2px;">New Quarterly Feedback</h3>
+        <h3 style="margin-bottom:2px;">${hrView && hrView.edit ? "Edit Quarterly Feedback" : "New Quarterly Feedback"}</h3>
         <div style="font-size:12px; color:var(--text2);">${quarterLabel(qi.quarter, qi.year)} — due ${escapeHtml(toLocalYMD(qi.due))}</div>
       </div>
       <button class="btn btn-secondary" onclick="closeHRModal()" style="padding:4px 10px;">✕</button>
@@ -7405,6 +7438,21 @@ function renderQuarterlyFeedbackNewForm(box) {
     const search = document.getElementById("qfSearch");
     if (search) { search.readOnly = true; search.style.opacity = ".7"; }
   }
+  if (hrView && hrView.edit) {
+    const f = quarterlyFeedback.find(x => x.itemId === hrView.edit);
+    if (f) {
+      const setv = (id, v) => { const el = document.getElementById(id); if (el) el.value = v == null ? "" : v; };
+      setv("qfSessionDate", String(f.sessionDate || "").slice(0, 10));
+      const r = document.querySelector(`input[name="qfRec"][value="${f.recommendation}"]`); if (r) r.checked = true;
+      toggleQfReasonField();
+      setv("qfReason", f.recommendationReason);
+      const mirrored = qrRecsListId ? qrRec(f.employeeId, f.quarter, f.year) : null;
+      setv("qfPos", mirrored ? mirrored.recommendedPosition : "");
+      setv("qfEmployeeFeedback", f.employeeFeedback); setv("qfFacilitatorFeedback", f.facilitatorFeedback);
+      setv("qfRating", f.satisfactionRating);
+      const w = document.querySelector(`input[name="qfWilling"][value="${f.willingMoreResponsibility}"]`); if (w) w.checked = true;
+    }
+  }
 }
 
 function renderQuarterlyFeedbackList(box) {
@@ -7448,7 +7496,7 @@ function renderQuarterlyFeedbackDetail(box) {
         <div style="font-size:12px; color:var(--text2);">${escapeHtml(quarterLabel(f.quarter, f.year))} · ${escapeHtml(dateOnly(f.sessionDate))}</div>
       </div>
       <div style="display:flex; gap:6px; flex-shrink:0;">
-        ${canDelete ? `<button class="btn btn-danger btn-sm" onclick="deleteQuarterlyFeedback('${f.itemId}')" title="Delete">&#128465;</button>` : ""}
+        ${canDelete ? `<button class="btn btn-secondary btn-sm" onclick="openQuarterlyFeedbackEdit('${f.itemId}')" title="Edit">&#9998; Edit</button><button class="btn btn-danger btn-sm" onclick="deleteQuarterlyFeedback('${f.itemId}')" title="Delete">&#128465;</button>` : ""}
         <button class="btn btn-secondary" onclick="closeHRModal()" style="padding:4px 10px;">✕</button>
       </div>
     </div>
@@ -9835,7 +9883,7 @@ function qfWrite(empId, q, y) {
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
 }
-function qfNewCancel() { if (hrView && hrView.fromBoard) openQfBoard(); else closeHRModal(); }
+function qfNewCancel() { if (hrView && hrView.edit) openQuarterlyFeedbackDetail(hrView.edit, hrView.back); else if (hrView && hrView.fromBoard) openQfBoard(); else closeHRModal(); }
 
 function openQfOverview(keep) {
   if (!qfCanOverview()) return;
