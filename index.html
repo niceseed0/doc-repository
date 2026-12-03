@@ -781,6 +781,26 @@
   .um-i svg.ei { width: 16px; height: 16px; vertical-align: middle; }
   html body .rte-btn { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; }
   html body .btn svg.ei, html body button svg.ei { margin-right: 2px; }
+
+  /* ===== Overview redesign (BUILD -14) ===== */
+  html body .home-hero { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-radius: var(--r-lg); background: linear-gradient(120deg, var(--surface) 55%, color-mix(in srgb, var(--accent) 9%, var(--surface))); box-shadow: none; padding: 22px 24px; }
+  html body .home-hero-main { min-width: 0; }
+  html body .home-hero-title { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+  html body .home-hero-sub { margin: 4px 0 12px; }
+  .home-clock { text-align: right; flex: none; }
+  .home-clock .t { font-size: 34px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .home-clock .d { color: var(--text3); font-size: 12.5px; }
+  html body .ts-box { border-radius: var(--r-lg); box-shadow: none; padding: 16px 18px; }
+  html body .ts-ico { border-radius: var(--r); background: var(--surface2); color: var(--text2); }
+  html body .ts-ico svg.ei { width: 18px; height: 18px; }
+  html body .welcome-card { border-radius: var(--r-lg); box-shadow: none; }
+  .hub-card summary { list-style: none; cursor: pointer; } .hub-card summary::-webkit-details-marker { display: none; }
+  .ms-leave { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+  .ms-meter { border: 1px solid var(--border); border-radius: var(--r); padding: 10px 12px; background: var(--surface); }
+  .ms-meter small { color: var(--text3); font-size: 12px; }
+  .ms-meter b { display: block; font-size: 20px; line-height: 1.3; } .ms-meter b span { font-size: 12px; color: var(--text3); font-weight: 400; }
+  .ms-bar { height: 5px; border-radius: 3px; background: var(--border); margin-top: 6px; overflow: hidden; } .ms-bar i { display: block; height: 100%; }
+  @media (max-width: 760px) { html body .home-hero { flex-direction: column; align-items: flex-start; } .home-clock { text-align: left; } }
 </style>
 </head>
 <body>
@@ -980,7 +1000,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-13";
+const BUILD_ID = "2026-12-03-14";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -12495,12 +12515,13 @@ function hubUrgChip(level) {
   if (level === "soon") return `<span class="hub-chip">Within 7 days</span>`;
   return "";
 }
-function hubKpi(n, label, cls) { return `<div class="hub-kpi ${cls || ""}"><div class="hub-n">${n}</div><div class="hub-l">${escapeHtml(label)}</div></div>`; }
-function hubCard(title, hint, inner, extra) {
-  return `<div class="hub-card" ${extra || ""}><div class="hub-h">${title}</div>${hint ? `<div class="hub-hint">${hint}</div>` : ""}${inner}</div>`;
+function hubKpi(n, label, cls, icon) { return `<div class="hub-kpi ${cls || ""}"><span class="hub-ico"><svg class="i"><use href="#i-${icon || "dot"}"/></svg></span><div><div class="hub-n">${n}</div><div class="hub-l">${escapeHtml(label)}</div></div></div>`; }
+function hubCard(title, hint, inner, extra, pad) {
+  return `<div class="hub-card" ${extra || ""}><div class="hub-h">${title}</div>${hint ? `<div class="hub-hint">${hint}</div>` : ""}<div class="${pad ? "hub-cb hub-pad" : "hub-cb"}">${inner}</div></div>`;
 }
-function hubRow(chip, title, sub, right, click) {
-  return `<div class="hub-row" ${click ? `onclick="${click}" style="cursor:pointer;"` : ""}>${chip || ""}<div class="hub-grow"><div class="hub-t">${escapeHtml(title)}</div><div class="hub-s">${escapeHtml(sub || "")}</div></div>${right || ""}</div>`;
+function hubRow(chip, title, sub, right, click, bar) {
+  const st = (click ? "cursor:pointer;" : "") + (bar ? `box-shadow:inset 3px 0 0 var(--${bar === "red" ? "red, #ef4444" : bar});` : "");
+  return `<div class="hub-row" ${st ? `style="${st}"` : ""} ${click ? `onclick="${click}"` : ""}>${chip || ""}<div class="hub-grow"><div class="hub-t">${escapeHtml(title)}</div><div class="hub-s">${escapeHtml(sub || "")}</div></div>${right || ""}</div>`;
 }
 
 // ── sections ─────────────────────────────────────────────────────────────────
@@ -12513,7 +12534,7 @@ function hubStuckSection() {
     const ik = jsAttrEscape(x.key + "|" + x.step);
     const ago = hubRemindedAgoLabel(x.key);
     const mine = x.owner.emails.includes(srMyEmail());
-    return `<div class="hub-row" style="border-left:3px solid ${red ? "var(--red, #ef4444)" : "var(--yellow)"};">
+    return `<div class="hub-row" style="box-shadow:inset 3px 0 0 ${red ? "var(--red, #ef4444)" : "var(--yellow)"};">
       <span class="hub-chip ${red ? "red" : "yel"}">${x.days} days</span>
       <div class="hub-grow" ${hubOpenCall(x.type, x.id) ? `onclick="${hubOpenCall(x.type, x.id)}" style="cursor:pointer;"` : ""}>
         <div class="hub-t">${escapeHtml(x.type === "Recommendation" ? x.emp : x.type + " — " + x.emp)} <span class="hub-s">${escapeHtml(x.ref)}</span></div>
@@ -12523,8 +12544,8 @@ function hubStuckSection() {
       <button class="btn btn-secondary btn-sm" title="I don't need to chase this — hide it for me" onclick="hubIgnore('${ik}')">Ignore</button>
     </div>`;
   };
-  const ignHtml = ign.length ? `<div style="margin-top:8px;"><span class="hub-link" onclick="hubState.ignoredOpen=!hubState.ignoredOpen; renderContent();">${hubState.ignoredOpen ? "▼" : "▶"} Ignored by me (${ign.length})</span>
-      ${hubState.ignoredOpen ? ign.map(x => `<div class="hub-row" style="opacity:.8;"><span class="hub-chip">${x.days} days</span><div class="hub-grow"><div class="hub-t">${escapeHtml(x.type + " — " + x.emp)}</div><div class="hub-s">${escapeHtml(x.step)} · ${escapeHtml(x.owner.label)}</div></div><button class="btn btn-secondary btn-sm" onclick="hubUnignore('${jsAttrEscape(x.key + "|" + x.step)}')">Restore</button></div>`).join("") : ""}</div>` : "";
+  const ignHtml = ign.length ? `<div class="hub-pad" style="padding-top:10px;"><span class="hub-link" onclick="hubState.ignoredOpen=!hubState.ignoredOpen; renderContent();">${hubState.ignoredOpen ? "▼" : "▶"} Ignored by me (${ign.length})</span>
+      ${hubState.ignoredOpen ? ign.map(x => `<div class="hub-row" style="opacity:.8;margin:0 -18px;"><span class="hub-chip">${x.days} days</span><div class="hub-grow"><div class="hub-t">${escapeHtml(x.type + " — " + x.emp)}</div><div class="hub-s">${escapeHtml(x.step)} · ${escapeHtml(x.owner.label)}</div></div><button class="btn btn-secondary btn-sm" onclick="hubUnignore('${jsAttrEscape(x.key + "|" + x.step)}')">Restore</button></div>`).join("") : ""}</div>` : "";
   return hubCard(`<svg class='i ei'><use href='#i-alert'/></svg> Stuck in approval <span class="hub-hint" style="display:inline;">&mdash; ${list.length} waiting ${HUB_AMBER_DAYS}+ days</span>`,
     `Things sitting on someone with no deadline. Amber from ${HUB_AMBER_DAYS} days, red from ${HUB_RED_DAYS}. <b>Remind</b> puts a to-do in the owner's portal; <b>Ignore</b> hides it just for you (it returns if the item moves to its next step).`,
     (list.length ? list.slice(0, 40).map(row).join("") : `<div class="hub-hint" style="color:var(--green);">&#10003; Nothing is stuck.</div>`) + ignHtml,
@@ -12554,7 +12575,7 @@ function hubPipelines() {
         <div class="hub-stage">${stageNames.map((s, i) => `<div class="${i < idx ? "done" : i === idx ? "cur" : ""}">${escapeHtml(s)}</div>`).join("")}</div></div>`;
     }).join("");
   const inner = (typeBlocks + qr) || `<div class="hub-hint">Nothing in progress.</div>`;
-  return hubCard("Where everything sits", "Open items by step — scoped to your team (or the whole company for HOC / HR / MD).", inner);
+  return hubCard("Where everything sits", "Open items by step — scoped to your team (or the whole company for HOC / HR / MD).", inner, "", true);
 }
 function hubProgressEmployees() {
   const me = myEmployeeRecord();
@@ -12586,7 +12607,7 @@ function hubProgressSection() {
   const btn = (k, l) => `<button aria-pressed="${kind === k}" onclick="hubState.progressKind='${k}'; renderContent();">${l}</button>`;
   const qbtn = n => `<button aria-pressed="${q === n}" onclick="hubState.quarter=${n}; renderContent();">Q${n}</button>`;
   return hubCard("Progress by cluster &rarr; team", `Who has written their ${kind === "qr" ? "recommendation" : "feedback"} for ${y}. Hover a team to see who is missing.`,
-    `<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;"><div class="seg">${btn("qf", "Quarterly Feedback")}${btn("qr", "Quarterly Recommendation")}</div><div class="seg">${[1, 2, 3, 4].map(qbtn).join("")}</div></div>${html || `<div class="hub-hint">No one to show.</div>`}`);
+    `<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;"><div class="seg">${btn("qf", "Quarterly Feedback")}${btn("qr", "Quarterly Recommendation")}</div><div class="seg">${[1, 2, 3, 4].map(qbtn).join("")}</div></div>${html || `<div class="hub-hint">No one to show.</div>`}`, "", true);
 }
 function hubOpenItemsResults() {
   let rows = wsTableRows().filter(r => !r.done);
@@ -12612,7 +12633,7 @@ function hubOpenItemsSection() {
   if (!hubCanSeeStuck()) return "";
   const types = Array.from(new Set(wsTableRows().filter(r => !r.done).map(r => r.type))).sort();
   return hubCard("All open items", "Search by person, step or owner. Completed and approved items live in the HR report instead.",
-    `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+    `<div class="hub-tools">
       <input id="hubQ" type="text" placeholder="Search name, step or owner…" value="${escapeAttr(hubState.q)}" oninput="hubRefreshResults()" autocomplete="off" style="flex:1; min-width:200px;" />
       <select id="hubType" onchange="hubRefreshResults()" style="max-width:190px;"><option value="">All types</option>${types.map(t => `<option value="${escapeAttr(t)}" ${t === hubState.type ? "selected" : ""}>${escapeHtml((WS_TYPE_LABEL && WS_TYPE_LABEL[t]) || t)}</option>`).join("")}</select>
     </div><div id="hubResults">${hubOpenItemsResults()}</div>`);
@@ -12624,37 +12645,50 @@ function renderWorkHub() {
   const stuck = hubCanSeeStuck() ? hubVisibleStuck() : [];
   const overdue = needs.filter(r => r.level === "due").length;
   const heading = mode === "elite" ? "Company view" : mode === "team" ? "Your team" : "Your work";
-  const needsHtml = needs.length ? needs.slice(0, 20).map(r => hubRow(hubUrgChip(r.level) || `<span class="hub-chip">To do</span>`, r.title, r.sub, "", r.click)).join("") + (needs.length > 20 ? `<div class="hub-hint">+ ${needs.length - 20} more</div>` : "") : `<div class="hub-hint" style="color:var(--green);">&#10003; Nothing needs your action.</div>`;
-  const waitHtml = waiting.length ? waiting.slice(0, 8).map(r => hubRow(`<span class="hub-chip">${escapeHtml(r.label)}</span>`, r.title, `${r.ref} · ${r.text}`, "", r.click)).join("") : `<div class="hub-hint">Nothing of yours is waiting on someone else.</div>`;
-  const remHtml = hubMyReminders().map(r => `<div class="hub-row" style="border-left:3px solid var(--accent);"><span class="hub-chip">Reminder</span><div class="hub-grow" ${(() => { const [t, i] = r.key.split(/:(.*)/); const c = hubOpenCall(t, i); return c ? `onclick="${c}" style="cursor:pointer;"` : ""; })()}><div class="hub-t">${escapeHtml(r.title)}</div><div class="hub-s">from ${escapeHtml(r.fromName)} · ${escapeHtml(dateOnly(r.created) || "")}</div></div><button class="btn btn-secondary btn-sm" onclick="hubDismissReminder('${jsAttrEscape(r.itemId)}')">Dismiss</button></div>`).join("");
+  const needsHtml = needs.length ? needs.slice(0, 20).map(r => hubRow(hubUrgChip(r.level) || `<span class="hub-chip">To do</span>`, r.title, r.sub, "", r.click, r.level === "due" ? "red" : r.level === "d1" ? "yellow" : "")).join("") + (needs.length > 20 ? `<div class="hub-hint">+ ${needs.length - 20} more</div>` : "") : `<div class="hub-hint" style="color:var(--green);">&#10003; Nothing needs your action.</div>`;
+  const waitHtml = waiting.length ? waiting.slice(0, 8).map(r => hubRow(`<span class="hub-chip n">${escapeHtml(r.label)}</span>`, r.title, `${r.ref} · ${r.text}`, "", r.click)).join("") : `<div class="hub-hint">Nothing of yours is waiting on someone else.</div>`;
+  const remHtml = hubMyReminders().map(r => `<div class="hub-row" style="box-shadow:inset 3px 0 0 var(--accent);"><span class="hub-chip">Reminder</span><div class="hub-grow" ${(() => { const [t, i] = r.key.split(/:(.*)/); const c = hubOpenCall(t, i); return c ? `onclick="${c}" style="cursor:pointer;"` : ""; })()}><div class="hub-t">${escapeHtml(r.title)}</div><div class="hub-s">from ${escapeHtml(r.fromName)} · ${escapeHtml(dateOnly(r.created) || "")}</div></div><button class="btn btn-secondary btn-sm" onclick="hubDismissReminder('${jsAttrEscape(r.itemId)}')">Dismiss</button></div>`).join("");
   return `<div style="max-width:none; margin:0 auto;">
     <style>
-      .hub-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:16px; }
-      .hub-kpi { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 14px; }
-      .hub-kpi .hub-n { font-size:26px; font-weight:800; line-height:1.1; }
-      .hub-kpi .hub-l { font-size:12px; color:var(--text2); }
-      .hub-kpi.red .hub-n { color:var(--red, #ef4444); } .hub-kpi.yel .hub-n { color:var(--yellow); } .hub-kpi.acc .hub-n { color:var(--accent); }
-      .hub-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; } @media (max-width:860px) { .hub-grid { grid-template-columns:1fr; } }
-      .hub-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
-      .hub-h { font-size:14px; font-weight:700; } .hub-hint { font-size:11.5px; color:var(--text3); margin:2px 0 10px; }
-      .hub-row { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface2); margin-bottom:6px; font-size:13px; }
-      .hub-grow { flex:1; min-width:0; } .hub-t { font-weight:600; } .hub-s { font-size:11.5px; color:var(--text3); font-weight:400; }
-      .hub-link { cursor:pointer; font-size:12px; color:var(--accent); }
-      .hub-chip { font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:10px; background:color-mix(in srgb,var(--accent) 18%,transparent); color:var(--accent); white-space:nowrap; }
-      .hub-chip.red { background:color-mix(in srgb,var(--red, #ef4444) 18%,transparent); color:var(--red, #ef4444); }
-      .hub-chip.yel { background:color-mix(in srgb,var(--yellow) 22%,transparent); color:var(--yellow); }
-      .hub-bar { height:8px; background:var(--surface2); border-radius:4px; overflow:hidden; border:1px solid var(--border); } .hub-bar i { display:block; height:100%; }
-      .hub-prog { display:grid; grid-template-columns:150px 1fr 56px; gap:10px; align-items:center; font-size:12.5px; margin:6px 0; } .hub-prog.sub { padding-left:18px; font-size:12px; color:var(--text2); }
-      .hub-stage { display:flex; margin:4px 0 2px; } .hub-stage div { flex:1; text-align:center; font-size:11px; padding:5px 3px; border:1px solid var(--border); background:var(--surface2); color:var(--text3); }
-      .hub-stage div.done { background:color-mix(in srgb,var(--green) 18%,transparent); color:var(--green); font-weight:700; } .hub-stage div.cur { background:color-mix(in srgb,var(--accent) 22%,transparent); color:var(--accent); font-weight:700; }
+      .hub-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:16px; }
+      .hub-kpi { display:flex; align-items:center; gap:12px; background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg, 14px); padding:14px 16px; }
+      .hub-ico { width:38px; height:38px; border-radius:10px; display:grid; place-items:center; background:var(--surface2); color:var(--text2); flex:none; }
+      .hub-kpi .hub-n { font-size:26px; font-weight:700; line-height:1.1; letter-spacing:-.02em; }
+      .hub-kpi .hub-l { font-size:12.5px; color:var(--text2); }
+      .hub-kpi.acc .hub-ico { background:var(--accent-soft); color:var(--accent); } .hub-kpi.acc .hub-n { color:var(--accent); }
+      .hub-kpi.red .hub-ico { background:color-mix(in srgb,var(--red, #ef4444) 16%,transparent); color:var(--red, #ef4444); } .hub-kpi.red .hub-n { color:var(--red, #ef4444); }
+      .hub-kpi.yel .hub-ico { background:color-mix(in srgb,var(--yellow) 18%,transparent); color:var(--yellow); } .hub-kpi.yel .hub-n { color:var(--yellow); }
+      .hub-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; } @media (max-width:860px) { .hub-grid { grid-template-columns:1fr; } }
+      .hub-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg, 14px); margin-bottom:16px; overflow:hidden; }
+      .hub-h { font-size:15.5px; font-weight:700; padding:14px 18px 2px; display:flex; align-items:center; gap:9px; }
+      .hub-hint { font-size:12.5px; color:var(--text3); padding:0 18px 10px; margin:0; }
+      .hub-h .hub-hint { padding:0; }
+      .hub-cb { padding:0 0 4px; } .hub-cb > .hub-hint, #hubResults > .hub-hint { padding:6px 18px 12px; }
+      .hub-pad { padding:0 18px 14px; } .hub-pad .hub-hint { padding:0; }
+      .hub-row { display:flex; align-items:center; gap:12px; padding:11px 18px; border-top:1px solid var(--border); background:none; font-size:13.5px; }
+      .hub-row:first-child { border-top:0; } .hub-row[onclick]:hover { background:var(--surface2); }
+      .hub-grow { flex:1; min-width:0; } .hub-t { font-weight:600; } .hub-s { font-size:12px; color:var(--text3); font-weight:400; } .hub-s strong { color:var(--text2); font-weight:600; }
+      .hub-link { cursor:pointer; font-size:12.5px; color:var(--accent); } #hubResults > .hub-link { display:block; padding:12px 18px 8px; }
+      .hub-chip { font-size:11px; font-weight:700; padding:2px 9px; border-radius:999px; background:var(--accent-soft); color:var(--accent); white-space:nowrap; flex:none; }
+      .hub-chip.red { background:color-mix(in srgb,var(--red, #ef4444) 16%,transparent); color:var(--red, #ef4444); }
+      .hub-chip.yel { background:color-mix(in srgb,var(--yellow) 20%,transparent); color:var(--yellow); }
+      .hub-chip.n { background:var(--surface2); color:var(--text2); border:1px solid var(--border); }
+      .hub-tools { display:flex; gap:10px; flex-wrap:wrap; padding:0 18px 12px; } .hub-tools input { flex:1; min-width:200px; }
+      .hub-bar { height:7px; background:var(--surface2); border-radius:4px; overflow:hidden; border:1px solid var(--border); } .hub-bar i { display:block; height:100%; }
+      .hub-prog { display:grid; grid-template-columns:150px 1fr 56px; gap:12px; align-items:center; font-size:13px; margin:0; padding:6px 0; } .hub-prog > :last-child { text-align:right; font-variant-numeric:tabular-nums; }
+      .hub-prog.sub { padding-left:18px; font-size:12.5px; color:var(--text2); }
+      @media (max-width:560px) { .hub-prog { grid-template-columns:100px 1fr 50px; } }
+      .hub-stage { display:flex; margin:8px 0 2px; } .hub-stage div { flex:1; text-align:center; font-size:11.5px; padding:6px 4px; border:1px solid var(--border); margin-left:-1px; background:var(--surface2); color:var(--text3); }
+      .hub-stage div:first-child { border-radius:8px 0 0 8px; margin-left:0; } .hub-stage div:last-child { border-radius:0 8px 8px 0; }
+      .hub-stage div.done { background:color-mix(in srgb,var(--green) 14%,transparent); color:var(--green); font-weight:600; } .hub-stage div.cur { background:var(--accent-soft); color:var(--accent); font-weight:700; }
     </style>
     <h2 style="margin:4px 0 4px;">Work Hub</h2>
     <div style="font-size:12px; color:var(--text3); margin-bottom:14px;">${escapeHtml(heading)}</div>
     <div class="hub-kpis">
-      ${hubKpi(needs.length, "Needs my action", "acc")}
-      ${hubCanSeeStuck() ? hubKpi(stuck.length, `Stuck ${HUB_AMBER_DAYS}+ days`, stuck.some(x => x.days >= HUB_RED_DAYS) ? "red" : stuck.length ? "yel" : "") : ""}
-      ${hubKpi(overdue, "Due today / overdue", overdue ? "red" : "")}
-      ${hubKpi(waiting.length, "My items waiting on others", "")}
+      ${hubKpi(needs.length, "Needs my action", "acc", "inbox")}
+      ${hubCanSeeStuck() ? hubKpi(stuck.length, `Stuck ${HUB_AMBER_DAYS}+ days`, stuck.some(x => x.days >= HUB_RED_DAYS) ? "red" : stuck.length ? "yel" : "", "alert") : ""}
+      ${hubKpi(overdue, "Due today / overdue", overdue ? "red" : "", "clock")}
+      ${hubKpi(waiting.length, "My items waiting on others", "", "send")}
     </div>
     ${remHtml ? hubCard("Reminders for you", "Someone asked you to move these along.", remHtml) : ""}
     ${hubStuckSection()}
@@ -17724,15 +17758,22 @@ function homeGreetingMessages() {
   } catch (e) { /* skip */ }
   return msgs.slice(0, GREETING_MAX_MESSAGES);
 }
+function homeClockText() {
+  try { return new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; }
+}
+if (!window.__homeClockTimer) window.__homeClockTimer = setInterval(() => { const el = document.getElementById("homeClock"); if (el) el.textContent = homeClockText(); }, 15000);
 function renderGreeting() {
   const me = myEmployeeRecord();
   const firstName = me && me.name ? me.name.split(" ")[0] : null;
   const msgs = homeGreetingMessages();
   const tail = msgs.length ? msgs.join(" ") : HOME_TEXT.defaultByPart[greetingPart()];
   return `<div class="home-hero">
-    <div class="home-hero-title">${HOME_TEXT.hello}${firstName ? ", " + escapeHtml(firstName) : ""} &#128075;</div>
-    <div class="home-hero-sub"><strong>${greetingTimeOfDay()}.</strong> ${escapeHtml(tail)}</div>
-    <div class="home-hero-status"><span id="homeStatusLine" style="display:contents;">${homeStatusLineHtml()}</span></div>
+    <div class="home-hero-main">
+      <div class="home-hero-title">${HOME_TEXT.hello}${firstName ? ", " + escapeHtml(firstName) : ""} &#128075;</div>
+      <div class="home-hero-sub"><strong>${greetingTimeOfDay()}.</strong> ${escapeHtml(tail)}</div>
+      <div class="home-hero-status"><span id="homeStatusLine" style="display:contents;">${homeStatusLineHtml()}</span></div>
+    </div>
+    <div class="home-clock" aria-label="Current time in Manila"><div class="t" id="homeClock">${homeClockText()}</div><div class="d">Manila time</div></div>
   </div>`;
 }
 
@@ -17772,14 +17813,19 @@ function mySchedWorkHtml(me) {
     <div style="display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:5px; margin-top:8px;">${days}</div>
     ${exc ? `<div style="margin-top:8px;"><div style="font-size:11px; color:var(--text3); margin-bottom:2px;">UPCOMING EXCEPTIONS</div>${exc}</div>` : ""}`;
 }
+function mySchedMeter(icon, label, left, total) {
+  const l = Number(left) || 0, t = Number(total) || 0, p = t ? Math.max(0, Math.min(100, Math.round(l / t * 100))) : 0;
+  const col = t && l === 0 ? "var(--red, #ef4444)" : p <= 30 ? "var(--yellow)" : "var(--green)";
+  return `<div class="ms-meter"><small>${icon ? `<svg class='i ei'><use href='#i-${icon}'/></svg> ` : ""}${escapeHtml(label)}</small><b>${l} <span>/ ${t} left</span></b><div class="ms-bar"><i style="width:${p}%;background:${col};"></i></div></div>`;
+}
 function mySchedLeaveHtml(me) {
   if (!me) return `<div style="font-size:12.5px; color:var(--text3);">No employee record found for your account.</div>`;
   let credits = "";
   try {
     const ls = leaveStatus(me);
     if (ls.phase === "probation") credits = `On probation — service credit from ${dateOnly(ls.regularizationDate.toISOString())}`;
-    else if (ls.phase === "serviceCredit") credits = `<svg class='i ei'><use href='#i-bolt'/></svg> Service credit ${ls.serviceCredit.left} / ${ls.serviceCredit.total} (expires ${dateOnly(ls.serviceCredit.expiresOn.toISOString())})`;
-    else if (ls.phase === "annual") credits = `<svg class='i ei'><use href='#i-plane'/></svg> Vacation ${ls.vl.left} / ${ls.vl.base} &nbsp;·&nbsp; <svg class='i ei'><use href='#i-thermo'/></svg> Sick ${ls.sl.left} / ${ls.sl.base}${ls.birthday ? ` &nbsp;·&nbsp; &#127874; Birthday ${ls.birthday.left} / ${ls.birthday.total}` : ""}`;
+    else if (ls.phase === "serviceCredit") credits = `<div class="ms-leave">${mySchedMeter("bolt", "Service credit", ls.serviceCredit.left, ls.serviceCredit.total)}</div><div style="font-size:11.5px; color:var(--text3); margin-top:6px;">Expires ${dateOnly(ls.serviceCredit.expiresOn.toISOString())}</div>`;
+    else if (ls.phase === "annual") credits = `<div class="ms-leave">${mySchedMeter("plane", "Vacation", ls.vl.left, ls.vl.base)}${mySchedMeter("thermo", "Sick", ls.sl.left, ls.sl.base)}${ls.birthday ? mySchedMeter("", "Birthday", ls.birthday.left, ls.birthday.total) : ""}</div>`;
   } catch (e) { credits = ""; }
   const today = toLocalYMD(new Date()), horizon = toLocalYMD(new Date(Date.now() + 120 * 86400000));
   const rows = timeOffRows.filter(r => r.empId === String(me.id) && (r.end || r.start) >= today && r.start <= horizon).sort((a, b) => a.start.localeCompare(b.start));
