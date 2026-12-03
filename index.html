@@ -978,7 +978,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-11";
+const BUILD_ID = "2026-12-03-12";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -1283,11 +1283,11 @@ const APPROVER_LABEL = "\u2705 Approver"; // special value granted via the Permi
 const TRASH_LABEL = "\ud83d\uddd1\ufe0f Trash Access"; // special value granted via the Permissions tab meaning "this person can see and use the Trash"
 // HR_MANAGER_PREFIX rows reuse the same "Document Repository Permissions" list/columns (UserEmail + Team)
 // so no new SharePoint list is needed. The Team field stores this prefix + an actual HR team name (the
-// Team value on HR Employees records, NOT a document-repo team tab) — e.g. "👔 HR Manager: Payments Team".
+// Team value on HR Employees records, NOT a document-repo team tab) — e.g. "<svg class='i ei'><use href='#i-briefcase'/></svg> HR Manager: Payments Team".
 // Granted via the 🔑 Permissions tab (admin-only). A manager with this grant can open employee detail
 // pages for members of that HR team ONLY, and read-only: no resume link, no salary amounts (only the
 // most recent salary change date), and no add/edit/delete controls anywhere in the detail view.
-const HR_MANAGER_PREFIX = "\ud83d\udc54 HR Manager: ";
+const HR_MANAGER_PREFIX = "<svg class='i ei'><use href='#i-briefcase'/></svg> HR Manager: ";
 const REVISION_ENABLED_TEAMS = ["General", "John's Cluster", "Gary's Cluster", "QA"]; // must exactly match SharePoint Team choice values — Version History only shows on these tabs
 const CONTROL_NUMBER_TEAMS = ["QA", "General", "John's Cluster", "Gary's Cluster"]; // on these tabs, the Description column header shows "Control#" and the full description shows as a tooltip on the document title instead
 const TRASH_RETENTION_DAYS = 30; // trashed documents are permanently, automatically deleted after this many days
@@ -2642,8 +2642,8 @@ function renderPastYearsUsage(emp) {
         const st = leaveStatusAsOf(emp, new Date(year, 11, 31));
         const entries = leaveUsageForYear(emp.id, year);
         const summary = st.phase === "annual"
-          ? `&#127796; ${st.vl.left}/${st.vl.base} VL left · &#129298; ${st.sl.left}/${st.sl.base} SL left`
-          : st.phase === "serviceCredit" ? `&#9889; ${st.serviceCredit.left}/${st.serviceCredit.total} Service Credit left`
+          ? `<svg class='i ei'><use href='#i-plane'/></svg> ${st.vl.left}/${st.vl.base} VL left · <svg class='i ei'><use href='#i-thermo'/></svg> ${st.sl.left}/${st.sl.base} SL left`
+          : st.phase === "serviceCredit" ? `<svg class='i ei'><use href='#i-bolt'/></svg> ${st.serviceCredit.left}/${st.serviceCredit.total} Service Credit left`
           : "Not yet regularized";
         return `
           <div style="margin-bottom:4px;">
@@ -3256,7 +3256,7 @@ function toggleLeaveTeamDetail(idx) {
 function renderLeaveUsageSection(start, end) {
   const { rows, totals } = computeLeaveUsageSummary(start, end);
   if (!rows.length) {
-    return reportSectionPlaceholder("&#128197;", "Team leave & sick usage", "No leave/sick usage logged in this period.");
+    return reportSectionPlaceholder("<svg class='i ei'><use href='#i-cal'/></svg>", "Team leave & sick usage", "No leave/sick usage logged in this period.");
   }
   const activeCount = activeHeadcount() || 1;
   const empById = new Map(employees.map(e => [e.id, e]));
@@ -3289,7 +3289,7 @@ function renderLeaveUsageSection(start, end) {
       </tr>`;
   }).join("");
   return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px;">
-    <div style="font-size:13px; font-weight:600; margin-bottom:2px;">&#128197; Team leave & sick usage</div>
+    <div style="font-size:13px; font-weight:600; margin-bottom:2px;"><svg class='i ei'><use href='#i-cal'/></svg> Team leave & sick usage</div>
     <div style="font-size:12px; color:var(--text2); margin-bottom:10px;">${totals.total} day${totals.total === 1 ? "" : "s"} used across ${distinctEmployees} employee${distinctEmployees === 1 ? "" : "s"} (${pctOfHC}% of headcount)</div>
     <div style="overflow-x:auto;">
       <table style="width:100%; font-size:12px; border-collapse:collapse; text-align:center;">
@@ -3332,7 +3332,7 @@ function renderIncidentSummarySection(start, end) {
       <td style="padding:4px 6px;"><span class="chip ${getIncidentChipClass(i.type)}">${escapeHtml(i.type)}</span></td>
     </tr>`).join("");
   return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px;">
-    <div style="font-size:13px; font-weight:600; margin-bottom:8px;">&#128203; HR Actions &amp; Cases — ${total} total</div>
+    <div style="font-size:13px; font-weight:600; margin-bottom:8px;"><svg class='i ei'><use href='#i-clip'/></svg> HR Actions &amp; Cases — ${total} total</div>
     <table style="width:100%; font-size:12px; border-collapse:collapse;">
       <tr style="color:var(--text2); border-bottom:1px solid var(--border);">
         <td style="text-align:left; padding:4px 6px;">Type</td><td style="padding:4px 6px;">Count</td>
@@ -3431,7 +3431,7 @@ function renderPersonnelChangesSection(start, end) {
   const { newHires, resignations, transfers, positionChanges, promotions, salaryChanges } = computePersonnelChanges(start, end);
   const total = newHires.length + resignations.length + transfers.length + positionChanges.length + salaryChanges.length;
   if (!total) {
-    return reportSectionPlaceholder("&#128101;", "Personnel changes", "No personnel changes in this period.");
+    return reportSectionPlaceholder("<svg class='i ei'><use href='#i-users'/></svg>", "Personnel changes", "No personnel changes in this period.");
   }
   const blocks = [
     personnelStatBlock("New Hires", newHires, e => e.name),
@@ -3442,7 +3442,7 @@ function renderPersonnelChangesSection(start, end) {
     personnelStatBlock("Salary Changes", salaryChanges, s => s.employeeName, { collapseNames: true })
   ].join("");
   return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px;">
-    <div style="font-size:13px; font-weight:600; margin-bottom:10px;">&#128101; Personnel changes</div>
+    <div style="font-size:13px; font-weight:600; margin-bottom:10px;"><svg class='i ei'><use href='#i-users'/></svg> Personnel changes</div>
     <div style="display:flex; flex-wrap:wrap; gap:18px;">${blocks}</div>
   </div>`;
 }
@@ -3522,7 +3522,7 @@ function renderWatchlistSection(periodType) {
   const { rows, emptyCategories, lookbackDays, unpaidThreshold } = computeWatchlistTable(periodType);
   if (!rows.length) {
     return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px;">
-      <div style="font-size:13px; font-weight:600; margin-bottom:4px;">&#128064; Watchlist</div>
+      <div style="font-size:13px; font-weight:600; margin-bottom:4px;"><svg class='i ei'><use href='#i-eye'/></svg> Watchlist</div>
       <div style="font-size:12px; color:var(--text3);">No employees currently flagged for: ${escapeHtml(emptyCategories.join(" · "))}.</div>
     </div>`;
   }
@@ -3532,7 +3532,7 @@ function renderWatchlistSection(periodType) {
       <td style="padding:4px 6px; white-space:nowrap; color:#f87171;">&#128308; Review required</td>
     </tr>`).join("");
   return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px;">
-    <div style="font-size:13px; font-weight:600; margin-bottom:2px;">&#128064; Watchlist — ${rows.length} employee${rows.length === 1 ? "" : "s"} flagged</div>
+    <div style="font-size:13px; font-weight:600; margin-bottom:2px;"><svg class='i ei'><use href='#i-eye'/></svg> Watchlist — ${rows.length} employee${rows.length === 1 ? "" : "s"} flagged</div>
     <div style="font-size:11px; color:var(--text3); margin-bottom:10px;">As of today · unpaid/disciplinary window: last ${lookbackDays} days · unpaid threshold: ${unpaidThreshold}+ days</div>
     <div style="overflow-x:auto;">
       <table style="width:100%; font-size:12px; border-collapse:collapse;">
@@ -6534,7 +6534,7 @@ function renderWeeklyReportOverview() {
   if (!canViewWeeklyReportOverview() || !recurringTasksListId) return "";
   const clusters = weeklyReportOverviewRows();
   return `<div class="req-card" style="width:420px; flex:1 1 380px; max-width:480px;">
-    <div class="req-title"><span>&#128202;</span><span>Weekly PM Report — this week</span></div>
+    <div class="req-title"><span><svg class='i ei'><use href='#i-chart'/></svg></span><span>Weekly PM Report — this week</span></div>
     <div class="req-desc" style="margin-bottom:10px;">Submission progress by cluster. Click a cluster to see each team's report.</div>
     <div style="display:flex; flex-direction:column; gap:10px;">
       ${clusters.map(c => {
@@ -6660,7 +6660,7 @@ function renderAttendanceOverview() {
   if (!canViewWeeklyReportOverview() || !recurringTasksListId) return "";
   const periods = currentAttendancePeriods();
   return `<div class="req-card" style="width:420px; flex:1 1 380px; max-width:480px;">
-    <div class="req-title"><span>&#128202;</span><span>Attendance Dashboard — this month</span></div>
+    <div class="req-title"><span><svg class='i ei'><use href='#i-chart'/></svg></span><span>Attendance Dashboard — this month</span></div>
     <div class="req-desc" style="margin-bottom:10px;">Submission progress by cluster for each cutoff. Click a cluster to see each team's report.</div>
     <div style="display:flex; flex-direction:column; gap:16px;">
       ${periods.map(p => `<div>
@@ -6686,7 +6686,7 @@ function renderWeeklyDeadlineSettingCard() {
   if (!isPermissionAdmin) return "";
   const wd = recurringTaskSettings.weeklyPmReportWeekday;
   return `<div class="req-card" style="width:280px; flex:0 0 auto;">
-    <div class="req-title"><span>&#9881;&#65039;</span><span>Weekly PM Report deadline</span></div>
+    <div class="req-title"><span><svg class='i ei'><use href='#i-sliders'/></svg></span><span>Weekly PM Report deadline</span></div>
     <div class="req-desc" style="margin-bottom:8px;">Applies to every team, starting the next generated week.</div>
     <select onchange="saveWeeklyPmReportWeekday(parseInt(this.value,10))" style="max-width:200px;">
       ${WEEKDAY_NAMES.map((n, i) => `<option value="${i}" ${i === wd ? "selected" : ""}>${n}</option>`).join("")}
@@ -6700,7 +6700,7 @@ function renderAttendanceCutoffSettingCard() {
   const days = Array.from({ length: 28 }, (_, i) => i + 1);
   const opts = (selected) => days.map(d => `<option value="${d}" ${d === selected ? "selected" : ""}>${d}</option>`).join("");
   return `<div class="req-card" style="width:280px; flex:0 0 auto;">
-    <div class="req-title"><span>&#9881;&#65039;</span><span>Attendance Dashboard due days</span></div>
+    <div class="req-title"><span><svg class='i ei'><use href='#i-sliders'/></svg></span><span>Attendance Dashboard due days</span></div>
     <div class="req-desc" style="margin-bottom:8px;">Applies to every team, starting the next generated occurrence. Adjust an already-generated one from its own detail view.</div>
     <div style="display:flex; flex-direction:column; gap:8px;">
       <label style="font-size:12px; display:flex; justify-content:space-between; align-items:center;">2nd Cutoff (prior month) — day
@@ -9494,7 +9494,7 @@ function renderWorkStatus() {
   const tableRows = mode ? wsTableRows() : [];
   const tableTitle = mode === "elite" ? "Elite Requests/Cases" : "My Team Requests/Cases";
   return `<div class="req-card" style="width:560px; flex:1 1 480px; max-width:680px;">
-    <div class="req-title"><span>&#128203;</span><span>Work Status</span></div>
+    <div class="req-title"><span><svg class='i ei'><use href='#i-clip'/></svg></span><span>Work Status</span></div>
     <div class="req-desc" style="margin-bottom:6px;">Where your requests and cases stand. Click an item to open it.</div>
     ${wsSectionHeader("myRequests", "My Requests", reqTotal, reqOpen)}
     ${wsOpen.myRequests ? `<div style="padding:2px 0 6px 20px;">${wsGroupsHtml(reqGroups)}</div>` : ""}
@@ -9614,7 +9614,7 @@ function mpTodoItems() {
   });
 }
 function mpMgmtCard() {
-  const base = { icon: "&#128101;", title: "Manpower Request", desc: "Team change · Resignation notice" };
+  const base = { icon: "<svg class='i ei'><use href='#i-users'/></svg>", title: "Manpower Request", desc: "Team change · Resignation notice" };
   if (!manpowerRequestsListId) return base;
   base.actions = [
     { label: "Team Change", onclick: "openMpNew('TeamChange')" },
@@ -9626,7 +9626,7 @@ function mpMgmtCard() {
 }
 function mpHrCard() {
   if (!manpowerRequestsListId || !mpCanApprove()) return [];
-  return [{ icon: "&#128101;", title: "Manpower Requests", desc: "Team changes to approve · resignations to process.",
+  return [{ icon: "<svg class='i ei'><use href='#i-users'/></svg>", title: "Manpower Requests", desc: "Team changes to approve · resignations to process.",
     actions: [{ label: "Review Requests", onclick: "openMpList('review')", badge: mpTodoItems().length }] }];
 }
 
@@ -9765,7 +9765,7 @@ function renderMpHub(box) {
           ${tile("<svg class='i ei'><use href='#i-swap'/></svg>", "Change team", "Managers request it; you approve and apply on the effective date", manpowerRequestsListId ? "openMpList('review')" : "")}
           ${tile("<svg class='i ei'><use href='#i-door'/></svg>", "Resignations", "Notices filed by managers — process on the last day", manpowerRequestsListId ? "openMpList('review')" : "")}
           ${tile("&#11014;&#65039;", "Promotion", "Approved recommendations \u2014 apply on the effective date", "mpHubFocusReady()", !qrReviewsListId)}
-          ${canAccessSalary ? tile("&#128176;", "Salary change", "Approved recommendations \u2014 apply on the effective date", "mpHubFocusReady()", !qrReviewsListId) : ""}
+          ${canAccessSalary ? tile("<svg class='i ei'><use href='#i-cash'/></svg>", "Salary change", "Approved recommendations \u2014 apply on the effective date", "mpHubFocusReady()", !qrReviewsListId) : ""}
         </div></div>
         <div class="rq-box" id="mpHubReady"><h4>Approved \u2014 ready to apply ${ready.length ? `<span class="req-badge" style="margin-left:0;">${ready.length}</span>` : ""}</h4>
           <div style="font-size:11.5px; color:var(--text3); margin:-4px 0 8px;">Set an effective date. On that date, Apply updates the HR profile and history.</div>
@@ -10577,8 +10577,8 @@ function mpsShortTeamCount() {
   return n;
 }
 function mpsCard() {
-  if (!mpsCanView()) return { icon: "&#128202;", title: "Manpower Status", desc: "" };
-  return { icon: "&#128202;", title: "Manpower Status", desc: "Headcount by cluster and team — billable targets, billable and nonBillable staff.", onclick: "openManpowerStatus()", badge: mpsShortTeamCount() };
+  if (!mpsCanView()) return { icon: "<svg class='i ei'><use href='#i-chart'/></svg>", title: "Manpower Status", desc: "" };
+  return { icon: "<svg class='i ei'><use href='#i-chart'/></svg>", title: "Manpower Status", desc: "Headcount by cluster and team — billable targets, billable and nonBillable staff.", onclick: "openManpowerStatus()", badge: mpsShortTeamCount() };
 }
 
 // ── editing ──────────────────────────────────────────────────────────────────
@@ -14104,7 +14104,7 @@ function renderEvaluation(box) {
       body = r.track === "Probation" ? evalProbBodyHtml(emp, r, today) + evalBehavioralHtml(r) + evalFeedbackHtml(r) : r.track === "Manager" ? evalManagerBodyHtml(emp, r, cp, today) + evalAdminHtml(emp, r) + evalBehavioralHtml(r) + evalFeedbackHtml(r) : `<div style="font-size:15px; font-weight:800; color:#f08a4b; margin:20px 0 6px;">PERFORMANCE SUMMARY</div>
         <div style="font-size:11.5px; color:var(--text3); margin-bottom:6px;">Current = average of the monthly figures from ${escapeHtml(evalMonthLabel(r.start))} to now. Previous = the 12 months before the start month (KPIs: the earlier evaluation, if one exists).</div>
         <table style="width:100%; border-collapse:collapse; font-size:13px;"><thead><tr><th style="${EVAL_TH} text-align:left;">CRITERIA</th><th style="${EVAL_TH}">Target</th><th style="${EVAL_TH}">Previous</th><th style="${EVAL_TH}">Current</th><th style="${EVAL_TH}">vs Previous</th><th style="${EVAL_TH}">vs. Target</th></tr></thead><tbody id="evSumBody">${evalSummaryRows(emp, r, cp, evalPrevRow(r))}</tbody></table>
-        <div style="font-size:15px; font-weight:800; color:#f08a4b; margin:22px 0 4px; display:flex; justify-content:space-between; align-items:center;"><span>KEY PERFORMANCE INDICATORS [KPI]</span>${r.track === "Agent" ? `<button class="btn btn-secondary btn-sm" onclick="evalEditCfg()">&#9881; KPI items</button>` : ""}</div>
+        <div style="font-size:15px; font-weight:800; color:#f08a4b; margin:22px 0 4px; display:flex; justify-content:space-between; align-items:center;"><span>KEY PERFORMANCE INDICATORS [KPI]</span>${r.track === "Agent" ? `<button class="btn btn-secondary btn-sm" onclick="evalEditCfg()"><svg class='i ei'><use href='#i-sliders'/></svg> KPI items</button>` : ""}</div>
         ${r.track === "Agent" ? `<div style="font-size:11.5px; color:var(--text3); margin-bottom:6px;">Type the monthly figures (blank = not counted). Percentages as 97.3, times as 0:09:02. ${r.data.sub === "qa" ? "Rates are calculated for you; Total Working Days can be left blank to use the scheduled days." : ""} Attendance fills in automatically.</div>${evalMonthlyHtml(emp, r, cp)}` : `<div style="font-size:12px; color:var(--text3);">Manager KPIs will be added next.</div>`}
         ${evalAdminHtml(emp, r)}${r.track === "Agent" && cp.items.some(i => i.k === "bf") ? evalBehavioralHtml(r) : ""}${evalFeedbackHtml(r)}`;
     }
@@ -14487,7 +14487,7 @@ function kpiPeople() {
   return [];
 }
 function kpiCanOpen() { return !!evalListId && kpiPeople().length > 0; }
-function kpiCard() { return kpiCanOpen() ? [{ icon: "&#128202;", title: "KPI Entry", desc: kpiScopeAll() ? "Enter the monthly KPI figures for everyone." : "Enter the monthly KPI figures for your team.", onclick: "openKpiEntry()" }] : []; }
+function kpiCard() { return kpiCanOpen() ? [{ icon: "<svg class='i ei'><use href='#i-chart'/></svg>", title: "KPI Entry", desc: kpiScopeAll() ? "Enter the monthly KPI figures for everyone." : "Enter the monthly KPI figures for your team.", onclick: "openKpiEntry()" }] : []; }
 function kpiFields(r) { // the typed fields of this person's KPI items: [key, label]
   const out = [];
   evalItems(r.data).forEach(it => {
@@ -14643,7 +14643,7 @@ function renderDirectory(box) {
     .dir-nm{display:inline-flex;align-items:center;gap:10px;color:var(--text);font-weight:600;cursor:pointer}.dir-nm:hover{color:var(--accent)}.dir-av{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--surface2);font-size:11px;font-weight:700;color:var(--text2)}
     .dir-pill{font-size:11px;font-weight:700;color:var(--text2);background:var(--surface2);border-radius:999px;padding:1px 9px}.dir-st{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 9px}</style>
     <div class="dir-hd"><h3>Employee Directory</h3><span class="dir-cnt" id="dirCount"></span><span style="flex:1;"></span>
-      <button class="btn btn-secondary btn-sm" onclick="dirToggle('sal')">${st.sal ? "&#128176; Salary: shown" : "&#128176; Salary: hidden"}</button>
+      <button class="btn btn-secondary btn-sm" onclick="dirToggle('sal')">${st.sal ? "<svg class='i ei'><use href='#i-cash'/></svg> Salary: shown" : "<svg class='i ei'><use href='#i-cash'/></svg> Salary: hidden"}</button>
       <button class="btn btn-secondary btn-sm" onclick="dirExportCsv()">&#11015; Export CSV</button>
       <button class="btn btn-secondary btn-sm" onclick="closeHRModal()">&#10005;</button>
     </div>
@@ -15164,7 +15164,7 @@ function renderHRModal() {
     let summary = "";
     if (st.phase === "probation") summary = `On probation until ${dateOnly(st.regularizationDate.toISOString())}`;
     else if (st.phase === "serviceCredit") summary = `Service Credit: ${st.serviceCredit.left}/${st.serviceCredit.total} left (expires ${dateOnly(st.serviceCredit.expiresOn.toISOString())})`;
-    else if (st.phase === "annual") summary = `&#127796; ${st.vl.left}/${st.vl.base} VL · &#129298; ${st.sl.left}/${st.sl.base} SL`;
+    else if (st.phase === "annual") summary = `<svg class='i ei'><use href='#i-plane'/></svg> ${st.vl.left}/${st.vl.base} VL · <svg class='i ei'><use href='#i-thermo'/></svg> ${st.sl.left}/${st.sl.base} SL`;
     if (st.birthday) summary += `${summary ? " · " : ""}&#127874; ${st.birthday.left}/${st.birthday.total} Birthday`;
     box.innerHTML = `
       <div style="display:flex; justify-content:space-between; margin-bottom:2px;">
@@ -15328,14 +15328,14 @@ function renderEmployeeDetailHtml(emp, detail, selfView) {
       const sc = leaveSt.serviceCredit;
       return `
         <div style="font-size:10px; color:var(--text3); text-transform:uppercase; letter-spacing:.03em;">Service Credit</div>
-        <div style="font-size:13px; margin-top:3px;">&#9889; ${sc.left} <span style="color:var(--text3);">/ ${sc.total}</span></div>
+        <div style="font-size:13px; margin-top:3px;"><svg class='i ei'><use href='#i-bolt'/></svg> ${sc.left} <span style="color:var(--text3);">/ ${sc.total}</span></div>
         <div style="font-size:10px; color:var(--text3); margin-top:2px;">Expires ${dateOnly(sc.expiresOn.toISOString())}</div>
       `;
     }
     if (leaveSt.phase === "annual") {
       return `
         <div style="font-size:10px; color:var(--text3); text-transform:uppercase; letter-spacing:.03em;">Leave / Sick Credits</div>
-        <div style="font-size:13px; margin-top:3px;">&#127796; ${leaveSt.vl.left} <span style="color:var(--text3);">/ ${leaveSt.vl.base}</span> <span style="color:var(--text3);">·</span> &#129298; ${leaveSt.sl.left} <span style="color:var(--text3);">/ ${leaveSt.sl.base}</span></div>
+        <div style="font-size:13px; margin-top:3px;"><svg class='i ei'><use href='#i-plane'/></svg> ${leaveSt.vl.left} <span style="color:var(--text3);">/ ${leaveSt.vl.base}</span> <span style="color:var(--text3);">·</span> <svg class='i ei'><use href='#i-thermo'/></svg> ${leaveSt.sl.left} <span style="color:var(--text3);">/ ${leaveSt.sl.base}</span></div>
         <div style="font-size:10px; color:var(--text3); margin-top:2px;">Resets Jan 1 · ${new Date().getFullYear()} cycle</div>
       `;
     }
@@ -16698,7 +16698,7 @@ function renderPermissions() {
       </div>
     </div>
 
-    <div class="welcome-card-header" style="margin-top:32px;"><h2>&#128084; HR Manager Access</h2></div>
+    <div class="welcome-card-header" style="margin-top:32px;"><h2><svg class='i ei'><use href='#i-briefcase'/></svg> HR Manager Access</h2></div>
     <p style="color:var(--text3); font-size:12px; margin-top:6px;">
       Lets a manager view (read-only) HR info for one HR team's members — Overview, Employment, Employee History,
       Performance Evaluation, and HR Records. Resume is hidden, and Salary history shows only the most recent
@@ -17665,7 +17665,7 @@ function homeStatusPillHtml(text, color, soon, statusKey) {
 function homeStatusLineHtml() {
   const btn = (label, fn, tip) => ` <button class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px;" onclick="${fn}" title="${escapeAttr(tip)}">${label}</button>`;
   const mine = schedListId && myEmployeeRecord() ? btn("<svg class='i ei'><use href='#i-clock'/></svg> My schedule", "openMySchedule()", "Set your working days and hours") : "";
-  const att = (attListId || timeOffListId) && (canAccessHR || isPermissionAdmin) ? btn("&#128202; Attendance", "openAttendance()", "Record and review late / absent / leave / sick") : "";
+  const att = (attListId || timeOffListId) && (canAccessHR || isPermissionAdmin) ? btn("<svg class='i ei'><use href='#i-chart'/></svg> Attendance", "openAttendance()", "Record and review late / absent / leave / sick") : "";
   return homeStatusLineCore();
 }
 function homeStatusLineCore() {
@@ -17776,8 +17776,8 @@ function mySchedLeaveHtml(me) {
   try {
     const ls = leaveStatus(me);
     if (ls.phase === "probation") credits = `On probation — service credit from ${dateOnly(ls.regularizationDate.toISOString())}`;
-    else if (ls.phase === "serviceCredit") credits = `&#9889; Service credit ${ls.serviceCredit.left} / ${ls.serviceCredit.total} (expires ${dateOnly(ls.serviceCredit.expiresOn.toISOString())})`;
-    else if (ls.phase === "annual") credits = `&#127796; Vacation ${ls.vl.left} / ${ls.vl.base} &nbsp;·&nbsp; &#129298; Sick ${ls.sl.left} / ${ls.sl.base}${ls.birthday ? ` &nbsp;·&nbsp; &#127874; Birthday ${ls.birthday.left} / ${ls.birthday.total}` : ""}`;
+    else if (ls.phase === "serviceCredit") credits = `<svg class='i ei'><use href='#i-bolt'/></svg> Service credit ${ls.serviceCredit.left} / ${ls.serviceCredit.total} (expires ${dateOnly(ls.serviceCredit.expiresOn.toISOString())})`;
+    else if (ls.phase === "annual") credits = `<svg class='i ei'><use href='#i-plane'/></svg> Vacation ${ls.vl.left} / ${ls.vl.base} &nbsp;·&nbsp; <svg class='i ei'><use href='#i-thermo'/></svg> Sick ${ls.sl.left} / ${ls.sl.base}${ls.birthday ? ` &nbsp;·&nbsp; &#127874; Birthday ${ls.birthday.left} / ${ls.birthday.total}` : ""}`;
   } catch (e) { credits = ""; }
   const today = toLocalYMD(new Date()), horizon = toLocalYMD(new Date(Date.now() + 120 * 86400000));
   const rows = timeOffRows.filter(r => r.empId === String(me.id) && (r.end || r.start) >= today && r.start <= horizon).sort((a, b) => a.start.localeCompare(b.start));
@@ -17808,13 +17808,13 @@ function mySchedWeekHtml() {
 function mySchedInnerHtml() {
   const me = myEmployeeRecord(), wk = mySchedWeekHtml();
   const editBtn = schedListId && me ? `<button class="btn btn-secondary btn-sm" onclick="openMySchedule()" title="Set your working days and hours">&#9998; Edit schedule</button>` : "";
-  const attBtn = (attListId || timeOffListId) && (canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openAttendance()" title="Record and review late / absent / leave / sick">&#128202; Attendance</button>` : "";
+  const attBtn = (attListId || timeOffListId) && (canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openAttendance()" title="Record and review late / absent / leave / sick"><svg class='i ei'><use href='#i-chart'/></svg> Attendance</button>` : "";
   const addBtn = peListId ? `<button class="btn btn-secondary btn-sm" onclick="openPeForm(null)" title="Add to my calendar">+ Add</button>` : "";
   return `<div class="welcome-card-header"><h2>My Schedule</h2><div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${editBtn}${attBtn}</div></div>
     <div style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">
-      ${mySchedSection("&#128197;", "Work Hours", mySchedWorkHtml(me))}
-      ${mySchedSection("&#127796;", "Leave & Time Off", mySchedLeaveHtml(me))}
-      ${mySchedSection("&#128198;", "This Week", wk.html, `<span style="font-size:11.5px; color:var(--text3);">${escapeHtml(wk.range)}</span>${addBtn}`)}
+      ${mySchedSection("<svg class='i ei'><use href='#i-cal'/></svg>", "Work Hours", mySchedWorkHtml(me))}
+      ${mySchedSection("<svg class='i ei'><use href='#i-plane'/></svg>", "Leave & Time Off", mySchedLeaveHtml(me))}
+      ${mySchedSection("<svg class='i ei'><use href='#i-cal'/></svg>", "This Week", wk.html, `<span style="font-size:11.5px; color:var(--text3);">${escapeHtml(wk.range)}</span>${addBtn}`)}
     </div>`;
 }
 function renderMySchedule() { return `<div class="welcome-card" id="mySchedBox">${mySchedInnerHtml()}</div>`; }
@@ -18121,7 +18121,7 @@ function renderEliteNewsEvents() {
         ${thumb}
         <div style="min-width:0; flex:1; cursor:pointer;" onclick="openCompanyEventDetail('${e.itemId}')">
           <div style="font-size:${hero ? "14" : "13"}px; font-weight:700;">${escapeHtml(e.title)}</div>
-          <div style="font-size:11px; color:var(--text2); margin-top:2px;">${escapeHtml(ceDateLabel(e))}${e.time ? ` · ${escapeHtml(e.time)}` : ""}${e.location ? ` · &#128205; ${escapeHtml(e.location)}` : ""}</div>
+          <div style="font-size:11px; color:var(--text2); margin-top:2px;">${escapeHtml(ceDateLabel(e))}${e.time ? ` · ${escapeHtml(e.time)}` : ""}${e.location ? ` · <svg class='i ei'><use href='#i-pin'/></svg> ${escapeHtml(e.location)}` : ""}</div>
           ${e.notice ? `<div style="font-size:11px; color:var(--text3); margin-top:3px; max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(ceNoticePlain(e.notice))}</div>` : ""}
         </div>
         <span style="flex:none; font-size:${hero ? "15" : "12"}px; font-weight:800; padding:4px 10px; border-radius:999px; ${chip.strong ? "background:var(--accent); color:#fff;" : "background:var(--surface); border:1px solid var(--border); color:var(--text2);"}">${escapeHtml(chip.text)}</span>
@@ -18159,7 +18159,7 @@ function renderCompanyEventDetail(box) {
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
       <span style="font-size:14px; font-weight:800; padding:4px 12px; border-radius:999px; ${chip.strong ? "background:var(--accent); color:#fff;" : "background:var(--surface2); border:1px solid var(--border); color:var(--text2);"}">${escapeHtml(chip.text)}</span>
       <span style="font-size:13px;">${escapeHtml(ceDateLabel(e))}${e.time ? ` · ${escapeHtml(e.time)}` : ""}</span>
-      ${e.location ? `<span style="font-size:13px; color:var(--text2);">&#128205; ${escapeHtml(e.location)}</span>` : ""}
+      ${e.location ? `<span style="font-size:13px; color:var(--text2);"><svg class='i ei'><use href='#i-pin'/></svg> ${escapeHtml(e.location)}</span>` : ""}
     </div>
     ${e.notice ? `<div class="welcome-body" style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px;">${ceNoticeHtml(e.notice)}</div>` : `<div style="font-size:12px; color:var(--text3);">No notice added.</div>`}
     ${edit ? `<div class="modal-actions" style="margin-top:14px;">
@@ -18290,7 +18290,7 @@ function existsOnItemHint() { return true; }
 function renderEliteNewsHolidays() {
   const holidays = upcomingHolidaysWithin(30);
   return `<div style="margin-bottom:20px;">
-    <div style="font-size:13px; font-weight:700; margin-bottom:8px;">&#127465; Holidays (next 30 days)</div>
+    <div style="font-size:13px; font-weight:700; margin-bottom:8px;"><svg class='i ei'><use href='#i-cal'/></svg> Holidays (next 30 days)</div>
     ${holidays.length ? `<div style="display:flex; flex-direction:column; gap:6px;">
       ${holidays.map(h => `<div style="display:flex; justify-content:space-between; align-items:center; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:8px 12px;">
         <span style="font-size:13px;">${escapeHtml(h.name)}</span>
@@ -18464,8 +18464,8 @@ function renderEmergencyContacts() {
       <div style="flex:1; min-width:0;">
         <div style="font-size:13px; font-weight:600;">${escapeHtml(c.name)}${c.role ? ` <span style="font-weight:400; color:var(--text3);">· ${escapeHtml(c.role)}</span>` : ""}</div>
         <div style="font-size:12px; color:var(--text2); margin-top:2px; display:flex; flex-wrap:wrap; gap:4px 14px;">
-          ${c.phone ? `<a href="tel:${escapeAttr(String(c.phone).replace(/[^+\d]/g, ""))}" style="color:var(--accent);">&#128222; ${escapeHtml(c.phone)}</a>` : ""}
-          ${c.email ? `<a href="mailto:${escapeAttr(c.email)}" style="color:var(--accent);">&#9993; ${escapeHtml(c.email)}</a>` : ""}
+          ${c.phone ? `<a href="tel:${escapeAttr(String(c.phone).replace(/[^+\d]/g, ""))}" style="color:var(--accent);"><svg class='i ei'><use href='#i-phone'/></svg> ${escapeHtml(c.phone)}</a>` : ""}
+          ${c.email ? `<a href="mailto:${escapeAttr(c.email)}" style="color:var(--accent);"><svg class='i ei'><use href='#i-mail'/></svg> ${escapeHtml(c.email)}</a>` : ""}
         </div>
       </div>
       ${edit ? `<div style="display:flex; gap:4px;">
@@ -18674,7 +18674,7 @@ function renderOrgChart() {
 
   return `
   <div class="welcome-card" style="position:relative;">
-    <div class="welcome-card-header"><h2>Company Organization</h2>${(canAccessHR && employeesListId) ? `<button class="btn btn-primary btn-sm" onclick="openDirectory()" title="All employees in one sortable table (HR only)" style="margin-left:auto;">&#128101; Employee Directory</button>` : ""}</div>
+    <div class="welcome-card-header"><h2>Company Organization</h2>${(canAccessHR && employeesListId) ? `<button class="btn btn-primary btn-sm" onclick="openDirectory()" title="All employees in one sortable table (HR only)" style="margin-left:auto;"><svg class='i ei'><use href='#i-users'/></svg> Employee Directory</button>` : ""}</div>
     <p style="color:var(--text3); font-size:12px; margin-top:6px;">Click a team box to jump straight to its documents.</p>
     ${addEmployeeIcon}
     <div class="org-tree-wrap">
@@ -19100,7 +19100,7 @@ function renderResults() {
         const revCount = revisionRows.filter(r => r.documentId === it.itemId).length;
         const isExpanded = expandedRevisionDocIds.has(it.itemId);
         html += `<td><button class="btn btn-secondary btn-sm" onclick="toggleRevisionPanel('${it.itemId}')" title="Version History">
-          ${isExpanded ? "&#9650;" : "&#9660;"} &#128203;${revCount > 0 ? ` ${revCount}` : ""}
+          ${isExpanded ? "&#9650;" : "&#9660;"} <svg class='i ei'><use href='#i-clip'/></svg>${revCount > 0 ? ` ${revCount}` : ""}
         </button></td>`;
       }
       if (!canEditTeam(activeTab)) {
@@ -19354,7 +19354,7 @@ function renderRevisionPanel(documentItemId, docName) {
   return `
   <div class="revision-panel">
     <div class="revision-panel-header">
-      <b>&#128203; Version History — ${escapeHtml(docName)}</b>
+      <b><svg class='i ei'><use href='#i-clip'/></svg> Version History — ${escapeHtml(docName)}</b>
       ${(canEditRev && revisionsListId) ? `<button class="btn btn-primary btn-sm" onclick="openRevisionModal('${documentItemId}')">&#65291; Add Version</button>` : ""}
     </div>
     <div class="table-scroll">
