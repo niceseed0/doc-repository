@@ -845,6 +845,25 @@
   .ol-pp:hover, .ol-tm:hover { background: var(--surface2); }
   .ol-ti { margin-left: auto; color: var(--text3); display: grid; }
   @media (max-width: 760px) { .org-desktop { display: none; } .org-list { display: block; } }
+
+  /* ===== Forms & dialogs redesign (BUILD -17): fields inside pop-ups get the same style as page fields ===== */
+  .modal { color-scheme: dark; } html[data-theme="light"] .modal { color-scheme: light; }
+  html body .modal :where(input:not([type]), input[type="text"], input[type="email"], input[type="url"], input[type="tel"], input[type="number"], input[type="search"], input[type="password"], input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], select, textarea) {
+    background-color: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: var(--r); padding: 9px 12px; font-family: inherit; font-size: 13.5px; outline: 0; max-width: 100%; box-sizing: border-box; }
+  html body .modal :where(input:not([type]), input[type="text"], input[type="email"], input[type="url"], input[type="tel"], input[type="number"], input[type="search"], input[type="password"], textarea):not([style*="width"]) { width: 100%; }
+  html body .modal :where(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], select):not([style*="width"]) { width: 100%; }
+  html body .modal textarea { min-height: 84px; resize: vertical; line-height: 1.5; }
+  html body .modal select:not([multiple]):not([size]) { appearance: none; padding-right: 32px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2380808a' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 12px center; }
+  html body .modal :where(input, select, textarea):focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+  html body .modal :where(input, select, textarea):disabled { opacity: .55; cursor: not-allowed; }
+  html body .modal :where(input[type="checkbox"], input[type="radio"]) { width: 16px; height: 16px; accent-color: var(--accent); vertical-align: -3px; }
+  html body .modal .form-group label { font-size: 12.5px; color: var(--text2); font-weight: 500; }
+  html body .modal .modal-actions { border-top: 1px solid var(--border); padding-top: 16px; }
+  .modal .form-group.err :where(input, select, textarea) { border-color: var(--red, #ef4444); }
+  .modal .form-err { font-size: 12px; color: var(--red, #ef4444); margin-top: 5px; }
+  .modal .form-hint { font-size: 12px; color: var(--text3); margin-top: 5px; }
 </style>
 </head>
 <body>
@@ -1044,7 +1063,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-16";
+const BUILD_ID = "2026-12-03-17";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
