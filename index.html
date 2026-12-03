@@ -1138,7 +1138,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-19";
+const BUILD_ID = "2026-12-03-20";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -12858,7 +12858,7 @@ function renderWorkHub() {
   }
   return `<div style="max-width:none; margin:0 auto;">
     <h2 style="margin:4px 0 4px;">Work Hub</h2>
-    <div class="u-cap-12" style="margin-bottom:14px;">${escapeHtml(heading)}</div>
+    ${canCo && tab === "co" ? `<div class="u-cap-12" style="margin-bottom:14px;">${escapeHtml(heading)}</div>` : `<div style="margin-bottom:10px;"></div>`}
     ${canCo ? `<div class="hub-tabs" role="tablist"><button role="tab" aria-selected="${tab === "my"}" onclick="hubSetTab('my')"><svg class='i ei'><use href='#i-inbox'/></svg> My work <span class="hub-cnt">${needs.length}</span></button><button role="tab" aria-selected="${tab === "co"}" onclick="hubSetTab('co')"><svg class='i ei'><use href='#i-chart'/></svg> ${coLabel} <span class="hub-cnt g">${wsTableRows().filter(r => !r.done).length} open</span></button></div>` : ""}
     ${tab === "co" && canCo ? company : myWork}
   </div>`;
@@ -15930,7 +15930,7 @@ function switchSection(key) {
   if (key === "org") return switchTab("__ORG__");
   if (key === "tasks") return switchTab("__MYTASKS__");
   if (key === "hub") return switchTab("__HUB__");
-  if (key === "requests") return switchTab("__REQUESTS__");
+  if (key === "requests") { if (activeTab !== "__REQUESTS__") rqTab = "new"; return switchTab("__REQUESTS__"); } // always open on New request
   if (key === "docs") {
     const target = (lastDocTab && (teamChoices.includes(lastDocTab) || lastDocTab === "__DOCCENTER__")) ? lastDocTab : "__DOCCENTER__";
     return switchTab(target);
@@ -16284,7 +16284,7 @@ function rqGroups() {
     team: [mgmt ? "Manage my team" : "My work", mgmt ? "Headcount, tasks and numbers" : "Monthly figures", ["mp", "task", "kpi"]],
     help: ["Get help", "IT, office, rooms and HR questions", ["gr", "ef", "ask", "room"]]
   };
-  return ["disc", "eval", "team", "help"].map(k => G[k]);
+  return ["help", "team", "eval", "disc"].map(k => G[k]);
 }
 function rqTileHtml(x) {
   return `<button type="button" class="rqx-tile ${x.hot ? "hot" : ""}" onclick="${x.fn}"><span class="ti">${icon(x.i)}</span><span class="tt"><b>${escapeHtml(x.t)}${x.tag ? `<span class="tag ${x.tag === "Formal" ? "grey" : ""}">${escapeHtml(x.tag)}</span>` : ""}</b><p>${escapeHtml(x.d)}</p></span><span class="go">${icon("arrow")}</span></button>`;
@@ -18669,8 +18669,11 @@ function ecMissingNote(info) {
 }
 function canEditEmergencyContacts() { return !!(emergencyListId && (isPermissionAdmin || canAccessHR || isHeadOfOps(myEmployeeRecord()))); }
 function renderEmergencyContactsPlaceholder() { return renderEmergencyContacts(); } // kept for the old name
+let ecEditMode = false;
+function toggleEcEdit() { ecEditMode = !ecEditMode; renderContent(); }
 function renderEmergencyContacts() {
-  const edit = canEditEmergencyContacts();
+  const canEdit = canEditEmergencyContacts();
+  const edit = canEdit && ecEditMode;
   const rows = emergencyContacts.map((c, i) => `
     <div style="display:flex; align-items:center; gap:10px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:9px 12px;">
       <div style="flex:1; min-width:0;">
@@ -18688,11 +18691,11 @@ function renderEmergencyContacts() {
       </div>` : ""}
     </div>`).join("");
   const empty = !emergencyContacts.length
-    ? `<div style="border:1px dashed var(--border); border-radius:8px; padding:9px 12px; color:var(--text3); font-size:12px;">${emergencyListId ? (edit ? "No contacts yet — click “+ Add contact”." : "No contacts added yet.") : "Emergency contacts aren't set up yet (see SETUP_EMERGENCY_CONTACTS.md)."}</div>` : "";
+    ? `<div style="border:1px dashed var(--border); border-radius:8px; padding:9px 12px; color:var(--text3); font-size:12px;">${emergencyListId ? (canEdit ? "No contacts yet — click Edit, then “+ Add contact”." : "No contacts added yet.") : "Emergency contacts aren't set up yet (see SETUP_EMERGENCY_CONTACTS.md)."}</div>` : "";
   return `<div style="margin-top:22px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
       <div style="font-weight:700; font-size:13px;">Emergency Contacts</div>
-      ${edit ? `<button class="btn btn-primary btn-sm" onclick="openEmergencyContactForm(null)">&#65291; Add contact</button>` : ""}
+      ${canEdit ? `<div style="display:flex; gap:6px;">${edit ? `<button class="btn btn-primary btn-sm" onclick="openEmergencyContactForm(null)">&#65291; Add contact</button>` : ""}<button class="btn btn-secondary btn-sm" onclick="toggleEcEdit()">${edit ? "Done" : "Edit"}</button></div>` : ""}
     </div>
     <div style="font-size:11px; color:var(--text3); margin-bottom:8px;">Key people to reach in an emergency.</div>
     <div class="u-stack-6">${rows}${empty}</div>
