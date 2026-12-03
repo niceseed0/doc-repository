@@ -978,7 +978,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-10";
+const BUILD_ID = "2026-12-03-11";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -8755,9 +8755,9 @@ function renderPipDetail(box) {
 // The progress tracker UI is isolated in srProgressHtml() so it can be restyled in one place.
 // ═══════════════════════════════════════════════════════════════════════════
 const SR_TYPES = {
-  GeneralRequest: { label: "General Request", plural: "General Requests", prefix: "GR", icon: "&#128421;" },
-  EmployeeFeedback: { label: "Employee Feedback", plural: "Employee Feedback", prefix: "EF", icon: "&#128172;" },
-  Inquiry: { label: "Inquiry", plural: "Inquiries", prefix: "IQ", icon: "&#10067;" }
+  GeneralRequest: { label: "General Request", plural: "General Requests", prefix: "GR", icon: "<svg class='i ei'><use href='#i-laptop'/></svg>" },
+  EmployeeFeedback: { label: "Employee Feedback", plural: "Employee Feedback", prefix: "EF", icon: "<svg class='i ei'><use href='#i-msg'/></svg>" },
+  Inquiry: { label: "Inquiry", plural: "Inquiries", prefix: "IQ", icon: "<svg class='i ei'><use href='#i-help'/></svg>" }
 };
 const SR_TOPICS = ["PC & Devices", "Facilities", "Office Supply", "Personal Concern", "Others"];
 const SR_FIXED_RESPONDER = "HR / Admin";
@@ -8921,11 +8921,11 @@ function srEmployeeCards() {
 }
 function srAssignedCard() {
   if (!serviceRequestsListId || !srAssignedToMe().length) return [];
-  return [{ icon: "&#128229;", title: "Assigned to Me", desc: "Requests you've been asked to answer.", onclick: "openSrList('assigned',null)", badge: srAssignedToMe().filter(r => r.status === "UnderReview").length }];
+  return [{ icon: "<svg class='i ei'><use href='#i-inbox'/></svg>", title: "Assigned to Me", desc: "Requests you've been asked to answer.", onclick: "openSrList('assigned',null)", badge: srAssignedToMe().filter(r => r.status === "UnderReview").length }];
 }
 function srHrCard() {
   if (!serviceRequestsListId) return [];
-  return [{ icon: "&#128236;", title: "Service Requests", desc: "General requests, employee feedback and inquiries from across the company.",
+  return [{ icon: "<svg class='i ei'><use href='#i-inbox'/></svg>", title: "Service Requests", desc: "General requests, employee feedback and inquiries from across the company.",
     actions: [
       { label: "General Requests", onclick: "openSrList('all','GeneralRequest')", badge: srOpenCount("GeneralRequest") },
       { label: "Employee Feedback", onclick: "openSrList('all','EmployeeFeedback')", badge: srOpenCount("EmployeeFeedback") },
@@ -9761,8 +9761,8 @@ function renderMpHub(box) {
     <div class="rq-hub">
       <div>
         <div class="rq-box"><h4>Start a change</h4><div class="rq-tiles">
-          ${tile("&#10133;", "Add new hire", "Create the employee record with team, position and start date", employeesListId ? "closeHRModal(); openAddEmployeeForm()" : "")}
-          ${tile("&#128256;", "Change team", "Managers request it; you approve and apply on the effective date", manpowerRequestsListId ? "openMpList('review')" : "")}
+          ${tile("<svg class='i ei'><use href='#i-plus'/></svg>", "Add new hire", "Create the employee record with team, position and start date", employeesListId ? "closeHRModal(); openAddEmployeeForm()" : "")}
+          ${tile("<svg class='i ei'><use href='#i-swap'/></svg>", "Change team", "Managers request it; you approve and apply on the effective date", manpowerRequestsListId ? "openMpList('review')" : "")}
           ${tile("<svg class='i ei'><use href='#i-door'/></svg>", "Resignations", "Notices filed by managers — process on the last day", manpowerRequestsListId ? "openMpList('review')" : "")}
           ${tile("&#11014;&#65039;", "Promotion", "Approved recommendations \u2014 apply on the effective date", "mpHubFocusReady()", !qrReviewsListId)}
           ${canAccessSalary ? tile("&#128176;", "Salary change", "Approved recommendations \u2014 apply on the effective date", "mpHubFocusReady()", !qrReviewsListId) : ""}
@@ -11034,7 +11034,7 @@ function qrEvalLinksHtml(empId, keepDraft) {
   const btn = (title, r, icon) => r
     ? `<button class="btn btn-secondary btn-sm" onclick="${keepDraft ? "qrFormCapture(); " : ""}evalOpenSign('${escapeAttr(r.itemId)}','keep')" style="flex:1; min-width:150px; text-align:left;">${icon} ${title}<br><span style="font-size:11px; color:var(--text3); font-weight:400;">${escapeHtml(qrEvalLabel(r))} · ${escapeHtml(evalStatus(r))}</span></button>`
     : `<div style="flex:1; min-width:150px; font-size:11px; color:var(--text3); border:1px dashed var(--border); border-radius:6px; padding:5px 10px;">${icon} ${title}<br>none yet</div>`;
-  return `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">${btn("Last completed evaluation", last, "&#128196;")}${btn("Current evaluation (in progress)", cur, "&#128221;")}</div>`;
+  return `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">${btn("Last completed evaluation", last, "&#128196;")}${btn("Current evaluation (in progress)", cur, "<svg class='i ei'><use href='#i-file'/></svg>")}</div>`;
 }
 function qrDetailLabel(rec) { return rec.recommendation === "Promotion" ? "Position title" : "Salary level"; }
 
@@ -11544,7 +11544,7 @@ function qrTodoItems() {
   return rows;
 }
 function qrMgmtCard() {
-  const base = { icon: "&#127775;", title: "Quarterly Recommendation", desc: "Recommend a salary increase or promotion per quarter — reviewed by HR, HOC and MD." };
+  const base = { icon: "<svg class='i ei'><use href='#i-star'/></svg>", title: "Quarterly Recommendation", desc: "Recommend a salary increase or promotion per quarter — reviewed by HR, HOC and MD." };
   if (!qrRecsListId) return { icon: base.icon, title: base.title, desc: "" };
   base.actions = [{ label: "Team Board", onclick: "openQrBoard()", badge: qrBoardBadge() }];
   return base;
@@ -12001,7 +12001,7 @@ async function saveMrBooking() {
   } catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); }
 }
 function mrCard() {
-  const base = { icon: "&#127970;", title: "Conference Rooms", desc: "Big / Small conference room usage — managers can book." };
+  const base = { icon: "<svg class='i ei'><use href='#i-building'/></svg>", title: "Conference Rooms", desc: "Big / Small conference room usage — managers can book." };
   if (!mrListId) return { icon: base.icon, title: base.title, desc: "" };
   base.actions = [{ label: "View Usage", onclick: "openMeetingRooms()" }];
   if (mrCanBook()) base.actions.push({ label: "Book a Room", onclick: "openMrForm()" });
@@ -12211,7 +12211,7 @@ async function deleteItItem() {
 }
 function itCards() {
   if (!itListId || !itCanUse()) return [];
-  return [{ icon: "&#128421;", title: "IT Inventory", desc: "Workstations, PC specs and the storage list of unused items.",
+  return [{ icon: "<svg class='i ei'><use href='#i-laptop'/></svg>", title: "IT Inventory", desc: "Workstations, PC specs and the storage list of unused items.",
     actions: [{ label: "Workstations", onclick: "openItInventory('ws')" }, { label: "Storage", onclick: "openItInventory('st')" }] }];
 }
 
@@ -12462,7 +12462,7 @@ function hubDeadlineRows() {
 }
 function hubNeedsAction() {
   const todos = requestsTodoRows().filter(r => r.sub !== "Reminder").map(r => ({ level: null, title: r.label, sub: r.sub, click: r.click }))
-    .concat(evalUnifiedAlerts().map(a => ({ level: null, title: "\u270D " + a.title, sub: a.dueLabel, click: a.onclick }))); // evaluations waiting for my signature
+    .concat(evalUnifiedAlerts().map(a => ({ level: null, title: a.title, sub: a.dueLabel, click: a.onclick }))); // evaluations waiting for my signature
   const have = new Set(todos.map(r => r.click));
   const endToday = new Date(); endToday.setHours(23, 59, 59, 999);
   const endTomorrow = endToday.getTime() + 86400000, endWeek = endToday.getTime() + 7 * 86400000;
@@ -14950,7 +14950,7 @@ function renderHRModal() {
         ${renderPersonnelChangesSection(dateOnly(r.periodStart), dateOnly(r.periodEnd))}
         ${renderWatchlistSection(r.periodType)}
         <div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px;">
-          <div style="font-size:13px; font-weight:600; margin-bottom:8px;">&#128221; Other notes</div>
+          <div style="font-size:13px; font-weight:600; margin-bottom:8px;"><svg class='i ei'><use href='#i-file'/></svg> Other notes</div>
           <textarea id="reportNotesInput" placeholder="Anything the automated sections don't catch." style="width:100%; min-height:70px; resize:vertical;">${escapeHtml(r.notes || "")}</textarea>
           <button class="btn btn-secondary btn-sm" onclick="saveReportNotes('${r.itemId}')" style="margin-top:8px;">Save notes</button>
         </div>
@@ -16028,7 +16028,7 @@ function renderRequestsTodo() {
   const n = hubBadgeCount();
   if (!n) return "";
   return `<div class="req-card req-todo" style="margin-bottom:26px; cursor:pointer;" onclick="switchSection('hub')">
-    <div class="req-title"><span>&#128276;</span><span>You have ${n} item${n === 1 ? "" : "s"} needing action \u2014 open Work Hub</span><span class="req-badge">${n}</span></div>
+    <div class="req-title"><span><svg class='i ei'><use href='#i-bell'/></svg></span><span>You have ${n} item${n === 1 ? "" : "s"} needing action \u2014 open Work Hub</span><span class="req-badge">${n}</span></div>
   </div>`;
 }
 
@@ -16267,14 +16267,14 @@ let qsItems = [], qsSel = 0;
 function qsRun(js) { try { new Function(js)(); } catch (e) { console.error(e); } }
 function qsIndex() {
   const g = [];
-  const sec = [["tasks", "<svg class='i ei'><use href='#i-check-sq'/></svg>", "My Tasks", "Deadlines & calendar"], ["hub", "<svg class='i ei'><use href='#i-search'/></svg>", "Work Hub", "What needs my action"], ["requests", "\u2795", "Requests", "Submit & track requests"]];
+  const sec = [["tasks", "<svg class='i ei'><use href='#i-check-sq'/></svg>", "My Tasks", "Deadlines & calendar"], ["hub", "<svg class='i ei'><use href='#i-search'/></svg>", "Work Hub", "What needs my action"], ["requests", "<svg class='i ei'><use href='#i-plus'/></svg>", "Requests", "Submit & track requests"]];
   if (employeesListId) sec.push(["org", "<svg class='i ei'><use href='#i-org'/></svg>", "Organization", "Teams & directory"]);
   const pages = sec.map(x => ({ title: x[2], sub: x[3], icon: x[1], js: `switchSection('${x[0]}')` }));
   try { getTabList().forEach(t => pages.push({ title: t === "__DOCCENTER__" ? "Document Center" : tabLabel(t), sub: "Documents", icon: "<svg class='i ei'><use href='#i-folder'/></svg>", js: `switchTab('${jsAttrEscape(t)}')` })); } catch (e) {}
   g.push({ name: "Pages", items: pages });
   let reqs = [];
   try { reqs = rqBuildIndex(); } catch (e) {}
-  g.push({ name: "Requests", items: reqs.map(r => ({ title: r.title, sub: r.sub, icon: r.icon || "\uD83D\uDCDD", js: r.js })) });
+  g.push({ name: "Requests", items: reqs.map(r => ({ title: r.title, sub: r.sub, icon: r.icon || "<svg class='i ei'><use href='#i-file'/></svg>", js: r.js })) });
   let ppl = [];
   try { if (employeesListId && Array.isArray(employees)) ppl = employees.filter(e => e.status !== "Resigned" && e.name).map(e => ({ title: e.name, sub: [e.team, e.position].filter(Boolean).join(" \u00b7 "), icon: "<svg class='i ei'><use href='#i-user'/></svg>", js: `switchSection('org'); setTimeout(() => selectPeopleDirectoryPerson('${jsAttrEscape(e.id)}'), 0)` })); } catch (e) {}
   g.push({ name: "People", items: ppl });
@@ -16809,7 +16809,7 @@ function renderHistory() {
     } catch (e) { return iso; }
   };
   const eventBadge = type => {
-    if (type === "Created") return `<span class="chip approval-approved">&#10133; Created</span>`;
+    if (type === "Created") return `<span class="chip approval-approved"><svg class='i ei'><use href='#i-plus'/></svg> Created</span>`;
     if (type === "Modified") return `<span class="chip approval-pending">&#9999;&#65039; Modified</span>`;
     if (type === "Deleted") return `<span class="chip approval-rejected"><svg class='i ei'><use href='#i-trash'/></svg> Deleted</span>`;
     if (type === "Restored") return `<span class="chip approval-approved">&#9850; Restored</span>`;
@@ -18615,7 +18615,7 @@ function renderTodayStrip() {
     reqBtns = srEmployeeCards().filter(c => c.actions && c.actions[0]).map(c => ({ icon: c.icon, label: c.title, click: c.actions[0].onclick }));
   } catch (e) { reqBtns = []; }
   reqBtns = reqBtns.slice(0, 3);
-  const reqBox = `<div class="ts-box" style="--c:var(--accent);"><div class="ts-hd"><span class="ts-ico">&#10133;</span><b>Request</b></div>
+  const reqBox = `<div class="ts-box" style="--c:var(--accent);"><div class="ts-hd"><span class="ts-ico"><svg class='i ei'><use href='#i-plus'/></svg></span><b>Request</b></div>
     <div class="ts-req">${reqBtns.map(b => `<button type="button" onclick="${b.click}"><span>${b.icon}</span>${escapeHtml(b.label)}</button>`).join("")}<button type="button" onclick="switchSection('requests')"><span><svg class='i ei'><use href='#i-folder'/></svg></span>All requests</button></div></div>`;
   return `<div class="today-strip ${showReview ? "" : "two"}">
     ${todayStripBox("To do", "<svg class='i ei'><use href='#i-check-sq'/></svg>", "var(--red)", todo, "All clear \u2014 nothing due soon", "switchSection('hub')")}
@@ -18669,7 +18669,7 @@ function renderOrgChart() {
 
   const addEmployeeIcon = (canAccessHR && employeesListId)
     ? `<span class="org-roster-icon" onclick="openAddEmployeeForm()" title="Add employee (HR only)"
-         style="position:absolute; bottom:14px; right:14px; top:auto; left:auto;">➕</span>`
+         style="position:absolute; bottom:14px; right:14px; top:auto; left:auto;"><svg class='i ei'><use href='#i-plus'/></svg></span>`
     : "";
 
   return `
