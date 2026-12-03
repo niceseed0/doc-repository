@@ -30,6 +30,12 @@
     --yellow: #e5a23a;
     --red: #ec5d50;
     --info: #5b9cf0;
+    --line-strong: #33373e;
+    --accent-soft: rgba(242,106,33,.13);
+    --accent-ink: #ffffff;
+    --r-sm: 6px; --r: 10px; --r-lg: 14px;
+    --shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 8px 24px -12px rgba(0,0,0,.6);
+    --ease: cubic-bezier(.2,.7,.2,1);
     --text: #eceef1;
     --text2: #a7adb7;
     --text3: #7c838e;
@@ -46,6 +52,9 @@
     --yellow: #a86a07;
     --red: #c23a2e;
     --info: #2c6bc4;
+    --line-strong: #d6d2ca;
+    --accent-soft: rgba(217,82,15,.09);
+    --shadow: 0 1px 2px rgba(20,20,20,.04), 0 6px 20px -12px rgba(20,20,20,.18);
     --text: #17181a;
     --text2: #555a62;
     --text3: #6f747c;
@@ -168,7 +177,7 @@
   .rq-mini small { color: var(--text3); font-size: 11.5px; }
   .rq-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
   .rq-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .rq-pn { --c: var(--accent); background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--c); border-radius: 14px; overflow: hidden; }
+  .rq-pn { --c: var(--accent); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
   .rq-pn.t-help { --c: var(--accent); } .rq-pn.t-coach { --c: #f59e0b; } .rq-pn.t-eval { --c: #ef4444; } .rq-pn.t-team { --c: var(--info); }
   .rq-pn h4 { margin: 0; padding: 12px 14px 2px; font-size: 14.5px; display: flex; align-items: center; gap: 8px; }
   .rq-pn h4 i { font-style: normal; margin-left: auto; color: var(--text3); font-size: 12px; font-weight: 500; }
@@ -310,26 +319,26 @@
 
   .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 500; white-space: nowrap; }
   .badge-dot { width: 5px; height: 5px; border-radius: 50%; }
-  .badge.active { background: rgba(34,197,94,.15); color: #4ade80; }
+  .badge.active { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); }
   .badge.active .badge-dot { background: var(--green); }
-  .badge.pending { background: rgba(245,158,11,.15); color: #fbbf24; }
+  .badge.pending { background: color-mix(in srgb, var(--yellow) 15%, transparent); color: var(--yellow); }
   .badge.pending .badge-dot { background: var(--yellow); }
-  .badge.archived { background: rgba(100,116,139,.15); color: #94a3b8; }
+  .badge.archived { background: color-mix(in srgb, var(--text3) 16%, transparent); color: var(--text2); }
   .badge.archived .badge-dot { background: var(--text3); }
 
   .chip { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; border: 1px solid; }
-  .chip-0 { background: rgba(91,156,240,.12); color: #8db8f5; border-color: rgba(91,156,240,.3); }
-  .chip-1 { background: rgba(148,163,184,.14); color: #cbd5e1; border-color: rgba(148,163,184,.32); }
-  .chip-2 { background: rgba(20,184,166,.12); color: #5eead4; border-color: rgba(20,184,166,.3); }
-  .chip-3 { background: rgba(251,146,60,.12); color: #fb923c; border-color: rgba(251,146,60,.3); }
-  .chip-4 { background: rgba(236,72,153,.12); color: #f472b6; border-color: rgba(236,72,153,.3); }
-  .chip-5 { background: rgba(34,197,94,.12); color: #4ade80; border-color: rgba(34,197,94,.3); }
-  .chip-6 { background: rgba(239,68,68,.12); color: #f87171; border-color: rgba(239,68,68,.3); }
-  .chip-7 { background: rgba(245,158,11,.12); color: #fbbf24; border-color: rgba(245,158,11,.3); }
-  .chip-8 { background: rgba(6,182,212,.12); color: #67e8f9; border-color: rgba(6,182,212,.3); }
-  .chip-9 { background: rgba(132,204,22,.12); color: #a3e635; border-color: rgba(132,204,22,.3); }
-  .chip-10 { background: rgba(214,184,140,.13); color: #e0c9a0; border-color: rgba(214,184,140,.32); }
-  .chip-11 { background: rgba(244,63,94,.12); color: #fb7185; border-color: rgba(244,63,94,.3); }
+  .chip-0 { --h: 91,156,240; --t: #8db8f5; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
+  .chip-1 { --h: 148,163,184; --t: #cbd5e1; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
+  .chip-2 { --h: 20,184,166; --t: #5eead4; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
+  .chip-3 { --h: 251,146,60; --t: #fb923c; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
+  .chip-4 { --h: 236,72,153; --t: #f472b6; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
+  .chip-5 { --h: 34,197,94; --t: #4ade80; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
+  .chip-6 { --h: 239,68,68; --t: #f87171; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
+  .chip-7 { --h: 245,158,11; --t: #fbbf24; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
+  .chip-8 { --h: 6,182,212; --t: #67e8f9; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
+  .chip-9 { --h: 132,204,22; --t: #a3e635; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
+  .chip-10 { --h: 214,184,140; --t: #e0c9a0; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
+  .chip-11 { --h: 244,63,94; --t: #fb7185; background: rgba(var(--h),.12); color: var(--t); border-color: rgba(var(--h),.3); }
   .approval-chip { white-space: nowrap; }
   .approval-pending { background: rgba(245,158,11,.12); color: #fbbf24; border-color: rgba(245,158,11,.3); }
   .approval-approved { background: rgba(34,197,94,.12); color: #4ade80; border-color: rgba(34,197,94,.3); }
@@ -479,7 +488,7 @@
   .today-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 18px; }
   .today-strip.two { grid-template-columns: repeat(2, 1fr); }
   .ts-box { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; box-shadow: 0 10px 30px -18px rgba(0,0,0,.55); }
-  .ts-box::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--c); }
+  .ts-box::before { content: none; }
   .ts-hd { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
   .ts-hd b { font-size: 16px; font-weight: 700; }
   .ts-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; background: color-mix(in srgb, var(--c) 16%, transparent); }
@@ -585,6 +594,51 @@
   html body .sub-tabs-wrapper .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   html body .sub-tabs-wrapper .tab-count { margin-left: 6px; }
   html body .sub-tabs-wrapper .tab.active .tab-count { background: rgba(255,255,255,.22); color: #fff; }
+
+  /* ===== Redesign step 2: shared components ===== */
+  /* focus ring (keyboard only) */
+  button:focus-visible, a:focus-visible, summary:focus-visible, [role="button"]:focus-visible, [tabindex]:focus-visible, .tab:focus-visible, .req-card.active:focus-visible, .dc-card:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm);
+  }
+  /* buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: var(--r); font-size: 13px; font-weight: 500; line-height: 1.2; border: 1px solid var(--border); background: var(--surface); color: var(--text); transition: background .15s, border-color .15s, color .15s, transform .12s var(--ease); }
+  .btn:hover { background: var(--surface2); border-color: var(--line-strong); }
+  .btn:active { transform: translateY(1px) scale(.98); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+  .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+  .btn-secondary:hover { background: var(--surface2); color: var(--text); border-color: var(--line-strong); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn-primary:hover { background: color-mix(in srgb, var(--accent) 88%, #fff); border-color: color-mix(in srgb, var(--accent) 88%, #fff); color: var(--accent-ink); }
+  .btn-danger { background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
+  .btn-danger:hover { background: color-mix(in srgb, var(--red) 20%, transparent); border-color: color-mix(in srgb, var(--red) 50%, transparent); }
+  .btn-sm { min-height: 30px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+  /* cards */
+  .welcome-card, .ts-box, .rq-pn, .cal-wrap { border-radius: var(--r-lg); box-shadow: var(--shadow); }
+  .req-card, .stat-card, .dc-card, .rq-box { border-radius: var(--r); }
+  .req-card.active:hover, .dc-card:hover, .org-leaf-box:hover { transform: none; border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: var(--surface2); }
+  .req-card.active:active, .dc-card:active, .org-leaf-box:active, .rq-hd .rq-chip:active, .tab:active { transform: scale(.98); }
+  /* chips, pills, badges */
+  .chip { border-radius: var(--r-sm); padding: 2px 8px; }
+  html[data-theme="light"] .chip[class*="chip-"] { color: color-mix(in srgb, rgb(var(--h)) 55%, #000); }
+  .badge { font-weight: 600; }
+  /* inputs */
+  .form-input, .filter-select, .search-box { border-radius: var(--r); }
+  .form-input:focus, .filter-select:focus, .search-box:focus-within, .cell-edit:focus,
+  :where(#mainContent) :where(input:not([type]), input[type="text"], input[type="search"], select, textarea):focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+  input::placeholder, textarea::placeholder { color: var(--text3); }
+  /* modals */
+  .modal-bg { background: rgba(0,0,0,.55); backdrop-filter: blur(3px); }
+  html[data-theme="light"] .modal-bg { background: rgba(20,20,20,.35); }
+  .modal { border-radius: var(--r-lg); padding: 24px; box-shadow: 0 24px 60px -20px rgba(0,0,0,.6); }
+  .modal-bg.open .modal { animation: modalIn .16s var(--ease); }
+  @keyframes modalIn { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .modal-bg.open .modal { animation: none; } .btn:active, .req-card.active:active, .dc-card:active, .tab:active { transform: none; } }
+  /* segmented control */
+  .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: var(--r); background: var(--surface2); border: 1px solid var(--border); }
+  .seg button { min-height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--text2); font: 500 12px 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif; cursor: pointer; transition: background .15s, color .15s, transform .12s var(--ease); }
+  .seg button:hover { color: var(--text); }
+  .seg button:active { transform: scale(.98); }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 </style>
 </head>
 <body>
@@ -721,7 +775,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-01";
+const BUILD_ID = "2026-12-03-02";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -11008,7 +11062,7 @@ function renderQrReview(box) {
   const qBtns = [1, 2, 3, 4].map(n => {
     const s = qrStageOf(y, n);
     const wait = QR_STAGES.includes(s) && mine.includes(s);
-    return `<button class="btn ${n === q ? "btn-primary" : "btn-secondary"} btn-sm" onclick="qrReviewSet({quarter:${n}})">Q${n} <span style="font-size:10px; opacity:.8;">${s === "Collecting" ? "collecting" : s === "Done" ? "done" : escapeHtml(s)}</span>${wait ? " &#9679;" : ""}</button>`;
+    return `<button aria-pressed="${n === q}" onclick="qrReviewSet({quarter:${n}})">Q${n} <span style="font-size:10px; opacity:.8;">${s === "Collecting" ? "collecting" : s === "Done" ? "done" : escapeHtml(s)}</span>${wait ? " &#9679;" : ""}</button>`;
   }).join("");
   let body = "";
   if (stage === "Collecting") {
@@ -11096,7 +11150,7 @@ function renderQrReview(box) {
     </div>
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:14px 0;">
       <select onchange="qrReviewSet({year:parseInt(this.value,10)})" style="max-width:110px;">${years.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}</option>`).join("")}</select>
-      ${qBtns}
+      <div class="seg">${qBtns}</div>
     </div>
     ${body}`;
 }
@@ -12315,10 +12369,10 @@ function hubProgressSection() {
       ${Array.from(tm.entries()).sort((a, b) => String(a[0]).localeCompare(String(b[0]))).map(([t, mem]) => { const dd = mem.filter(doneOf).length; const missing = mem.filter(e => !doneOf(e)).map(e => e.name);
         return `<div class="hub-prog sub" title="${escapeAttr(missing.length ? "Missing: " + missing.join(", ") : "All done")}"><span>${escapeHtml(t)}</span>${bar(dd, mem.length)}<span style="${dd < mem.length ? "color:var(--red, #ef4444);" : ""}">${dd}/${mem.length}</span></div>`; }).join("")}</details>`;
   }).join("");
-  const btn = (k, l) => `<button class="btn ${kind === k ? "btn-primary" : "btn-secondary"} btn-sm" onclick="hubState.progressKind='${k}'; renderContent();">${l}</button>`;
-  const qbtn = n => `<button class="btn ${q === n ? "btn-primary" : "btn-secondary"} btn-sm" onclick="hubState.quarter=${n}; renderContent();">Q${n}</button>`;
+  const btn = (k, l) => `<button aria-pressed="${kind === k}" onclick="hubState.progressKind='${k}'; renderContent();">${l}</button>`;
+  const qbtn = n => `<button aria-pressed="${q === n}" onclick="hubState.quarter=${n}; renderContent();">Q${n}</button>`;
   return hubCard("Progress by cluster &rarr; team", `Who has written their ${kind === "qr" ? "recommendation" : "feedback"} for ${y}. Hover a team to see who is missing.`,
-    `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">${btn("qf", "Quarterly Feedback")}${btn("qr", "Quarterly Recommendation")}<span style="width:10px;"></span>${[1, 2, 3, 4].map(qbtn).join("")}</div>${html || `<div class="hub-hint">No one to show.</div>`}`);
+    `<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;"><div class="seg">${btn("qf", "Quarterly Feedback")}${btn("qr", "Quarterly Recommendation")}</div><div class="seg">${[1, 2, 3, 4].map(qbtn).join("")}</div></div>${html || `<div class="hub-hint">No one to show.</div>`}`);
 }
 function hubOpenItemsResults() {
   let rows = wsTableRows().filter(r => !r.done);
