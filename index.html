@@ -700,7 +700,7 @@
   .ft-notice summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s var(--ease); }
   .ft-notice[open] summary::before { transform: rotate(45deg); }
   /* ===== Requests redesign (BUILD -07) ===== */
-  .rqx { max-width: 1180px; margin: 0 auto; padding: 8px 0 40px; }
+  .rqx { max-width: none; margin: 0; padding: 8px 0 40px; }
   .rqx h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
   .rqx-lead { margin: 4px 0 16px; color: var(--text2); font-size: 14px; }
   .rqx-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
@@ -726,7 +726,7 @@
   .rqx-grp { margin-bottom: 26px; }
   .rqx-grp h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; font-size: 16px; font-weight: 700; }
   .rqx-grp h2 small { font-size: 12.5px; font-weight: 400; color: var(--text3); }
-  .rqx-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .rqx-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
   .rqx-tile { display: flex; align-items: center; gap: 12px; padding: 14px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--text); cursor: pointer; font-family: inherit; transition: background .15s, border-color .15s; }
   .rqx-tile:hover { background: var(--surface2); border-color: var(--line-strong); }
   .rqx-tile.hot { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
@@ -952,7 +952,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-07";
+const BUILD_ID = "2026-12-03-08";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
