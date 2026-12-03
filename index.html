@@ -551,7 +551,13 @@
   .um-hd { padding: 8px 10px 6px; } .um-hd b { display: block; font-size: 13.5px; } .um-hd small { color: var(--text3); font-size: 12px; }
   .um-dv { height: 1px; background: var(--border); margin: 5px 0; }
   .um .btn, .um .trash-icon-btn, .um .um-item { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; text-align: left; background: none; border: 0; border-radius: 9px; padding: 8px 10px; font: inherit; font-size: 13px; font-weight: 500; color: var(--text); cursor: pointer; line-height: 1.2; }
-  .um .btn:hover, .um .trash-icon-btn:hover, .um .um-item:hover { background: var(--surface2); }
+  .um .btn, .um .trash-icon-btn, .um .um-item { justify-content: flex-start; min-height: 0; white-space: normal; }
+  .um .btn:hover, .um .trash-icon-btn:hover, .um .um-item:hover { background: var(--surface2); border-color: transparent; }
+  .um .btn:active, .um .trash-icon-btn:active, .um .um-item:active { transform: none; }
+  .um .btn .tab-count { position: static; margin-left: auto; }
+  .um #approvalsCount { background: var(--accent); color: var(--accent-ink); }
+  .ua-wrap { position: relative; display: inline-flex; }
+  .ua-badge { position: absolute; top: -6px; right: -8px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--red); color: #fff; font: 700 9px/15px 'Geist', system-ui, sans-serif; font-style: normal; text-align: center; box-shadow: 0 0 0 2px var(--surface2); }
   .um .btn-primary, .um .trash-icon-btn.active { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
   .um .btn span, .um .trash-icon-btn span { display: inline; }
   .um .um-i { width: 20px; text-align: center; font-size: 15px; }
@@ -670,17 +676,17 @@
       </div>
       <div class="header-actions">
         <button class="qs-btn" id="qsBtn" onclick="qsOpen()" title="Search (Ctrl K)">&#128269; <span>Search pages, requests, people&hellip;</span><kbd>Ctrl K</kbd></button>
-        <button class="btn btn-secondary" onclick="showApprovals()" id="approvalsBtn" style="display:none">&#9989; <span>Approvals</span> <span class="tab-count" id="approvalsCount" style="display:none"></span></button>
         <button class="btn btn-secondary" onclick="reloadData()" title="Refresh">&#10227;</button>
         <div class="um-wrap">
           <button class="user-pill" id="userPill" onclick="toggleUserMenu(event)" aria-haspopup="true">
             <span class="sync-dot" id="syncDot"></span>
-            <span class="user-avatar" id="userAvatar">?</span>
+            <span class="ua-wrap"><span class="user-avatar" id="userAvatar">?</span><i class="ua-badge" id="userPillBadge" style="display:none"></i></span>
             <span id="userName">-</span><span style="opacity:.6">&#9662;</span>
           </button>
           <div class="um" id="userMenu">
             <div class="um-hd"><b id="umName">-</b><small id="umEmail"></small></div>
             <div class="um-dv"></div>
+            <button class="btn btn-secondary" onclick="closeUserMenu(); showApprovals()" id="approvalsBtn" style="display:none"><span class="um-i">&#9989;</span><span>Approvals</span><span class="tab-count" id="approvalsCount" style="display:none"></span></button>
             <button class="trash-icon-btn" onclick="closeUserMenu(); openFormerEmployeesList()" id="formerEmployeesBtn" style="display:none" title="Former Employees"><span class="um-i">&#128100;</span><span>Former employees</span><span class="tab-count" id="formerEmployeesCount" style="display:none"></span></button>
             <button class="btn btn-secondary" onclick="closeUserMenu(); showHistory()" id="historyBtn" style="display:none"><span class="um-i">&#128337;</span><span>History</span></button>
             <button class="btn btn-secondary" onclick="closeUserMenu(); showPermissions()" id="permissionsBtn" style="display:none"><span class="um-i">&#128273;</span><span>Permissions</span></button>
@@ -775,7 +781,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-03";
+const BUILD_ID = "2026-12-03-04";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -15612,6 +15618,8 @@ function renderTabs() {
   const pendingCount = pendingApprovalItems().length;
   approvalsCount.style.display = pendingCount > 0 ? "" : "none";
   approvalsCount.textContent = pendingCount;
+  const userPillBadge = document.getElementById("userPillBadge");
+  if (userPillBadge) { const n = isApprover ? pendingCount : 0; userPillBadge.style.display = n > 0 ? "" : "none"; userPillBadge.textContent = n > 9 ? "9+" : n; }
   const trashCount = document.getElementById("trashCount");
   const myTrashCount = trashedItemsVisibleToMe().length;
   trashCount.style.display = myTrashCount > 0 ? "" : "none";
