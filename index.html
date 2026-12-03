@@ -699,6 +699,81 @@
   .ft-notice summary::-webkit-details-marker { display: none; }
   .ft-notice summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s var(--ease); }
   .ft-notice[open] summary::before { transform: rotate(45deg); }
+  /* ===== Requests redesign (BUILD -07) ===== */
+  .rqx { max-width: 1180px; margin: 0 auto; padding: 8px 0 40px; }
+  .rqx h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+  .rqx-lead { margin: 4px 0 16px; color: var(--text2); font-size: 14px; }
+  .rqx-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
+  .rqx-tabs button { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 14px; border: 0; background: none; color: var(--text2); font: 500 14px/1 'Geist', system-ui, sans-serif; cursor: pointer; transition: color .15s; }
+  .rqx-tabs button:hover { color: var(--text); }
+  .rqx-tabs button[aria-selected="true"] { color: var(--text); }
+  .rqx-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+  .rqx .cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-size: 11.5px; font-weight: 700; }
+  .rqx .cnt.g { background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }
+  .rqx-banner { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin-bottom: 16px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: var(--r-lg); }
+  .rqx-banner .bi { color: var(--accent); display: grid; }
+  .rqx-banner div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .rqx-banner div b { font-size: 14px; } .rqx-banner div span { font-size: 12.5px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rqx-search { display: flex; align-items: center; gap: 10px; max-width: 560px; height: 42px; padding: 0 14px; margin-bottom: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); color: var(--text3); }
+  .rqx-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .rqx-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; box-shadow: none; padding: 0; color: var(--text); font: inherit; font-size: 14px; }
+  .rqx-search kbd { font: 600 10.5px 'Geist Mono', ui-monospace, monospace; border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; color: var(--text3); }
+  .rqx-due { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 22px; }
+  .rqx-due > span { font-size: 13px; font-weight: 600; color: var(--text2); margin-right: 4px; }
+  .rqx-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; color: var(--text); font: 600 13px/1 'Geist', system-ui, sans-serif; cursor: pointer; transition: border-color .15s, background .15s; }
+  .rqx-chip:hover { border-color: var(--accent); background: var(--surface2); }
+  .rqx-chip em { font-style: normal; font-weight: 500; color: var(--accent); }
+  .rqx-grp { margin-bottom: 26px; }
+  .rqx-grp h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; font-size: 16px; font-weight: 700; }
+  .rqx-grp h2 small { font-size: 12.5px; font-weight: 400; color: var(--text3); }
+  .rqx-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .rqx-tile { display: flex; align-items: center; gap: 12px; padding: 14px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--text); cursor: pointer; font-family: inherit; transition: background .15s, border-color .15s; }
+  .rqx-tile:hover { background: var(--surface2); border-color: var(--line-strong); }
+  .rqx-tile.hot { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .rqx .ti { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r); background: var(--surface2); color: var(--text2); }
+  .rqx-tile.hot .ti { background: var(--accent-soft); color: var(--accent); }
+  .rqx-tile .tt { flex: 1; min-width: 0; } .rqx-tile .tt b { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+  .rqx-tile .tt p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--text3); }
+  .rqx .go { flex: none; color: var(--text3); display: grid; } .rqx-tile:hover .go, .rqx-item:hover .go { color: var(--accent); }
+  .rqx .tag { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  .rqx .tag.grey { background: var(--surface2); color: var(--text3); }
+  .rqx-empty { padding: 36px 16px; text-align: center; color: var(--text3); font-size: 13.5px; }
+  .rqx-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  .rqx-note { color: var(--text3); font-size: 12.5px; }
+  .rqx-list { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+  .rqx-list.flat { border: 0; border-radius: 0; background: none; }
+  .rqx-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-align: left; background: none; border: 0; border-top: 1px solid var(--border); color: var(--text); cursor: pointer; font-family: inherit; width: 100%; }
+  .rqx-item:first-child { border-top: 0; } .rqx-item:hover { background: var(--surface2); }
+  .rqx-item .w { flex: 1; min-width: 0; } .rqx-item .w b { display: block; font-size: 13.5px; font-weight: 600; } .rqx-item .w small { display: block; margin-top: 1px; color: var(--text3); font-size: 12px; }
+  .rqx-open { flex: none; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+  .rqx-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; margin-top: 16px; }
+  .rqx-cols .rqx-card, .rqx-kp + .rqx-cols .rqx-card { margin-top: 0; }
+  .rqx-card h3 { margin: 0; padding: 14px 14px 8px; font-size: 14.5px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
+  .rqx-card h3 small { font-size: 12px; font-weight: 400; color: var(--text3); }
+  .rqx-card .rqx-item:first-child { border-top: 1px solid var(--border); }
+  .rqx-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px 14px; }
+  .rqx-card h3 + .rqx-chips { padding-top: 4px; }
+  .rqx-cols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; } .rqx-cols.two { grid-template-columns: 1fr 1fr; }
+  .rqx-stack { display: grid; gap: 16px; align-content: start; }
+  .rqx-kp { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .rqx-card.kp { margin-top: 0; padding: 14px; } .rqx-card.kp small { color: var(--text3); font-size: 12px; } .rqx-card.kp .n { font-size: 26px; font-weight: 700; margin-top: 2px; }
+  .rqx-pill { flex: none; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }
+  .rqx-pill.ok { color: var(--green); } .rqx-pill.warn { color: var(--yellow); }
+  .rqx-foot { margin: 16px 2px 0; font-size: 13px; } .rqx-foot a { color: var(--accent); cursor: pointer; }
+  .rqx-dlgbg { position: fixed; inset: 0; z-index: 900; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.55); }
+  .rqx-dlgbg.open { display: flex; }
+  .rqx-dlg { position: relative; width: min(440px, 100%); padding: 24px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: var(--shadow); }
+  .rqx-dlg h2 { margin: 0 0 4px; font-size: 19px; } .rqx-dlg p { margin: 0 0 16px; color: var(--text3); font-size: 13px; }
+  .rqx-x { position: absolute; top: 14px; right: 14px; }
+  .rqx-opt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px; margin-top: 8px; text-align: left; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--r); color: var(--text); cursor: pointer; font-family: inherit; }
+  .rqx-opt:hover { border-color: var(--accent); }
+  .rqx-opt .w b { display: block; font-size: 14px; } .rqx-opt .w small { color: var(--text3); font-size: 12.5px; }
+  .rqx-opt .ti { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r); background: var(--surface); color: var(--text2); flex: none; }
+  @media (max-width: 760px) {
+    .rqx-cols, .rqx-cols.two { grid-template-columns: 1fr; } .rqx-kp { grid-template-columns: 1fr 1fr; }
+    .rqx-tiles { grid-template-columns: 1fr; } .rqx h1 { font-size: 24px; }
+    .rqx-banner { flex-wrap: wrap; } .rqx-banner .btn { width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -877,7 +952,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-06";
+const BUILD_ID = "2026-12-03-07";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -1356,6 +1431,11 @@ let revisionModalContext = null; // { documentItemId, revisionItemId }
 let deletionsListId = null;
 let deletionLog = []; // [{ itemId, documentName, team, deletedBy, deletedDate }]
 let canEdit = true; // whether the signed-in user has edit rights on the SharePoint list (checked at startup)
+// Object ID of an Entra security group for the IT team (e.g. "IT-Inventory-Access"). Leave "" until the group exists:
+// then IT desk access keeps the old rule (HR/Admin, IT, Head of Operations, Managing Director). Once set, only group members
+// and permission admins can open the IT desk and IT inventory (fails closed).
+const IT_ACCESS_GROUP_ID = "";
+let canAccessIT = false;
 let canAccessHR = false; // whether the signed-in user is in the HR-Sensitive-Access group (checked at startup, fails closed)
 let canAccessSalary = false; // access to Salary history specifically — same group as canAccessHR today, can be split later
 let canAccessIncidents = false; // access to HR Records (incidents/recognition) specifically — same group as canAccessHR today, can be split later
@@ -1595,6 +1675,7 @@ function checkHRAccess() {
   canAccessHR = false;
   canAccessSalary = false;
   canAccessIncidents = false;
+  canAccessIT = false;
   hrAccessOverage = false;
   const claims = currentAccount && currentAccount.idTokenClaims;
   if (!claims) return;
@@ -1602,6 +1683,7 @@ function checkHRAccess() {
     canAccessHR = claims.groups.includes(HR_ACCESS_GROUP_ID);
     canAccessSalary = claims.groups.includes(SALARY_ACCESS_GROUP_ID);
     canAccessIncidents = claims.groups.includes(INCIDENTS_ACCESS_GROUP_ID);
+    canAccessIT = !!IT_ACCESS_GROUP_ID && claims.groups.includes(IT_ACCESS_GROUP_ID);
     return;
   }
   // "hasgroups": true (or an _claim_names/groups overage indicator) means the user belongs to
@@ -10216,6 +10298,7 @@ function renderQfBoard(box) {
       <button class="btn btn-secondary btn-sm" onclick="toggleQfAllQuarters()">${allOpen ? "Collapse all" : "Expand all"}</button>
       <button class="btn btn-secondary btn-sm" onclick="openQuarterlyFeedbackList(true)">My Submissions</button>
       ${qfCanOverview() ? `<button class="btn btn-secondary btn-sm" onclick="openQfOverview()">Overview</button>` : ""}
+      ${canViewAllQuarterlyFeedback() ? `<button class="btn btn-secondary btn-sm" onclick="openQuarterlyFeedbackList(false)">All Sessions</button>` : ""}
     </div>
     ${targets.length ? [1, 2, 3, 4].map(section).join("") : `<div style="font-size:13px; color:var(--text2);">There is nobody on your team you can write a session for yet.</div>`}`;
 }
@@ -11910,6 +11993,7 @@ const IT_WS_FIELDS = [["name", "Workstation name *"], ["zone", "Zone / area"], [
   ["other", "Other devices"], ["serial", "Serial no."], ["status", "Status", IT_STATUS], ["notes", "Notes", "area"]];
 const IT_ST_FIELDS = [["name", "Item *"], ["category", "Category"], ["qty", "Quantity", "number"], ["condition", "Condition", IT_CONDITION], ["location", "Stored at"], ["serial", "Serial no."], ["notes", "Notes", "area"]];
 function itCanUse() {
+  if (IT_ACCESS_GROUP_ID) return !!(canAccessIT || isPermissionAdmin);
   const me = myEmployeeRecord();
   if (canAccessHR || isPermissionAdmin) return true;
   return !!me && ["IT", "Head of Operations", "Managing Director"].includes(mpsAutoAdminGroup(me));
@@ -15922,201 +16006,232 @@ function renderRequestsTodo() {
   </div>`;
 }
 
-const RQ_NEW_TITLES = ["Manpower Change", "Quarterly Feedback / Recommendation"];
-const RQ_NEW_UNTIL = "2027-01-31"; // "New" tags disappear on their own after this date
-let rqCat = "All", rqQ = "", rqCats = [], rqPanels = [], rqLastN = 0, rqIndex = [];
-function rqIsNew(it) { return RQ_NEW_TITLES.includes(it.title) && toLocalYMD(new Date()) <= RQ_NEW_UNTIL; }
-function rqHl(t) {
-  const q = rqQ.trim().toLowerCase();
-  if (!q) return escapeHtml(t);
-  const i = String(t).toLowerCase().indexOf(q);
-  if (i < 0) return escapeHtml(t);
-  return escapeHtml(t.slice(0, i)) + `<span class="rq-hl">${escapeHtml(t.slice(i, i + q.length))}</span>` + escapeHtml(t.slice(i + q.length));
-}
-function rqMatch(it, cat) {
-  const q = rqQ.trim().toLowerCase();
-  if (!q) return true;
-  const acts = (it.actions || []).map(a => a.label).join(" ");
-  return `${it.title} ${it.desc || ""} ${acts} ${cat}`.toLowerCase().includes(q);
-}
-function reqRow(it) {
-  const soon = !it.onclick && !it.actions;
-  const click = it.onclick && !it.actions ? ` onclick="${it.onclick}"` : "";
-  return `<div class="rq-row ${soon ? "soon" : (it.actions ? "" : "act")}"${click}>
-    <div class="rq-dot">${it.icon || ""}</div>
-    <div style="min-width:0; flex:1;">
-      <b><span>${rqHl(it.title)}</span>${rqIsNew(it) ? `<span class="rq-new">New</span>` : ""}${it.badge > 0 ? `<span class="req-badge" style="margin-left:0;">${it.badge}</span>` : ""}${soon ? `<span class="req-tag">Coming soon</span>` : ""}</b>
-      ${it.desc ? `<small title="${escapeAttr(it.desc)}">${rqHl(it.desc)}</small>` : ""}
-      ${it.actions ? `<div class="req-actions">${it.actions.map(a => a.onclick
-        ? `<button class="btn btn-secondary btn-sm" onclick="${a.onclick}">${escapeHtml(a.label)}${a.badge > 0 ? `<span class="req-badge">${a.badge}</span>` : ""}</button>`
-        : `<span class="req-tag" style="margin-left:0;">${escapeHtml(a.label)} · soon</span>`).join("")}</div>` : ""}
-    </div>
-  </div>`;
-}
-function reqTopic(cls, title, sub, items, cat, isHr) {
-  items = items.filter(Boolean);
-  cat = cat || title;
-  if (!items.length) return "";
-  items.forEach(it => {
-    if (it.onclick && !it.actions) rqIndex.push({ title: it.title, sub: cat, js: it.onclick, icon: it.icon });
-    (it.actions || []).forEach(a => { if (a.onclick) rqIndex.push({ title: `${it.title} \u2014 ${a.label}`, sub: cat, js: a.onclick, icon: it.icon }); });
-  });
-  const c = rqCats.find(x => x.cat === cat);
-  if (c) c.n += items.length; else rqCats.push({ cat, n: items.length });
-  if (rqCat !== "All" && rqCat !== cat) return "";
-  items = items.filter(it => rqMatch(it, cat));
-  if (!items.length) return "";
-  const html = `<div class="rq-pn ${cls}"><h4>${escapeHtml(title)}${isHr ? `<span class="rq-hrtag">HR</span>` : ""}<i>${items.length}</i></h4><p>${escapeHtml(sub)}</p>${items.map(reqRow).join("")}</div>`;
-  const h = 64 + items.reduce((a, it) => a + 50 + ((it.actions && it.actions.length) ? 30 : 0), 0);
-  rqPanels.push({ html, h });
-  return html;
-}
-function rqNCols() { const w = window.innerWidth; return w >= 1500 ? 4 : w >= 1000 ? 3 : w >= 680 ? 2 : 1; }
-function rqMasonry() {
-  const n = rqLastN = rqNCols();
-  const cols = Array.from({ length: n }, () => ({ h: 0, html: "" }));
-  rqPanels.forEach(p => { const c = cols.reduce((a, b) => (b.h < a.h ? b : a)); c.h += p.h + 14; c.html += p.html; });
-  return `<div class="rq-mc">${cols.map(c => `<div>${c.html}</div>`).join("")}</div>`;
-}
-function renderRequestsInbox() {
+// ── Requests (redesign): New request / My requests / HR desk / IT desk ─────────────────────────
+let rqTab = "new", rqQ = "", rqFlt = "waiting";
+function rqIsMgmt() { try { return !!canDraftNte(); } catch (e) { return false; } }
+function rqIsHR() { return !!(canAccessHR || isPermissionAdmin); }
+function rqHasIt() { try { return !!(itListId && itCanUse()); } catch (e) { return false; } }
+function rqWaitingRows() {
   let rows = [];
   try { rows = requestsTodoRows().filter(r => r.sub !== "Reminder"); } catch (e) { rows = []; }
-  const n = rows.length;
-  return `<div class="rq-strip">
-    <div class="rq-sh"><span>&#128270; Needs my action</span>${n ? `<span class="req-badge" style="margin-left:0;">${n}</span>` : `<span class="rq-ok">&#10003; You're all caught up</span>`}<a onclick="switchSection('hub')">${n > 3 ? `See all ${n} in Work Hub` : "Open Work Hub"}</a></div>
-    ${n ? `<div class="rq-items">${rows.slice(0, 3).map(r => `<div class="rq-mini" onclick="${r.click}"><b>${escapeHtml(r.label)}</b>${r.sub ? `<small>${escapeHtml(r.sub)}</small>` : ""}</div>`).join("")}</div>` : ""}
+  try {
+    if (serviceRequestsListId && srAssignedToMe().length) {
+      const n = srAssignedToMe().filter(r => r.status === "UnderReview").length;
+      if (n) rows.push({ label: `${n} service request${n === 1 ? "" : "s"} assigned to you — please answer`, sub: "Service requests", click: "openSrList('assigned',null)" });
+    }
+  } catch (e) {}
+  return rows;
+}
+// Every tile on "New request". Missing list / no permission = the tile is simply not there.
+function rqTiles() {
+  const T = {}, mgmt = rqIsMgmt();
+  const add = (k, o) => { T[k] = o; };
+  if (serviceRequestsListId) {
+    add("gr", { t: "General request", d: "PC & devices, facilities, office supply, personal concern", i: "laptop", fn: "openSrNew('GeneralRequest')", k: "pc laptop facilities office supply" });
+    add("ef", { t: "Employee feedback", d: "Share feedback with the company", i: "msg", fn: "openSrNew('EmployeeFeedback')", k: "feedback suggestion" });
+    add("ask", { t: "Ask HR or Admin", d: "A question about policy, pay or benefits", i: "help", fn: "openSrNew('Inquiry')", k: "inquiry question hr admin" });
+  }
+  if (mrListId) add("room", { t: "Conference rooms", d: "See usage and book a room", i: "door", fn: "openMeetingRooms()", k: "conference meeting room book" });
+  if (manpowerRequestsListId && mgmt) add("mp", { t: "Manpower change", d: "Team change or resignation", i: "swap", fn: "rqOpenMpChooser()", k: "headcount transfer team change resign resignation" });
+  if (generalTasksListId && mgmt) add("task", { t: "Assign a task", d: "A one-off task with a deadline", i: "send", fn: "openGeneralTaskNewForm()", k: "general task assign" });
+  try { const kp = kpiCard(); if (kp.length) add("kpi", { t: "KPI entry", d: kp[0].desc, i: "grid", fn: "openKpiEntry()", k: "kpi monthly numbers" }); } catch (e) {}
+  try { if (evalListId && employeesListId && evalCanOpen()) add("ev", { t: "Performance evaluation", d: "Yearly or probationary, sent for signature", i: "check-sq", fn: "openEvaluation()", k: "evaluation review probation" }); } catch (e) {}
+  if (quarterlyFeedbackListId) {
+    const all = canViewAllQuarterlyFeedback();
+    if (canWriteQuarterlyFeedback()) {
+      const n = qfBoardBadge();
+      add("qf", { t: "Quarterly feedback", d: `${all ? "Everyone" : "Your team"} · feedback and promotion or salary recommendation${n ? ` · ${n} to write` : ""}`, i: "chart", fn: "openQfBoard()", hot: n > 0, badge: n, k: "quarterly feedback recommendation promotion salary overview sessions" });
+    } else if (qfCanOverview()) {
+      add("qf", { t: "Quarterly feedback", d: "Submission rates and all sessions", i: "chart", fn: "openQfOverview()", k: "quarterly feedback overview sessions" });
+    }
+  }
+  if (recognitionCasesListId && mgmt) add("rec", { t: "Recognition", d: "Recommend a teammate or manager", i: "star", fn: "openRecognitionNewFromRequests()", k: "recognition recommend award" });
+  if (coachingCasesListId && mgmt) add("co", { t: "Coaching form", d: "Agree a topic, action plan and follow-up", i: "flag", fn: "openCoachingNewFromRequests()", k: "coaching" });
+  if (pipCasesListId && mgmt) add("pip", { t: "Improvement plan (PIP)", d: "Goals, support and a review date", i: "chart", tag: "Formal", fn: "openPipNewFromRequests()", k: "pip performance improvement" });
+  if (nteCasesListId && mgmt) add("nte", { t: "Notice to explain (NTE)", d: "Draft an NTE and route it for approval", i: "file", tag: "Formal", fn: "openNteNewFromRequests()", k: "nte notice explain disciplinary" });
+  return T;
+}
+function rqGroups() {
+  const mgmt = rqIsMgmt();
+  const G = {
+    disc: ["Coaching and discipline", "Address performance or conduct", ["co", "pip", "nte"]],
+    eval: ["Evaluate and recognize", "For the people you manage", ["ev", "qf", "rec"]],
+    team: [mgmt ? "Manage my team" : "My work", mgmt ? "Headcount, tasks and numbers" : "Monthly figures", ["mp", "task", "kpi"]],
+    help: ["Get help", "IT, office, rooms and HR questions", ["gr", "ef", "ask", "room"]]
+  };
+  return ["disc", "eval", "team", "help"].map(k => G[k]);
+}
+function rqTileHtml(x) {
+  return `<button type="button" class="rqx-tile ${x.hot ? "hot" : ""}" onclick="${x.fn}"><span class="ti">${icon(x.i)}</span><span class="tt"><b>${escapeHtml(x.t)}${x.tag ? `<span class="tag ${x.tag === "Formal" ? "grey" : ""}">${escapeHtml(x.tag)}</span>` : ""}</b><p>${escapeHtml(x.d)}</p></span><span class="go">${icon("arrow")}</span></button>`;
+}
+function rqNewResults() {
+  const T = rqTiles(), needle = rqQ.trim().toLowerCase();
+  let h = "", n = 0;
+  if (!needle) {
+    const chips = [];
+    if (T.qf && T.qf.badge > 0) chips.push(`<button type="button" class="rqx-chip" onclick="${T.qf.fn}">Quarterly feedback <em>${T.qf.badge} to write</em></button>`);
+    if (chips.length) h += `<div class="rqx-due"><span>Due now</span>${chips.join("")}</div>`;
+  }
+  rqGroups().forEach(([name, sub, keys]) => {
+    const ks = keys.filter(k => T[k] && (!needle || `${T[k].t} ${T[k].d} ${T[k].k}`.toLowerCase().includes(needle)));
+    if (!ks.length) return;
+    n += ks.length;
+    h += `<section class="rqx-grp"><h2>${escapeHtml(name)}<small>${escapeHtml(sub)}</small></h2><div class="rqx-tiles">${ks.map(k => rqTileHtml(T[k])).join("")}</div></section>`;
+  });
+  if (!n) h += `<div class="rqx-empty"><b>${needle ? `No request matches “${escapeHtml(rqQ)}”.` : "Nothing to request here yet."}</b><br><small>Try “room”, “NTE” or “promotion”.</small></div>`;
+  return h;
+}
+function rqViewNew() {
+  const rows = rqWaitingRows(), n = rows.length;
+  let h = "";
+  if (n) h += `<div class="rqx-banner"><span class="bi">${icon("inbox")}</span><div><b>${n} request${n === 1 ? " is" : "s are"} waiting on you</b><span>${escapeHtml(rows.slice(0, 2).map(r => r.label).join(" · ").slice(0, 120))}</span></div><button type="button" class="btn btn-secondary" onclick="rqSetTab('mine')">Open My requests</button></div>`;
+  h += `<label class="rqx-search">${icon("search")}<input id="rqxQ" placeholder="What do you need? Try “room”, “NTE” or “promotion”" autocomplete="off" value="${escapeAttr(rqQ)}" oninput="rqSetQ(this.value)"><kbd>/</kbd></label>`;
+  h += `<div id="rqxRes">${rqNewResults()}</div>`;
+  return h;
+}
+function rqSetQ(v) { rqQ = v || ""; const el = document.getElementById("rqxRes"); if (el) el.innerHTML = rqNewResults(); }
+function rqSetTab(t) { rqTab = t; if (t === "it" && !itItemsLoaded) { itItemsLoaded = true; loadItInventory().then(() => { if (rqTab === "it") renderContent(); }); } renderContent(); }
+function rqSetFlt(f) { rqFlt = f; renderContent(); }
+let itItemsLoaded = false;
+// "Review queues" I have a say in (manager / HOC / reviewer roles).
+function rqQueues() {
+  const q = [];
+  try { if (manpowerRequestsListId && mpCanApprove() && !rqIsHR()) q.push({ t: "Manpower requests to review", s: "Team changes and resignations", i: "swap", n: mpTodoItems().length, fn: "openMpList('review')" }); } catch (e) {}
+  try { if (recognitionCasesListId && canReviewRecognition() && !rqIsHR()) q.push({ t: "Recognition requests to review", s: "Recognize or return", i: "star", n: recognitionReviewQueue().length, fn: "openRecognitionList(false)" }); } catch (e) {}
+  try { if (qrRecsListId && qrReviewsListId && qrMyStages().length && !rqIsHR()) q.push({ t: "Quarterly recommendation review", s: "Approve or reject recommended people", i: "check-sq", n: qrTodoItems().length, fn: "openQrReview()" }); } catch (e) {}
+  try { if (serviceRequestsListId && srAssignedToMe().length) q.push({ t: "Assigned to me", s: "Service requests you were asked to answer", i: "inbox", n: srAssignedToMe().filter(r => r.status === "UnderReview").length, fn: "openSrList('assigned',null)" }); } catch (e) {}
+  try { if (generalTasksListId && myGeneralTaskAssignments().length) q.push({ t: "My task assignments", s: "Acknowledge, decline or submit", i: "send", n: myPendingGeneralTasks().length, fn: "openGeneralTaskList(false)" }); } catch (e) {}
+  return q;
+}
+function rqSentRows() {
+  const r = [], mgmt = rqIsMgmt();
+  if (serviceRequestsListId) {
+    r.push({ t: "General requests", s: "PC & devices, facilities, supplies", i: "laptop", fn: "openSrList('mine','GeneralRequest')" });
+    r.push({ t: "Employee feedback", s: "What you shared with the company", i: "msg", fn: "openSrList('mine','EmployeeFeedback')" });
+    r.push({ t: "Questions to HR or Admin", s: "Your inquiries and the answers", i: "help", fn: "openSrList('mine','Inquiry')" });
+  }
+  if (manpowerRequestsListId && mgmt) r.push({ t: "Manpower changes", s: "Team changes and resignations you sent", i: "swap", fn: "openMpList('mine')" });
+  if (recognitionCasesListId && mgmt) r.push({ t: "Recognition requests", s: "People you recommended", i: "star", fn: "openRecognitionList(true)" });
+  if (generalTasksListId && mgmt) r.push({ t: "Tasks I assigned", s: "Track each one to submission", i: "send", fn: "openGeneralTaskList(true)" });
+  if (quarterlyFeedbackListId && canWriteQuarterlyFeedback()) r.push({ t: "Quarterly feedback I wrote", s: "Your submitted sessions", i: "chart", fn: "openQuarterlyFeedbackList(true)" });
+  return r;
+}
+function rqRow(i, t, s, fn, n, btn) {
+  return `<button type="button" class="rqx-item" onclick="${fn}"><span class="ti">${icon(i)}</span><span class="w"><b>${escapeHtml(t)}</b>${s ? `<small>${escapeHtml(s)}</small>` : ""}</span>${n ? `<span class="cnt">${n}</span>` : ""}${btn ? `<span class="rqx-open">${btn}</span>` : `<span class="go">${icon("arrow")}</span>`}</button>`;
+}
+function rqViewMine() {
+  const rows = rqWaitingRows(), sent = rqSentRows();
+  const f = rqFlt === "sent" ? "sent" : "waiting";
+  let h = `<div class="rqx-bar"><div class="seg" role="group" aria-label="Filter">
+    <button type="button" aria-pressed="${f === "waiting"}" onclick="rqSetFlt('waiting')">Waiting on me ${rows.length}</button>
+    <button type="button" aria-pressed="${f === "sent"}" onclick="rqSetFlt('sent')">Sent by me</button></div>
+    <span class="rqx-note">${f === "waiting" ? "Everything that needs your action, from every kind of request" : "Open a list to see each request and where it stands"}</span></div>`;
+  if (f === "waiting") {
+    h += rows.length ? `<div class="rqx-list">${rows.map(r => rqRow("inbox", r.label, r.sub, r.click, 0, "Open")).join("")}</div>` : `<div class="rqx-empty">${icon("check")}<br><b>You're all caught up.</b></div>`;
+    const qs = rqQueues();
+    if (qs.length) h += `<div class="rqx-card"><h3>Queues I review</h3><div class="rqx-list flat">${qs.map(x => rqRow(x.i, x.t, x.s, x.fn, x.n)).join("")}</div></div>`;
+    h += `<p class="rqx-foot"><a onclick="switchSection('hub')">See every open item in Work Hub</a></p>`;
+  } else {
+    h += sent.length ? `<div class="rqx-list">${sent.map(x => rqRow(x.i, x.t, x.s, x.fn)).join("")}</div>` : `<div class="rqx-empty">No request lists are set up yet.</div>`;
+  }
+  return h;
+}
+function rqDeskData() {
+  const d = { queue: [], data: [], cases: [] };
+  try { if ((manpowerRequestsListId || employeesListId) && mpIsHR()) d.queue.push({ i: "swap", t: "Manpower changes", s: "Ready to apply · waiting on you", n: (manpowerRequestsListId ? mpHubPending().length : 0) + mpHubReady().filter(x => x.st.rv.effective && x.st.rv.effective <= mpToday()).length, fn: "openMpHub()" }); } catch (e) {}
+  try { if (qrRecsListId && qrReviewsListId && qrMyStages().length) d.queue.push({ i: "check-sq", t: "Quarterly recommendation reviews", s: "HR → HOC → MD", n: qrTodoItems().length, fn: "openQrReview()" }); } catch (e) {}
+  try { if (recognitionCasesListId) d.queue.push({ i: "star", t: "Recognition queue", s: "Review, recognize or return", n: recognitionReviewQueue().length, fn: "openRecognitionList(false)" }); } catch (e) {}
+  try { if (nteCasesListId) d.queue.push({ i: "file", t: "NTE approvals", s: "Notices waiting for approval", n: nteApprovalQueue().length, fn: "openNteCases()" }); } catch (e) {}
+  try { if (serviceRequestsListId) d.queue.push({ i: "inbox", t: "Service requests", s: `General ${srOpenCount("GeneralRequest")} · Feedback ${srOpenCount("EmployeeFeedback")} · Inquiries ${srOpenCount("Inquiry")}`, n: srOpenCount("GeneralRequest") + srOpenCount("EmployeeFeedback") + srOpenCount("Inquiry"), fn: "openSrList('all','GeneralRequest')",
+    sub: [["General requests", "openSrList('all','GeneralRequest')"], ["Employee feedback", "openSrList('all','EmployeeFeedback')"], ["Inquiries", "openSrList('all','Inquiry')"]] }); } catch (e) {}
+  if (canAccessHR && employeesListId) d.data.push({ i: "users", t: "Employee directory", s: "All employees in one table", fn: "openDirectory()" });
+  if (canAccessHR && reportsListId) d.data.push({ i: "chart", t: "HR report", s: "Weekly and monthly reports", fn: "openReports()" });
+  if (canAccessSalary) d.data.push({ i: "cal", t: "Leave & sick status", s: "Usage for all employees, by year", fn: "openLeaveReport()" });
+  try { if (mpsCanView()) d.data.push({ i: "org", t: "Manpower status", s: "Headcount by cluster and team", n: mpsShortTeamCount(), fn: "openManpowerStatus()" }); } catch (e) {}
+  if (nteCasesListId) d.cases.push({ t: "NTE cases", n: (() => { try { return nteApprovalQueue().length; } catch (e) { return 0; } })(), fn: "openNteCases()" });
+  if (coachingCasesListId) d.cases.push({ t: "Coaching cases", fn: "openCoachingCases()" });
+  if (pipCasesListId) d.cases.push({ t: "PIP cases", fn: "openPipCases()" });
+  return d;
+}
+function rqDeskCount() { try { return rqDeskData().queue.reduce((a, x) => a + (x.n || 0), 0); } catch (e) { return 0; } }
+function rqViewDesk() {
+  const d = rqDeskData();
+  const q = d.queue.map(x => rqRow(x.i, x.t, x.s, x.fn, x.n)).join("");
+  const dat = d.data.map(x => rqRow(x.i, x.t, x.s, x.fn, x.n)).join("");
+  const cs = d.cases.length ? `<div class="rqx-chips">${d.cases.map(c => `<button type="button" class="rqx-chip" onclick="${c.fn}">${escapeHtml(c.t)}${c.n ? `<em>${c.n}</em>` : ""}</button>`).join("")}</div>` : "";
+  return `<div class="rqx-cols"><div class="rqx-card"><h3>Needs processing</h3><div class="rqx-list flat">${q || `<div class="rqx-empty">Nothing set up yet.</div>`}</div></div>
+    <div class="rqx-stack">${dat ? `<div class="rqx-card"><h3>Reports and data</h3><div class="rqx-list flat">${dat}</div></div>` : ""}${cs ? `<div class="rqx-card"><h3>Cases</h3>${cs}</div>` : ""}</div></div>`;
+}
+function rqViewIt() {
+  const ws = itOfType("Workstation"), st = itOfType("Storage");
+  const cnt = s => ws.filter(w => w.status === s).length;
+  const kp = (l, n, c) => `<div class="rqx-card kp"><small>${l}</small><div class="n"${c ? ` style="color:${c}"` : ""}>${n}</div></div>`;
+  const pill = s => `<span class="rqx-pill ${s === "In use" ? "ok" : (s === "Broken" || s === "In repair") ? "warn" : ""}">${escapeHtml(s || "—")}</span>`;
+  const wsRows = ws.slice().sort((a, b) => ((b.status === "Broken") - (a.status === "Broken")) || String(a.name).localeCompare(String(b.name))).slice(0, 6)
+    .map(w => `<button type="button" class="rqx-item" onclick="openItInventory('ws')"><span class="ti">${icon("laptop")}</span><span class="w"><b>${escapeHtml(w.name)}</b><small>${escapeHtml([w.userName || "Unassigned", w.zone].filter(Boolean).join(" · "))}</small></span>${pill(w.status)}</button>`).join("");
+  const stRows = st.slice(0, 6).map(s => `<button type="button" class="rqx-item" onclick="openItInventory('st')"><span class="ti">${icon("box")}</span><span class="w"><b>${escapeHtml(s.name)}</b><small>${escapeHtml([s.category, s.qty ? "Qty " + s.qty : ""].filter(Boolean).join(" · "))}</small></span>${s.condition ? `<span class="rqx-pill">${escapeHtml(s.condition)}</span>` : ""}</button>`).join("");
+  return `<div class="rqx-kp">${kp("Workstations", ws.length)}${kp("In use", cnt("In use"))}${kp("Spare", cnt("Spare"))}${kp("Broken or in repair", cnt("Broken") + cnt("In repair"), (cnt("Broken") + cnt("In repair")) ? "var(--yellow)" : "")}</div>
+  <div class="rqx-cols two">
+    <div class="rqx-card"><h3>Workstations <small>broken first</small></h3><div class="rqx-list flat">${wsRows || `<div class="rqx-empty">No workstations yet.</div>`}</div><div class="rqx-chips"><button type="button" class="rqx-chip" onclick="openItInventory('ws')">Open full list</button></div></div>
+    <div class="rqx-card"><h3>Storage <small>unused items</small></h3><div class="rqx-list flat">${stRows || `<div class="rqx-empty">Nothing stored yet.</div>`}</div><div class="rqx-chips"><button type="button" class="rqx-chip" onclick="openItInventory('st')">Open full list</button></div></div>
   </div>`;
 }
-
-function renderHrPanels(hr) {
-  const hubCard = { icon: "&#128101;", title: "Manpower Change", desc: "New hire \u00b7 Team change \u00b7 Resignation \u00b7 review manager requests", onclick: (manpowerRequestsListId || employeesListId) ? "openMpHub()" : "", badge: (manpowerRequestsListId ? mpHubPending().length : 0) + mpHubReady().filter(x => x.st.rv.effective && x.st.rv.effective <= mpToday()).length };
-  const map = {
-    "Manpower Requests": null, "Manpower Change": null,
-    "Manpower Status": "mp", "Quarterly Recommendation Review": "rev", "Quarterly Feedback / Recommendation": "rev",
-    "Employee Directory": "data", "Leave & Sick Status": "data", "HR Report": "data", "Attendance Adjustment": "data", "KPI Entry": "data",
-    "NTE / Coaching / PIP Cases": "case", "Recognition Requests": "case",
-    "Service Requests": "sup", "IT Inventory": "sup"
-  };
-  const g = { mp: [hubCard], rev: [], data: [], case: [], sup: [] };
-  hr.forEach(c => {
-    if (!c || !c.title) return;
-    const k = c.title in map ? map[c.title] : "sup";
-    if (k) g[k].push(c);
-  });
-  reqTopic("t-mp", "Manpower", "People coming, moving and leaving", g.mp, "HR / Admin", true);
-  reqTopic("t-rev", "Reviews", "Quarterly cycle", g.rev, "HR / Admin", true);
-  reqTopic("t-data", "People Data", "Records and reports", g.data, "HR / Admin", true);
-  reqTopic("t-case", "Cases", "Discipline, coaching and recognition", g.case, "HR / Admin", true);
-  reqTopic("t-sup", "Support & Assets", "Company requests and equipment", g.sup, "HR / Admin", true);
-  return "";
+// Manpower change: ask the type first, then open the matching form.
+function rqOpenMpChooser() {
+  let ov = document.getElementById("rqxDlg");
+  if (!ov) {
+    ov = document.createElement("div"); ov.id = "rqxDlg"; ov.className = "rqx-dlgbg";
+    ov.addEventListener("click", e => { if (e.target === ov) rqCloseMpChooser(); });
+    document.body.appendChild(ov);
+  }
+  ov.innerHTML = `<div class="rqx-dlg" role="dialog" aria-label="Manpower change"><button type="button" class="btn btn-secondary rqx-x" onclick="rqCloseMpChooser()">Close</button><h2>What kind of change?</h2><p>One question, then the right form opens.</p>
+    <button type="button" class="rqx-opt" onclick="rqCloseMpChooser(); openMpNew('TeamChange')"><span class="ti">${icon("swap")}</span><span class="w"><b>Team change</b><small>Move someone into or out of your team</small></span></button>
+    <button type="button" class="rqx-opt" onclick="rqCloseMpChooser(); openMpNew('Resignation')"><span class="ti">${icon("door")}</span><span class="w"><b>Resignation notice</b><small>Record a resignation and the last working day</small></span></button></div>`;
+  ov.classList.add("open");
 }
-function renderRequestsParts() {
-  rqCats = []; rqPanels = []; rqIndex = [];
-  const isMgmt = canDraftNte(); // APM or higher
-  const isHR = canAccessHR || isPermissionAdmin;
-  const nteQueue = nteApprovalQueue().length;
-  const employee = [
-    ...srEmployeeCards(),
-    ...srAssignedCard(),
-    mrCard(),
-    ...(generalTasksListId && myGeneralTaskAssignments().length ? [{ icon: "&#128203;", title: "My Task Assignments", desc: "Tasks assigned to you — acknowledge, decline, or submit.", onclick: "openGeneralTaskList(false)", badge: myPendingGeneralTasks().length }] : [])
-  ];
-  const management = [
-    { icon: "&#129309;", title: "Create Coaching Form", desc: "Issue a coaching form to an employee.", onclick: coachingCasesListId ? "openCoachingNewFromRequests()" : "" },
-    { icon: "&#128200;", title: "Create PIP", desc: "Performance Improvement Plan.", onclick: pipCasesListId ? "openPipNewFromRequests()" : "" },
-    { icon: "&#128221;", title: "Request NTE", desc: "Draft a Notice to Explain and route it for approval.", onclick: nteCasesListId ? "openNteNewFromRequests()" : "" },
-    { icon: "&#127942;", title: "Request Recognition", desc: "Recommend teammates or managers for recognition.",
-      actions: recognitionCasesListId ? [{ label: "New Request", onclick: "openRecognitionNewFromRequests()" }, { label: "My Requests", onclick: "openRecognitionList(true)" }, ...(canReviewRecognition() ? [{ label: "Review Requests", onclick: "openRecognitionList(false)", badge: recognitionReviewQueue().length }] : [])] : undefined },
-    mpMgmtCard(),
-    { icon: "&#128203;", title: "General Task Request", desc: "Assign a one-off task with a deadline and track it to submission.",
-      actions: generalTasksListId ? [{ label: "New Request", onclick: "openGeneralTaskNewForm()" }, { label: "My Requests", onclick: "openGeneralTaskList(true)", badge: genTasksNeedingMyApproval().length }] : undefined },
-    { icon: "&#128221;", title: "Performance Evaluation", desc: "Yearly & probationary evaluations for the people you manage — fill in, send for signature.", onclick: evalListId && employeesListId && evalCanOpen() ? "openEvaluation()" : "" },
-    ...kpiCard(),
-    { icon: "&#128221;", title: "Quarterly Feedback / Recommendation", desc: "One session per person: feedback and the promotion / salary recommendation. Recognition requests are separate.",
-      actions: quarterlyFeedbackListId ? [{ label: "Team Board", onclick: "openQfBoard()", badge: qfBoardBadge() }, { label: "My Submissions", onclick: "openQuarterlyFeedbackList(true)" }, ...(qfCanOverview() ? [{ label: "Overview", onclick: "openQfOverview()" }] : []), ...(canViewAllQuarterlyFeedback() ? [{ label: "All Sessions", onclick: "openQuarterlyFeedbackList(false)" }] : [])] : undefined },
-  ];
-  const hr = [
-    ...srHrCard(),
-    ...mpHrCard(),
-    ...qrReviewCards(),
-    ...itCards(),
-    ...(isMgmt ? [] : kpiCard()),
-    ...(canAccessHR && employeesListId ? [{ icon: "&#128101;", title: "Employee Directory", desc: "All employees in one sortable, filterable table — team, position, hire date, salary.", onclick: "openDirectory()" }] : []),
-    { icon: "&#128203;", title: "HR Report", desc: "Weekly / monthly HR reports.", onclick: (canAccessHR && reportsListId) ? "openReports()" : "" },
-    mpsCard(),
-    ...(canAccessSalary ? [{ icon: "&#127796;", title: "Leave & Sick Status", desc: "Leave and sick usage for all employees, by year.", onclick: "openLeaveReport()" }] : [{ icon: "&#127796;", title: "Leave & Sick Status", desc: "" }]),
-    ...(recognitionCasesListId ? [{ icon: "&#127942;", title: "Recognition Requests", desc: "Review, recognize or return recognition requests.", onclick: "openRecognitionList(false)", badge: recognitionReviewQueue().length }] : []),
-    { icon: "&#128193;", title: "NTE / Coaching / PIP Cases", desc: "All disciplinary and coaching cases.",
-      actions: [
-        ...(nteCasesListId ? [{ label: "NTE Cases", onclick: "openNteCases()", badge: nteQueue }] : []),
-        ...(coachingCasesListId ? [{ label: "Coaching Cases", onclick: "openCoachingCases()" }] : []),
-        ...(pipCasesListId ? [{ label: "PIP Cases", onclick: "openPipCases()" }] : [])
-      ] },
-    { icon: "&#128260;", title: "Manpower Change", desc: "New hire · Transfer · Promotion · Salary change" },
-    { icon: "&#128340;", title: "Attendance Adjustment", desc: "" },
-    ...(isMgmt ? [] : (quarterlyFeedbackListId ? [{ icon: "&#128221;", title: "Quarterly Feedback / Recommendation", desc: "Submission rates by quarter, cluster and team — drill down to every session.", actions: [{ label: "Overview", onclick: "openQfOverview()" }, { label: "All Sessions", onclick: "openQuarterlyFeedbackList(false)" }] }] : [{ icon: "&#128221;", title: "Quarterly Feedback / Recommendation", desc: "" }]))
-  ];
-  const evalKpi = kpiCard();
-  const pick = (...titles) => management.filter(c => titles.includes(c.title));
-  const tHelp = reqTopic("t-help", "Help & Facilities", "IT, office, rooms, HR and Admin questions", employee);
-  const tCoach = isMgmt ? reqTopic("t-coach", "Coaching & Discipline", "Address performance or conduct", pick("Create Coaching Form", "Create PIP", "Request NTE")) : "";
-  const tEval = isMgmt ? reqTopic("t-eval", "Evaluation", "Evaluate, give feedback, recommend", pick("Performance Evaluation", "Quarterly Feedback / Recommendation", "Quarterly Recommendation", "Request Recognition")) : "";
-  const tTeam = isMgmt ? reqTopic("t-team", "Team & Work", "Headcount, tasks and numbers", pick("Manpower Request", "General Task Request", "KPI Entry")) : (!isHR && evalKpi.length ? reqTopic("t-team", "Team & Work", "KPI entry", evalKpi) : "");
-  const flt = rqCat !== "All" || !!rqQ.trim();
-  const adminBlocks = `${isHR ? renderHrPanels(hr) : (!flt && qrReviewCards().length ? reqGroup("Review", "Quarterly Recommendation reviewers", qrReviewCards()) : "")}
-    ${!isHR && !flt && itCards().length ? reqGroup("IT", "IT team", itCards()) : ""}`;
-  const body = `${flt ? "" : renderRequestsInbox()}
-    ${rqPanels.length ? rqMasonry() : ""}
-    ${adminBlocks.trim() ? `<div class="rq-more"${rqPanels.length ? "" : ' style="margin-top:0"'}>${adminBlocks}</div>` : ""}
-    ${(rqPanels.length || adminBlocks.trim()) ? "" : `<div class="rq-empty">No request matches &ldquo;${escapeHtml(rqQ)}&rdquo;.<br><small>Try &ldquo;room&rdquo;, &ldquo;NTE&rdquo; or &ldquo;promotion&rdquo;.</small></div>`}`;
-  return { body, cats: rqCats.slice() };
+function rqCloseMpChooser() { const ov = document.getElementById("rqxDlg"); if (ov) ov.classList.remove("open"); }
+// Ctrl K data source
+function rqBuildIndex() {
+  const out = [], push = (t, sub, js, i) => out.push({ title: t, sub, js, icon: icon(i, 16) });
+  try {
+    const T = rqTiles();
+    rqGroups().forEach(([name, , keys]) => keys.forEach(k => { if (T[k]) push(T[k].t, name, T[k].fn, T[k].i); }));
+    push("My requests — waiting on me", "My requests", "rqGoTab('mine')", "inbox");
+    rqSentRows().forEach(x => push(`${x.t} (mine)`, "My requests", x.fn, x.i));
+    rqQueues().forEach(x => push(x.t, "Queues I review", x.fn, x.i));
+    if (rqIsHR()) { const d = rqDeskData(); [...d.queue, ...d.data].forEach(x => push(x.t, "HR desk", x.fn, x.i)); d.cases.forEach(c => push(c.t, "HR desk", c.fn, "shield")); }
+    if (rqHasIt()) { push("IT desk", "IT desk", "rqGoTab('it')", "laptop"); push("IT workstations", "IT desk", "openItInventory('ws')", "laptop"); push("IT storage", "IT desk", "openItInventory('st')", "box"); }
+  } catch (e) { console.warn("Requests index failed", e); }
+  return out;
 }
-function rqChipsHtml(cats) {
-  const tot = cats.reduce((a, c) => a + c.n, 0);
-  const chip = (k, label, n) => `<span class="rq-chip ${rqCat === k ? "on" : ""}" data-k="${escapeAttr(k)}" onclick="rqSetCat(this.dataset.k)">${escapeHtml(label)}<i>${n}</i></span>`;
-  return chip("All", "All", tot) + cats.map(c => chip(c.cat, c.cat, c.n)).join("");
+function rqGoTab(t) { rqTab = t; if (typeof currentSection === "function" && currentSection() === "requests") rqSetTab(t); else { switchSection("requests"); rqSetTab(t); } }
+function renderRequests() {
+  const hr = rqIsHR(), it = rqHasIt();
+  if ((rqTab === "desk" && !hr) || (rqTab === "it" && !it)) rqTab = "new";
+  const wn = rqWaitingRows().length;
+  const tabs = [["new", "plus", "New request", ""], ["mine", "inbox", "My requests", wn ? `<span class="cnt">${wn}</span>` : ""]];
+  if (hr) tabs.push(["desk", "shield", "HR desk", rqDeskCount() ? `<span class="cnt g">${rqDeskCount()}</span>` : ""]);
+  if (it) tabs.push(["it", "laptop", "IT desk", ""]);
+  const body = rqTab === "mine" ? rqViewMine() : rqTab === "desk" ? rqViewDesk() : rqTab === "it" ? rqViewIt() : rqViewNew();
+  return `<div class="rqx">
+    <h1>Requests</h1><p class="rqx-lead">${rqTab === "new" ? "Start something new. Pick a request, or search for what you need." : rqTab === "mine" ? "What is waiting on you, and what you have sent." : rqTab === "desk" ? "Queues, reports and cases for HR and Admin." : "Workstations and stored equipment."}</p>
+    <div class="rqx-tabs" role="tablist">${tabs.map(t => `<button type="button" role="tab" aria-selected="${rqTab === t[0]}" onclick="rqSetTab('${t[0]}')">${icon(t[1])}${t[2]} ${t[3]}</button>`).join("")}</div>
+    <div id="rqxView">${body}</div>
+  </div>`;
 }
-function rqShowCount() {
-  const el = document.getElementById("rqCn");
-  if (!el) return;
-  const n = document.querySelectorAll("#rqBody .rq-row").length;
-  el.textContent = (rqCat !== "All" || rqQ.trim()) ? `${n} shown` : "";
-}
-function rqRefresh() {
-  const bodyEl = document.getElementById("rqBody");
-  if (!bodyEl) return renderContent();
-  const r = renderRequestsParts();
-  bodyEl.innerHTML = r.body;
-  const ch = document.getElementById("rqChips");
-  if (ch) ch.innerHTML = rqChipsHtml(r.cats);
-  rqShowCount();
-}
-function rqSetCat(k) { rqCat = k; rqRefresh(); }
-function rqSetQ(v) { rqQ = v || ""; rqRefresh(); }
-function rqPinHeader() {
-  const hd = document.getElementById("rqHd");
-  const g = document.querySelector(".sticky-top-group");
-  if (hd && g) hd.style.top = g.offsetHeight + "px";
-}
-function rqOnScroll() {
-  const hd = document.getElementById("rqHd");
-  if (!hd) return;
-  rqPinHeader();
-  const y = Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0);
-  hd.classList.toggle("mini", y > 40);
-}
-if (!window._rqScrollBound) {
-  window._rqScrollBound = true;
-  window.addEventListener("scroll", rqOnScroll, { passive: true });
-  window.addEventListener("resize", () => { rqPinHeader(); clearTimeout(window._rqRz); window._rqRz = setTimeout(() => { if (document.getElementById("rqBody") && rqNCols() !== rqLastN) rqRefresh(); }, 120); });
+function rqPinHeader() {}
+function rqOnScroll() {}
+if (!window._rqxKeys) {
+  window._rqxKeys = true;
   document.addEventListener("keydown", e => {
-    const el = document.getElementById("rqSearch");
+    const el = document.getElementById("rqxQ");
     if (!el || e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target, tag = t && t.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable)) return;
     if (document.getElementById("hrModal")?.classList.contains("open")) return;
     e.preventDefault(); el.focus();
   });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") rqCloseMpChooser(); });
 }
 // ── User menu + quick search (Ctrl K) ───────────────────────────────────
 function toggleUserMenu(ev) { if (ev) ev.stopPropagation(); const m = document.getElementById("userMenu"); if (m) m.classList.toggle("open"); }
@@ -16132,7 +16247,7 @@ function qsIndex() {
   try { getTabList().forEach(t => pages.push({ title: t === "__DOCCENTER__" ? "Document Center" : tabLabel(t), sub: "Documents", icon: "\uD83D\uDCC1", js: `switchTab('${jsAttrEscape(t)}')` })); } catch (e) {}
   g.push({ name: "Pages", items: pages });
   let reqs = [];
-  try { const sc = rqCat, sq = rqQ; rqCat = "All"; rqQ = ""; try { renderRequestsParts(); reqs = rqIndex.slice(); } finally { rqCat = sc; rqQ = sq; } } catch (e) {}
+  try { reqs = rqBuildIndex(); } catch (e) {}
   g.push({ name: "Requests", items: reqs.map(r => ({ title: r.title, sub: r.sub, icon: r.icon || "\uD83D\uDCDD", js: r.js })) });
   let ppl = [];
   try { if (employeesListId && Array.isArray(employees)) ppl = employees.filter(e => e.status !== "Resigned" && e.name).map(e => ({ title: e.name, sub: [e.team, e.position].filter(Boolean).join(" \u00b7 "), icon: "\uD83D\uDC64", js: `switchSection('org'); setTimeout(() => selectPeopleDirectoryPerson('${jsAttrEscape(e.id)}'), 0)` })); } catch (e) {}
@@ -16195,22 +16310,6 @@ document.addEventListener("keydown", e => {
   else if (e.key === "ArrowUp") { e.preventDefault(); qsSel = Math.max(qsSel - 1, 0); qsDraw(); }
   else if (e.key === "Enter") { e.preventDefault(); qsGo(qsSel); }
 });
-function renderRequests() {
-  const r = renderRequestsParts();
-  if (rqCat !== "All" && !r.cats.some(c => c.cat === rqCat)) { rqCat = "All"; return renderRequests(); }
-  setTimeout(() => { rqPinHeader(); rqOnScroll(); rqShowCount(); }, 0);
-  return `<div style="max-width:none; margin:0 auto;">
-    <div class="rq-hd" id="rqHd">
-      <div class="rq-tl"><h2>Requests</h2>
-        <label class="rq-search">&#128269;<input id="rqSearch" placeholder="Search requests…" autocomplete="off" value="${escapeAttr(rqQ)}" oninput="rqSetQ(this.value)"><kbd>/</kbd></label>
-        <span class="rq-cn" id="rqCn"></span></div>
-      <div class="rq-sub">Submit and track requests. Pick a topic, or search for what you need.</div>
-      <div class="rq-chips" id="rqChips">${rqChipsHtml(r.cats)}</div>
-    </div>
-    <div id="rqBody">${r.body}</div>
-  </div>`;
-}
-
 // ── My Tasks: monthly calendar ───────────────────────────────────────────
 // Shows the current month by default; prev/next buttons page through months.
 // calendarEventsFor(ymd) is the single hook where tasks / deadlines will plug in later
