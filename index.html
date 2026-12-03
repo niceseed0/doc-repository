@@ -1138,7 +1138,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-20";
+const BUILD_ID = "2026-12-03-21";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -9680,24 +9680,21 @@ function wsTableHtml() {
 }
 
 function renderWorkStatus() {
-  const reqGroups = wsMyRequestGroups();
   const caseGroups = wsMyCaseGroups();
-  const reqOpen = reqGroups.reduce((n, g) => n + g.items.filter(i => !/^(Completed|Recognized|Returned)/.test(i.text)).length, 0);
   const caseAction = caseGroups.reduce((n, g) => n + g.items.filter(i => /^Acknowledgment Required/.test(i.text)).length, 0);
   const caseTotal = caseGroups.reduce((n, g) => n + g.items.length, 0);
-  const reqTotal = reqGroups.reduce((n, g) => n + g.items.length, 0);
   const mode = wsScopeMode();
-  const tableRows = mode ? wsTableRows() : [];
-  const tableTitle = mode === "elite" ? "Elite Requests/Cases" : "My Team Requests/Cases";
+  const link = (label, fn) => `<div onclick="${fn}" style="cursor:pointer; font-size:12.5px; color:var(--accent); padding:6px 0;">${label}</div>`;
   return `<div class="req-card" style="width:560px; flex:1 1 480px; max-width:680px;">
     <div class="req-title"><span><svg class='i ei'><use href='#i-clip'/></svg></span><span>Work Status</span></div>
-    <div class="req-desc" style="margin-bottom:6px;">Where your requests and cases stand. Click an item to open it.</div>
-    ${wsSectionHeader("myRequests", "My Requests", reqTotal, reqOpen)}
-    ${wsOpen.myRequests ? `<div style="padding:2px 0 6px 20px;">${wsGroupsHtml(reqGroups)}</div>` : ""}
+    <div class="req-desc" style="margin-bottom:6px;">Cases about you. Everything waiting on you is in Work Hub, and what you sent is in Requests.</div>
     ${wsSectionHeader("myCases", "My Cases", caseTotal, caseAction)}
     ${wsOpen.myCases ? `<div style="padding:2px 0 6px 20px;">${wsGroupsHtml(caseGroups)}</div>` : ""}
-    ${mode ? wsSectionHeader("team", tableTitle, tableRows.length, tableRows.filter(r => !r.done).length) : ""}
-    ${mode && wsOpen.team ? `<div style="padding:2px 0 6px 20px;">${wsTableHtml()}</div>` : ""}
+    <div style="margin-top:8px; border-top:1px solid var(--border); padding-top:6px;">
+      ${link("Open Work Hub — what needs my action", "switchSection('hub')")}
+      ${link("Requests › My requests — what I sent", "rqGoTab('mine')")}
+      ${mode ? link(mode === "elite" ? "Work Hub › Company — requests and cases for everyone" : "Work Hub › My team — requests and cases for my team", "hubState.tab='co'; hubState.tabPicked=true; switchSection('hub')") : ""}
+    </div>
   </div>`;
 }
 
@@ -16309,7 +16306,7 @@ function rqNewResults() {
 function rqViewNew() {
   const rows = rqWaitingRows(), n = rows.length;
   let h = "";
-  if (n) h += `<div class="rqx-banner"><span class="bi">${icon("inbox")}</span><div><b>${n} request${n === 1 ? " is" : "s are"} waiting on you</b><span>${escapeHtml(rows.slice(0, 2).map(r => r.label).join(" · ").slice(0, 120))}</span></div><button type="button" class="btn btn-secondary" onclick="rqSetTab('mine')">Open My requests</button></div>`;
+  if (n) h += `<div class="rqx-banner"><span class="bi">${icon("inbox")}</span><div><b>${n} request${n === 1 ? " is" : "s are"} waiting on you</b><span>${escapeHtml(rows.slice(0, 2).map(r => r.label).join(" · ").slice(0, 120))}</span></div><button type="button" class="btn btn-secondary" onclick="switchSection('hub')">Open Work Hub</button></div>`;
   h += `<label class="rqx-search">${icon("search")}<input id="rqxQ" placeholder="What do you need? Try “room”, “NTE” or “promotion”" autocomplete="off" value="${escapeAttr(rqQ)}" oninput="rqSetQ(this.value)"><kbd>/</kbd></label>`;
   h += `<div id="rqxRes">${rqNewResults()}</div>`;
   return h;
@@ -16345,20 +16342,12 @@ function rqRow(i, t, s, fn, n, btn) {
   return `<button type="button" class="rqx-item" onclick="${fn}"><span class="ti">${icon(i)}</span><span class="w"><b>${escapeHtml(t)}</b>${s ? `<small>${escapeHtml(s)}</small>` : ""}</span>${n ? `<span class="cnt">${n}</span>` : ""}${btn ? `<span class="rqx-open">${btn}</span>` : `<span class="go">${icon("arrow")}</span>`}</button>`;
 }
 function rqViewMine() {
-  const rows = rqWaitingRows(), sent = rqSentRows();
-  const f = rqFlt === "sent" ? "sent" : "waiting";
-  let h = `<div class="rqx-bar"><div class="seg" role="group" aria-label="Filter">
-    <button type="button" aria-pressed="${f === "waiting"}" onclick="rqSetFlt('waiting')">Waiting on me ${rows.length}</button>
-    <button type="button" aria-pressed="${f === "sent"}" onclick="rqSetFlt('sent')">Sent by me</button></div>
-    <span class="rqx-note">${f === "waiting" ? "Everything that needs your action, from every kind of request" : "Open a list to see each request and where it stands"}</span></div>`;
-  if (f === "waiting") {
-    h += rows.length ? `<div class="rqx-list">${rows.map(r => rqRow("inbox", r.label, r.sub, r.click, 0, "Open")).join("")}</div>` : `<div class="rqx-empty">${icon("check")}<br><b>You're all caught up.</b></div>`;
-    const qs = rqQueues();
-    if (qs.length) h += `<div class="rqx-card"><h3>Queues I review</h3><div class="rqx-list flat">${qs.map(x => rqRow(x.i, x.t, x.s, x.fn, x.n)).join("")}</div></div>`;
-    h += `<p class="rqx-foot"><a onclick="switchSection('hub')">See every open item in Work Hub</a></p>`;
-  } else {
-    h += sent.length ? `<div class="rqx-list">${sent.map(x => rqRow(x.i, x.t, x.s, x.fn)).join("")}</div>` : `<div class="rqx-empty">No request lists are set up yet.</div>`;
-  }
+  const sent = rqSentRows(), n = rqWaitingRows().length;
+  let h = `<div class="rqx-bar"><span class="rqx-note">Open a list to see each request you sent and where it stands.</span></div>`;
+  if (n) h += `<div class="rqx-banner"><span class="bi">${icon("inbox")}</span><div><b>${n} item${n === 1 ? " needs" : "s need"} your action</b><span>Everything waiting on you is in Work Hub.</span></div><button type="button" class="btn btn-primary" onclick="switchSection('hub')">Open Work Hub</button></div>`;
+  h += sent.length ? `<div class="rqx-list">${sent.map(x => rqRow(x.i, x.t, x.s, x.fn)).join("")}</div>` : `<div class="rqx-empty">No request lists are set up yet.</div>`;
+  const qs = rqQueues();
+  if (qs.length) h += `<div class="rqx-card"><h3>Queues I review</h3><div class="rqx-list flat">${qs.map(x => rqRow(x.i, x.t, x.s, x.fn, x.n)).join("")}</div></div>`;
   return h;
 }
 function rqDeskData() {
@@ -16434,12 +16423,12 @@ function renderRequests() {
   const hr = rqIsHR(), it = rqHasIt();
   if ((rqTab === "desk" && !hr) || (rqTab === "it" && !it)) rqTab = "new";
   const wn = rqWaitingRows().length;
-  const tabs = [["new", "plus", "New request", ""], ["mine", "inbox", "My requests", wn ? `<span class="cnt">${wn}</span>` : ""]];
+  const tabs = [["new", "plus", "New request", ""], ["mine", "inbox", "My requests", ""]];
   if (hr) tabs.push(["desk", "shield", "HR desk", rqDeskCount() ? `<span class="cnt g">${rqDeskCount()}</span>` : ""]);
   if (it) tabs.push(["it", "laptop", "IT desk", ""]);
   const body = rqTab === "mine" ? rqViewMine() : rqTab === "desk" ? rqViewDesk() : rqTab === "it" ? rqViewIt() : rqViewNew();
   return `<div class="rqx">
-    <h2 style="margin:4px 0 4px;">Requests</h2><p class="rqx-lead">${rqTab === "new" ? "Start something new. Pick a request, or search for what you need." : rqTab === "mine" ? "What is waiting on you, and what you have sent." : rqTab === "desk" ? "Queues, reports and cases for HR and Admin." : "Workstations and stored equipment."}</p>
+    <h2 style="margin:4px 0 4px;">Requests</h2><p class="rqx-lead">${rqTab === "new" ? "Start something new. Pick a request, or search for what you need." : rqTab === "mine" ? "What you have sent, and where it stands." : rqTab === "desk" ? "Queues, reports and cases for HR and Admin." : "Workstations and stored equipment."}</p>
     <div class="rqx-tabs" role="tablist">${tabs.map(t => `<button type="button" role="tab" aria-selected="${rqTab === t[0]}" onclick="rqSetTab('${t[0]}')">${icon(t[1])}${t[2]} ${t[3]}</button>`).join("")}</div>
     <div id="rqxView">${body}</div>
   </div>`;
