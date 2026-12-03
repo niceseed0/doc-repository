@@ -801,6 +801,28 @@
   .ms-meter b { display: block; font-size: 20px; line-height: 1.3; } .ms-meter b span { font-size: 12px; color: var(--text3); font-weight: 400; }
   .ms-bar { height: 5px; border-radius: 3px; background: var(--border); margin-top: 6px; overflow: hidden; } .ms-bar i { display: block; height: 100%; }
   @media (max-width: 760px) { html body .home-hero { flex-direction: column; align-items: flex-start; } .home-clock { text-align: left; } }
+
+  /* ===== My Tasks redesign (BUILD -15) ===== */
+  html body .cal-wrap { padding: 16px 18px 18px; box-shadow: none; }
+  html body .cal-title { font-size: 18px; letter-spacing: -.01em; }
+  html body .cal-grid { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  html body .cal-dow { text-transform: none; letter-spacing: 0; font-size: 11.5px; }
+  html body .cal-cell:nth-child(7n) { border-right: 0; }
+  html body .cal-ev { border-radius: 5px; }
+  .cal-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 12px; color: var(--text3); font-size: 12px; }
+  .cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .cal-legend .lg-ev { background: color-mix(in srgb, var(--accent) 26%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .cal-legend .lg-dl { background: color-mix(in srgb, var(--red, #ef4444) 30%, transparent); }
+  .cal-legend .lg-pe { background: color-mix(in srgb, var(--yellow) 40%, transparent); }
+  .cal-legend .lg-me { background: color-mix(in srgb, var(--green) 38%, transparent); }
+  .mt-side { gap: 16px; }
+  html body .mt-side > .req-card, html body .mt-grid + div .req-card { border-radius: var(--r-lg); box-shadow: none; padding: 16px 18px; }
+  html body .mt-side .req-title { font-size: 15.5px; font-weight: 700; letter-spacing: -.01em; }
+  html body .mt-side .req-title svg.ei { color: var(--text2); width: 18px; height: 18px; }
+  html body .mt-side .req-desc { font-size: 12.5px; color: var(--text3); }
+  html body .mt-settings .req-card { border-radius: var(--r-lg); box-shadow: none; padding: 16px 18px; }
+  .mt-cnt { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border); color: var(--text2); }
+  html body .mt-side [style*="height:8px"], html body .mt-side [style*="height: 8px"] { height: 7px !important; }
 </style>
 </head>
 <body>
@@ -1000,7 +1022,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-14";
+const BUILD_ID = "2026-12-03-15";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -6737,7 +6759,7 @@ function renderAttendanceCutoffSettingCard() {
 function renderReportsSettingsRow() {
   const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard()].filter(Boolean);
   if (!cards.length) return "";
-  return `<div style="display:flex; flex-wrap:wrap; gap:14px; margin-top:26px;">${cards.join("")}</div>`;
+  return `<div class="mt-settings" style="display:flex; flex-wrap:wrap; gap:16px; margin-top:24px;">${cards.join("")}</div>`;
 }
 
 // Merges Weekly PM Report alerts with General Task Request deadlines the signed-in user is
@@ -9469,8 +9491,9 @@ function wsSectionHeader(key, title, count, alert) {
   const open = wsOpen[key];
   return `<div onclick="toggleWs('${key}')" style="cursor:pointer; display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--border);">
     <span style="font-size:10px; color:var(--text3); width:12px;">${open ? "&#9660;" : "&#9654;"}</span>
-    <span style="font-size:13px; font-weight:600;">${escapeHtml(title)}</span>
-    <span style="font-size:11px; color:var(--text3);">(${count})</span>
+    <span style="font-size:13.5px; font-weight:600;">${escapeHtml(title)}</span>
+    <span style="flex:1;"></span>
+    <span class="mt-cnt">${count}</span>
     ${alert > 0 ? `<span class="req-badge" title="Needs attention">${alert}</span>` : ""}
   </div>`;
 }
@@ -16449,6 +16472,7 @@ function renderCalendar() {
       </div>
     </div>
     <div class="cal-grid">${head}${body}</div>
+    <div class="cal-legend"><span><i class="lg-ev"></i>Event</span><span><i class="lg-dl"></i>Deadline / holiday</span><span><i class="lg-pe"></i>My schedule</span><span><i class="lg-me"></i>Meeting</span></div>
   </div>`;
 }
 
