@@ -890,6 +890,55 @@
   .u-acc-13 { color:var(--accent) !important; font-size:13px !important; }
   .u-box-16 { background:var(--surface2) !important; border-radius:8px !important; border:1px solid var(--border) !important; margin-top:16px !important; padding:14px 16px !important; }
   .u-box-12 { background:var(--surface2) !important; border-radius:8px !important; border:1px solid var(--border) !important; padding:12px 14px !important; }
+  /* ===== Work Hub v2 (BUILD -19) ===== */
+  .hub-tabs { display:flex; gap:2px; border-bottom:1px solid var(--border); margin-bottom:16px; flex-wrap:wrap; }
+  .hub-tabs button { position:relative; display:inline-flex; align-items:center; gap:8px; height:42px; padding:0 14px; border:0; background:none; color:var(--text2); font:500 14px/1 'Geist',system-ui,sans-serif; cursor:pointer; }
+  .hub-tabs button:hover, .hub-tabs button[aria-selected="true"] { color:var(--text); }
+  .hub-tabs button[aria-selected="true"]::after { content:""; position:absolute; left:10px; right:10px; bottom:-1px; height:2px; border-radius:2px; background:var(--accent); }
+  .hub-cnt { display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px; padding:0 7px; border-radius:10px; background:var(--accent); color:var(--accent-ink); font-size:11.5px; font-weight:700; }
+  .hub-cnt.g { background:var(--surface2); color:var(--text2); border:1px solid var(--border); }
+  .hub-sums { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .hub-sc { display:inline-flex; align-items:baseline; gap:7px; padding:7px 13px; background:var(--surface); border:1px solid var(--border); border-radius:999px; font-size:12.5px; color:var(--text2); }
+  .hub-sc b { font-size:16px; color:var(--text); font-variant-numeric:tabular-nums; }
+  .hub-sc.hot { border-color:color-mix(in srgb,var(--accent) 45%,var(--border)); } .hub-sc.hot b { color:var(--accent); }
+  .hub-sc.red b { color:var(--red,#ef4444); }
+  .hub-grid { display:grid; grid-template-columns:1.3fr 1fr; gap:16px; align-items:start; } @media (max-width:860px) { .hub-grid { grid-template-columns:1fr; } }
+  .hub-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg,14px); margin-bottom:16px; overflow:hidden; }
+  .hub-h { font-size:15.5px; font-weight:700; padding:14px 18px 2px; display:flex; align-items:center; gap:9px; }
+  .hub-hint { font-size:12.5px; color:var(--text3); padding:0 18px 10px; margin:0; }
+  .hub-h .hub-hint { padding:0; }
+  .hub-cb { padding:0 0 4px; } .hub-cb > .hub-hint, #hubResults > .hub-hint { padding:6px 18px 12px; }
+  .hub-pad { padding:0 18px 14px; } .hub-pad .hub-hint { padding:0; }
+  .hub-gl { padding:10px 18px 4px; font-size:12px; font-weight:600; color:var(--text3); }
+  .hub-row { display:flex; align-items:center; gap:12px; padding:11px 18px; border-top:1px solid var(--border); background:none; font-size:13.5px; }
+  .hub-row:first-child, .hub-gl + .hub-row { border-top:0; } .hub-row[onclick]:hover { background:var(--surface2); }
+  .hub-grow { flex:1; min-width:0; } .hub-t { font-weight:600; } .hub-s { font-size:12px; color:var(--text3); font-weight:400; } .hub-s strong { color:var(--text2); font-weight:600; }
+  .hub-t2 { font-size:12.5px; color:var(--text2); font-variant-numeric:tabular-nums; min-width:44px; text-align:right; }
+  .hub-link { cursor:pointer; font-size:12.5px; color:var(--accent); } #hubResults > .hub-link { display:block; padding:12px 18px 8px; }
+  .hub-chip { font-size:11px; font-weight:700; padding:2px 9px; border-radius:999px; background:var(--accent-soft); color:var(--accent); white-space:nowrap; flex:none; }
+  .hub-chip.red { background:color-mix(in srgb,var(--red,#ef4444) 16%,transparent); color:var(--red,#ef4444); }
+  .hub-chip.yel { background:color-mix(in srgb,var(--yellow) 20%,transparent); color:var(--yellow); }
+  .hub-chip.n { background:var(--surface2); color:var(--text2); border:1px solid var(--border); }
+  .hub-big { flex:none; min-width:52px; text-align:center; font-size:15px; font-weight:700; padding:5px 8px; border-radius:9px; font-variant-numeric:tabular-nums; }
+  .hub-big.yel { background:color-mix(in srgb,var(--yellow) 20%,transparent); color:var(--yellow); }
+  .hub-big.red { background:color-mix(in srgb,var(--red,#ef4444) 16%,transparent); color:var(--red,#ef4444); }
+  .hub-ban { display:flex; align-items:center; gap:14px; padding:12px 16px; margin-bottom:14px; background:var(--accent-soft); border:1px solid color-mix(in srgb,var(--accent) 35%,transparent); border-radius:var(--r-lg,14px); }
+  .hub-bi { color:var(--accent); display:grid; } .hub-ban .hub-grow b { font-size:14px; }
+  .hub-tools { display:flex; gap:10px; flex-wrap:wrap; padding:0 18px 12px; } .hub-tools input { flex:1; min-width:200px; }
+  .hub-bar { flex:1; min-width:60px; height:7px; background:var(--surface2); border-radius:4px; overflow:hidden; border:1px solid var(--border); } .hub-bar i { display:block; height:100%; } .hub-bar.lg { height:11px; border-radius:6px; }
+  .hub-ov { padding:4px 18px 12px; } .hub-ovt { display:flex; align-items:baseline; gap:10px; margin-bottom:6px; } .hub-ovt b { font-size:20px; } .hub-ovt span { font-size:12.5px; color:var(--text3); }
+  .hub-clh { display:flex; align-items:center; gap:12px; padding:10px 18px; border-top:1px solid var(--border); cursor:pointer; font-size:13.5px; } .hub-clh:hover { background:var(--surface2); } .hub-clh b { min-width:120px; }
+  .hub-car { display:grid; color:var(--text3); transform:rotate(-90deg); transition:transform .15s; } .hub-car.open { transform:none; }
+  .hub-tm { display:flex; align-items:center; gap:12px; padding:7px 18px 7px 48px; font-size:12.5px; color:var(--text2); } .hub-tm > span:first-child { min-width:110px; }
+  .hub-miss { min-width:84px; text-align:right; color:var(--yellow); cursor:pointer; font-weight:600; }
+  .hub-names { display:flex; flex-wrap:wrap; gap:6px; padding:2px 18px 10px 48px; } .hub-names span { font-size:12px; padding:2px 9px; border-radius:999px; background:var(--surface2); border:1px solid var(--border); }
+  .hub-stg { display:flex; flex-wrap:wrap; gap:6px; padding:4px 18px 12px; }
+  .hub-stg button { height:28px; padding:0 11px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--text2); font:500 12px 'Geist',system-ui,sans-serif; cursor:pointer; }
+  .hub-stg button[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent); border-color:color-mix(in srgb,var(--accent) 45%,transparent); font-weight:600; }
+  .hub-stage { display:flex; margin:8px 0 2px; } .hub-stage div { flex:1; text-align:center; font-size:11.5px; padding:6px 4px; border:1px solid var(--border); margin-left:-1px; background:var(--surface2); color:var(--text3); }
+  .hub-stage div:first-child { border-radius:8px 0 0 8px; margin-left:0; } .hub-stage div:last-child { border-radius:0 8px 8px 0; }
+  .hub-stage div.done { background:color-mix(in srgb,var(--green) 14%,transparent); color:var(--green); font-weight:600; } .hub-stage div.cur { background:var(--accent-soft); color:var(--accent); font-weight:700; }
+  @media (max-width:560px) { .hub-clh b { min-width:80px; } .hub-tm { padding-left:32px; flex-wrap:wrap; } .hub-names { padding-left:32px; } .hub-row { flex-wrap:wrap; } }
 </style>
 </head>
 <body>
@@ -1089,7 +1138,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-18";
+const BUILD_ID = "2026-12-03-19";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -6133,7 +6182,7 @@ const RECURRING_TASK_DEFS = [
   { type: "AttendanceDashboard", title: "Attendance Dashboard" } // twice a month: 2nd Cutoff (prior month) + 1st Cutoff (this month)
 ]; // add more recurring task types here later; each needs a matching entry in ensureRecurringTasks()
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-let recurringTaskSettings = { weeklyPmReportWeekday: 2, attendanceCutoff2Day: 2, attendanceCutoff1Day: 16 }; // defaults: Tue / 2nd / 16th
+let recurringTaskSettings = { weeklyPmReportWeekday: 2, attendanceCutoff2Day: 2, attendanceCutoff1Day: 16, quarterlyDeadlines: {} }; // defaults: Tue / 2nd / 16th
 let recurringTasks = [];
 
 function mondayOf(d) {
@@ -6169,6 +6218,7 @@ async function loadRecurringTaskSettings() {
       if (!isNaN(c2) && c2 >= 1 && c2 <= 28) recurringTaskSettings.attendanceCutoff2Day = c2;
       const c1 = parseInt(row.fields["AttendanceCutoff1Day"], 10);
       if (!isNaN(c1) && c1 >= 1 && c1 <= 28) recurringTaskSettings.attendanceCutoff1Day = c1;
+      try { const qd = JSON.parse(row.fields["QuarterlyDeadlines"] || "{}"); recurringTaskSettings.quarterlyDeadlines = (qd && typeof qd === "object") ? qd : {}; } catch (e) { recurringTaskSettings.quarterlyDeadlines = {}; }
     }
   } catch (e) { console.warn("Could not load recurring task settings (using default Tuesday):", e); }
 }
@@ -6202,6 +6252,15 @@ async function saveAttendanceCutoffDay(which, day) {
   await patchRecurringTaskSettings({ [field]: String(day) }, () => {
     if (which === "cutoff2") recurringTaskSettings.attendanceCutoff2Day = day; else recurringTaskSettings.attendanceCutoff1Day = day;
   });
+}
+
+// Admin override for one quarter's feedback/recommendation deadline. date = "YYYY-MM-DD", or "" to go back to the default rule.
+async function saveQuarterlyDeadline(year, quarter, date) {
+  const map = Object.assign({}, recurringTaskSettings.quarterlyDeadlines || {});
+  const k = year + "-Q" + quarter;
+  if (date) map[k] = date; else delete map[k];
+  await patchRecurringTaskSettings({ QuarterlyDeadlines: JSON.stringify(map) }, () => { recurringTaskSettings.quarterlyDeadlines = map; });
+  renderContent();
 }
 
 async function loadRecurringTasks() {
@@ -6823,8 +6882,28 @@ function renderAttendanceCutoffSettingCard() {
     </div>
   </div>`;
 }
+function renderQuarterlyDeadlineSettingCard() {
+  if (!isPermissionAdmin) return "";
+  const y = new Date().getFullYear();
+  const names = ["last Friday of March", "last Friday of June", "last Friday of September", "last Monday of December"];
+  const rows = [1, 2, 3, 4].map(q => {
+    const k = y + "-Q" + q, ov = (recurringTaskSettings.quarterlyDeadlines || {})[k] || "";
+    const def = quarterlyFeedbackDefaultDeadline(y, q), defYmd = toLocalYMD(def);
+    return `<div style="display:flex; align-items:center; gap:8px; font-size:12px;">
+      <span style="width:26px; font-weight:600;">Q${q}</span>
+      <input type="date" value="${ov || defYmd}" onchange="saveQuarterlyDeadline(${y}, ${q}, this.value === '${defYmd}' ? '' : this.value)" style="width:140px;" />
+      <span style="flex:1; color:var(--text3);">${ov ? "Custom" : "Default: " + names[q - 1]}</span>
+      ${ov ? `<button class="btn btn-secondary btn-sm" onclick="saveQuarterlyDeadline(${y}, ${q}, '')">Reset</button>` : ""}
+    </div>`;
+  }).join("");
+  return `<div class="req-card" style="width:380px; flex:0 0 auto;">
+    <div class="req-title"><span><svg class='i ei'><use href='#i-sliders'/></svg></span><span>Quarterly feedback &amp; recommendation deadlines (${y})</span></div>
+    <div class="req-desc" style="margin-bottom:8px;">Normally the last Friday of March, June and September and the last Monday of December. Pick a date to change a quarter; Reset returns to the normal day.</div>
+    <div style="display:flex; flex-direction:column; gap:8px;">${rows}</div>
+  </div>`;
+}
 function renderReportsSettingsRow() {
-  const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard()].filter(Boolean);
+  const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard(), renderQuarterlyDeadlineSettingCard()].filter(Boolean);
   if (!cards.length) return "";
   return `<div class="mt-settings" style="display:flex; flex-wrap:wrap; gap:16px; margin-top:24px;">${cards.join("")}</div>`;
 }
@@ -7582,6 +7661,11 @@ function lastWeekdayOfMonth(year, monthIndex, weekday) {
 // quarter: 1-4. Q1/Q2/Q3 due the last Friday of Mar/Jun/Sep; Q4 due the last Monday of
 // December (moved earlier, inside the quarter, since December is busy).
 function quarterlyFeedbackDeadline(year, quarter) {
+  const ov = recurringTaskSettings.quarterlyDeadlines && recurringTaskSettings.quarterlyDeadlines[year + "-Q" + quarter];
+  if (ov && /^\d{4}-\d{2}-\d{2}$/.test(ov)) { const d = new Date(ov + "T00:00:00"); if (!isNaN(d)) return d; }
+  return quarterlyFeedbackDefaultDeadline(year, quarter);
+}
+function quarterlyFeedbackDefaultDeadline(year, quarter) {
   if (quarter === 1) return lastWeekdayOfMonth(year, 2, 5);   // last Friday of March
   if (quarter === 2) return lastWeekdayOfMonth(year, 5, 5);   // last Friday of June
   if (quarter === 3) return lastWeekdayOfMonth(year, 8, 5);   // last Friday of September
@@ -12340,7 +12424,7 @@ function itCards() {
 const HUB_AMBER_DAYS = 3, HUB_RED_DAYS = 7, HUB_REMIND_COOLDOWN_HOURS = 24, HUB_REMINDER_MAX_DAYS = 14;
 let hubIgnored = new Map();   // key -> { itemId }
 let hubReminders = [];        // reminders I sent or received
-let hubState = { q: "", type: "", quarter: null, ignoredOpen: false, limit: 25 };
+let hubState = { q: "", type: "", quarter: null, ignoredOpen: false, limit: 25, tab: null, tabPicked: false, stage: "", open: {}, how: false };
 
 // ── persistence ──────────────────────────────────────────────────────────────
 function hubMapReminder(it) {
@@ -12574,7 +12658,8 @@ function hubDeadlineRows() {
 }
 function hubNeedsAction() {
   const todos = requestsTodoRows().filter(r => r.sub !== "Reminder").map(r => ({ level: null, title: r.label, sub: r.sub, click: r.click }))
-    .concat(evalUnifiedAlerts().map(a => ({ level: null, title: a.title, sub: a.dueLabel, click: a.onclick }))); // evaluations waiting for my signature
+    .concat(evalUnifiedAlerts().map(a => ({ level: null, title: a.title, sub: a.dueLabel, click: a.onclick }))) // evaluations waiting for my signature
+    .concat((() => { try { return isApprover ? pendingApprovalItems().map(it => ({ level: null, doc: true, title: "Document approval \u2014 " + (it.values["Title"] || "\u2014"), sub: [groupField ? it.values[groupField] : "", it.approval && it.approval.submittedBy ? "submitted by " + it.approval.submittedBy : ""].filter(Boolean).join(" \u00b7 ") || "Document approvals", click: "showApprovals()" })) : []; } catch (e) { return []; } })()); // documents waiting for my approval (same list as the Approvals menu)
   const have = new Set(todos.map(r => r.click));
   const endToday = new Date(); endToday.setHours(23, 59, 59, 999);
   const endTomorrow = endToday.getTime() + 86400000, endWeek = endToday.getTime() + 7 * 86400000;
@@ -12605,7 +12690,6 @@ function hubUrgChip(level) {
   if (level === "soon") return `<span class="hub-chip">Within 7 days</span>`;
   return "";
 }
-function hubKpi(n, label, cls, icon) { return `<div class="hub-kpi ${cls || ""}"><span class="hub-ico"><svg class="i"><use href="#i-${icon || "dot"}"/></svg></span><div><div class="hub-n">${n}</div><div class="hub-l">${escapeHtml(label)}</div></div></div>`; }
 function hubCard(title, hint, inner, extra, pad) {
   return `<div class="hub-card" ${extra || ""}><div class="hub-h">${title}</div>${hint ? `<div class="hub-hint">${hint}</div>` : ""}<div class="${pad ? "hub-cb hub-pad" : "hub-cb"}">${inner}</div></div>`;
 }
@@ -12615,6 +12699,15 @@ function hubRow(chip, title, sub, right, click, bar) {
 }
 
 // ── sections ─────────────────────────────────────────────────────────────────
+function hubToggle(k) { hubState.open[k] = !hubState.open[k]; renderContent(); }
+function hubSetTab(t) { hubState.tab = t; hubState.tabPicked = true; renderContent(); }
+function hubSetStage(k) { hubState.stage = (k === hubState.stage) ? "" : k; hubState.limit = 25; renderContent(); }
+function hubDays(due) { const t = new Date(); t.setHours(0, 0, 0, 0); const d = new Date(due); d.setHours(0, 0, 0, 0); return Math.round((d - t) / 86400000); }
+// Neutral until the last 7 days before the deadline, amber inside the last week, red only once the deadline has passed.
+function hubProgColor(d, n, left) { if (!n) return "var(--text3)"; if (d >= n) return "var(--green)"; if (left < 0) return "var(--red, #ef4444)"; if (left <= 7) return "var(--yellow)"; return "var(--accent)"; }
+function hubBar(d, n, left, big) { const p = n ? Math.round(d / n * 100) : 0; return `<div class="hub-bar${big ? " lg" : ""}"><i style="width:${p}%;background:${hubProgColor(d, n, left)};"></i></div>`; }
+function hubSum(n, label, cls) { return `<span class="hub-sc ${cls || ""}"><b>${n}</b>${escapeHtml(label)}</span>`; }
+
 function hubStuckSection() {
   if (!hubCanSeeStuck()) return "";
   const list = hubVisibleStuck();
@@ -12624,48 +12717,33 @@ function hubStuckSection() {
     const ik = jsAttrEscape(x.key + "|" + x.step);
     const ago = hubRemindedAgoLabel(x.key);
     const mine = x.owner.emails.includes(srMyEmail());
+    const open = hubOpenCall(x.type, x.id);
     return `<div class="hub-row" style="box-shadow:inset 3px 0 0 ${red ? "var(--red, #ef4444)" : "var(--yellow)"};">
-      <span class="hub-chip ${red ? "red" : "yel"}">${x.days} days</span>
-      <div class="hub-grow" ${hubOpenCall(x.type, x.id) ? `onclick="${hubOpenCall(x.type, x.id)}" style="cursor:pointer;"` : ""}>
+      <span class="hub-big ${red ? "red" : "yel"}">${x.days} d</span>
+      <div class="hub-grow" ${open ? `onclick="${open}" style="cursor:pointer;"` : ""}>
         <div class="hub-t">${escapeHtml(x.type === "Recommendation" ? x.emp : x.type + " — " + x.emp)} <span class="hub-s">${escapeHtml(x.ref)}</span></div>
         <div class="hub-s">${escapeHtml(x.step)} · waiting on <strong>${escapeHtml(mine ? "you" : x.owner.label)}</strong>${ago ? ` · ${escapeHtml(ago)}` : ""}</div>
       </div>
-      ${mine ? `<span class="hub-chip">yours</span>` : `<button class="btn btn-secondary btn-sm" onclick="hubRemind('${ik}')">Remind</button>`}
+      ${mine ? (open ? `<button class="btn btn-primary btn-sm" onclick="${open}">Review</button>` : `<span class="hub-chip">yours</span>`) : `<button class="btn btn-secondary btn-sm" onclick="hubRemind('${ik}')">Remind</button>`}
       <button class="btn btn-secondary btn-sm" title="I don't need to chase this — hide it for me" onclick="hubIgnore('${ik}')">Ignore</button>
     </div>`;
   };
-  const ignHtml = ign.length ? `<div class="hub-pad" style="padding-top:10px;"><span class="hub-link" onclick="hubState.ignoredOpen=!hubState.ignoredOpen; renderContent();">${hubState.ignoredOpen ? "▼" : "▶"} Ignored by me (${ign.length})</span>
-      ${hubState.ignoredOpen ? ign.map(x => `<div class="hub-row" style="opacity:.8;margin:0 -18px;"><span class="hub-chip">${x.days} days</span><div class="hub-grow"><div class="hub-t">${escapeHtml(x.type + " — " + x.emp)}</div><div class="hub-s">${escapeHtml(x.step)} · ${escapeHtml(x.owner.label)}</div></div><button class="btn btn-secondary btn-sm" onclick="hubUnignore('${jsAttrEscape(x.key + "|" + x.step)}')">Restore</button></div>`).join("") : ""}</div>` : "";
-  return hubCard(`<svg class='i ei'><use href='#i-alert'/></svg> Stuck in approval <span class="hub-hint" style="display:inline;">&mdash; ${list.length} waiting ${HUB_AMBER_DAYS}+ days</span>`,
-    `Things sitting on someone with no deadline. Amber from ${HUB_AMBER_DAYS} days, red from ${HUB_RED_DAYS}. <b>Remind</b> puts a to-do in the owner's portal; <b>Ignore</b> hides it just for you (it returns if the item moves to its next step).`,
-    (list.length ? list.slice(0, 40).map(row).join("") : `<div class="hub-hint" style="color:var(--green);">&#10003; Nothing is stuck.</div>`) + ignHtml,
+  const ignHtml = ign.length ? `<div class="hub-pad" style="padding-top:10px;"><span class="hub-link" onclick="hubState.ignoredOpen=!hubState.ignoredOpen; renderContent();">${hubState.ignoredOpen ? "&#9660;" : "&#9654;"} Ignored by me (${ign.length})</span></div>
+      ${hubState.ignoredOpen ? ign.map(x => `<div class="hub-row" style="opacity:.8;"><span class="hub-chip n">${x.days} d</span><div class="hub-grow"><div class="hub-t">${escapeHtml(x.type + " — " + x.emp)}</div><div class="hub-s">${escapeHtml(x.step)} · ${escapeHtml(x.owner.label)}</div></div><button class="btn btn-secondary btn-sm" onclick="hubUnignore('${jsAttrEscape(x.key + "|" + x.step)}')">Restore</button></div>`).join("") : ""}` : "";
+  const how = hubState.how ? `<div class="hub-hint" style="padding-top:0;"><b>Remind</b> puts a to-do in the owner's portal. <b>Ignore</b> hides it just for you (it returns if the item moves to its next step). Amber from ${HUB_AMBER_DAYS} days, red from ${HUB_RED_DAYS}.</div>` : "";
+  return hubCard(`<svg class='i ei'><use href='#i-alert'/></svg> Stuck in approval <span class="hub-hint" style="display:inline;">&mdash; ${list.length} waiting ${HUB_AMBER_DAYS}+ days</span><span style="flex:1;"></span><button class="btn btn-secondary btn-sm" onclick="hubState.how=!hubState.how; renderContent();">How this works</button>`,
+    "",
+    how + (list.length ? list.slice(0, 40).map(row).join("") : `<div class="hub-hint" style="color:var(--green);">&#10003; Nothing is stuck.</div>`) + ignHtml,
     list.some(x => x.days >= HUB_RED_DAYS) ? `style="border-color:var(--red, #ef4444);"` : "");
 }
-function hubPipelines() {
-  if (!hubCanSeeStuck()) return "";
-  const rows = wsTableRows();
-  const byType = new Map();
-  rows.forEach(r => {
-    if (!byType.has(r.type)) byType.set(r.type, new Map());
-    const m = byType.get(r.type);
-    const k = r.done ? "Completed" : r.step;
-    m.set(k, (m.get(k) || 0) + 1);
-  });
-  const labelOf = t => (WS_TYPE_LABEL && WS_TYPE_LABEL[t]) || t;
-  const typeBlocks = Array.from(byType.entries()).map(([t, m]) => {
-    const open = Array.from(m.entries()).filter(([k]) => k !== "Completed").reduce((a, [, n]) => a + n, 0);
-    return `<div style="margin-bottom:8px;"><div class="hub-t">${escapeHtml(labelOf(t))} <span class="hub-s">${open} open · ${m.get("Completed") || 0} completed</span></div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">${Array.from(m.entries()).filter(([k]) => k !== "Completed").map(([k, n]) => `<span class="hub-chip">${escapeHtml(k)} ${n}</span>`).join("") || `<span class="hub-s">nothing open</span>`}</div></div>`;
-  }).join("");
+function hubQrStages() {
   const stageNames = ["Collect", "HR", "HOC", "MD", "HR update"];
-  const qr = Array.from(qrBatches.values()).filter(b => b.stage !== "Done" || qrRecommended(b.year, b.quarter).some(r => { const s = qrRowState(r); return s.finalApproved && !(s.rv && s.rv.applied && s.rv.applied.date); }))
+  return Array.from(qrBatches.values()).filter(b => b.stage !== "Done" || qrRecommended(b.year, b.quarter).some(r => { const s = qrRowState(r); return s.finalApproved && !(s.rv && s.rv.applied && s.rv.applied.date); }))
     .sort((a, b) => (b.year - a.year) || (b.quarter - a.quarter)).map(b => {
       const idx = b.stage === "HR" ? 1 : b.stage === "HOC" ? 2 : b.stage === "MD" ? 3 : 4;
-      return `<div style="margin-bottom:8px;"><div class="hub-t">Quarterly Recommendation ${escapeHtml(quarterLabel(b.quarter, b.year))}</div>
+      return `<div style="margin:8px 0 4px;"><div class="hub-t">Quarterly Recommendation ${escapeHtml(quarterLabel(b.quarter, b.year))} <span class="hub-s">where it sits now</span></div>
         <div class="hub-stage">${stageNames.map((s, i) => `<div class="${i < idx ? "done" : i === idx ? "cur" : ""}">${escapeHtml(s)}</div>`).join("")}</div></div>`;
     }).join("");
-  const inner = (typeBlocks + qr) || `<div class="hub-hint">Nothing in progress.</div>`;
-  return hubCard("Where everything sits", "Open items by step — scoped to your team (or the whole company for HOC / HR / MD).", inner, "", true);
 }
 function hubProgressEmployees() {
   const me = myEmployeeRecord();
@@ -12673,35 +12751,50 @@ function hubProgressEmployees() {
   if (qfIsClusterLead()) return qfOverviewEmployees();
   return me ? employees.filter(e => qfIsEvaluatee(e) && e.team === me.team && (e.cluster || "") === (me.cluster || "") && String(e.id) !== String(me.id)) : [];
 }
-function hubProgressSection() {
-  if (!hubCanSeeStuck()) return "";
-  const now = new Date();
-  const y = now.getFullYear();
-  const q = hubState.quarter || (Math.floor(now.getMonth() / 3) + 1);
-  const kind = hubState.progressKind || "qf";
+function hubProgressData() {
+  const now = new Date(), y = now.getFullYear();
+  const q = hubState.quarter || (Math.floor(now.getMonth() / 3) + 1), kind = hubState.progressKind || "qf";
   const list = hubProgressEmployees();
   const doneOf = e => kind === "qr" ? !!qrRec(e.id, q, y) : !!qfRecordFor(e.id, q, y);
   const clusters = new Map();
-  list.forEach(e => {
-    const c = e.cluster || "(No cluster)", t = e.team || "(No team)";
-    if (!clusters.has(c)) clusters.set(c, new Map());
-    const tm = clusters.get(c); if (!tm.has(t)) tm.set(t, []); tm.get(t).push(e);
-  });
-  const bar = (d, n) => { const p = n ? Math.round(d / n * 100) : 0; const col = n === 0 ? "var(--text3)" : p >= 100 ? "var(--green)" : p >= 60 ? "var(--yellow)" : "var(--red, #ef4444)"; return `<div class="hub-bar"><i style="width:${p}%;background:${col};"></i></div>`; };
-  const html = Array.from(clusters.entries()).sort((a, b) => String(a[0]).localeCompare(String(b[0]))).map(([c, tm]) => {
-    const all = Array.from(tm.values()).flat(); const d = all.filter(doneOf).length;
-    return `<details open><summary><div class="hub-prog"><b>${escapeHtml(c)}</b>${bar(d, all.length)}<b>${d}/${all.length}</b></div></summary>
-      ${Array.from(tm.entries()).sort((a, b) => String(a[0]).localeCompare(String(b[0]))).map(([t, mem]) => { const dd = mem.filter(doneOf).length; const missing = mem.filter(e => !doneOf(e)).map(e => e.name);
-        return `<div class="hub-prog sub" title="${escapeAttr(missing.length ? "Missing: " + missing.join(", ") : "All done")}"><span>${escapeHtml(t)}</span>${bar(dd, mem.length)}<span style="${dd < mem.length ? "color:var(--red, #ef4444);" : ""}">${dd}/${mem.length}</span></div>`; }).join("")}</details>`;
+  list.forEach(e => { const c = e.cluster || "(No cluster)", t = e.team || "(No team)"; if (!clusters.has(c)) clusters.set(c, new Map()); const tm = clusters.get(c); if (!tm.has(t)) tm.set(t, []); tm.get(t).push(e); });
+  const due = quarterlyFeedbackDeadline(y, q);
+  return { y, q, kind, list, doneOf, clusters, due, left: hubDays(due), D: list.filter(doneOf).length, N: list.length };
+}
+function hubProgressSection() {
+  if (!hubCanSeeStuck()) return "";
+  const P = hubProgressData();
+  const missingOf = mem => mem.filter(e => !P.doneOf(e));
+  const cl = Array.from(P.clusters.entries()).map(([c, tm]) => ({ c, tm, all: Array.from(tm.values()).flat() }))
+    .sort((a, b) => (b.all.filter(e => !P.doneOf(e)).length - a.all.filter(e => !P.doneOf(e)).length) || String(a.c).localeCompare(String(b.c)));
+  const html = cl.map((x, ci) => {
+    const d = x.all.filter(P.doneOf).length, ko = "c" + ci, open = !!hubState.open[ko];
+    const teams = Array.from(x.tm.entries()).sort((a, b) => (missingOf(b[1]).length - missingOf(a[1]).length) || String(a[0]).localeCompare(String(b[0])));
+    return `<div class="hub-cl"><div class="hub-clh" onclick="hubToggle('${ko}')"><span class="hub-car ${open ? "open" : ""}"><svg class='i ei'><use href='#i-chev'/></svg></span><b>${escapeHtml(x.c)}</b>${hubBar(d, x.all.length, P.left)}<span class="hub-t2">${d}/${x.all.length}</span></div>
+      ${open ? teams.map(([t, mem], ti) => { const miss = missingOf(mem), kt = ko + "_" + ti;
+        return `<div class="hub-tm"><span>${escapeHtml(t)}</span>${hubBar(mem.length - miss.length, mem.length, P.left)}${miss.length ? `<span class="hub-miss" onclick="hubToggle('${kt}')">${miss.length} missing ${hubState.open[kt] ? "&#9662;" : "&#9656;"}</span>` : `<span class="hub-miss" style="color:var(--green);cursor:default;">done</span>`}</div>
+          ${hubState.open[kt] && miss.length ? `<div class="hub-names">${miss.map(e => `<span>${escapeHtml(e.name)}</span>`).join("")}</div>` : ""}`; }).join("") : ""}</div>`;
   }).join("");
-  const btn = (k, l) => `<button aria-pressed="${kind === k}" onclick="hubState.progressKind='${k}'; renderContent();">${l}</button>`;
-  const qbtn = n => `<button aria-pressed="${q === n}" onclick="hubState.quarter=${n}; renderContent();">Q${n}</button>`;
-  return hubCard("Progress by cluster &rarr; team", `Who has written their ${kind === "qr" ? "recommendation" : "feedback"} for ${y}. Hover a team to see who is missing.`,
-    `<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;"><div class="seg">${btn("qf", "Quarterly Feedback")}${btn("qr", "Quarterly Recommendation")}</div><div class="seg">${[1, 2, 3, 4].map(qbtn).join("")}</div></div>${html || `<div class="hub-hint">No one to show.</div>`}`, "", true);
+  const btn = (k, l) => `<button aria-pressed="${P.kind === k}" onclick="hubState.progressKind='${k}'; renderContent();">${l}</button>`;
+  const qbtn = n => `<button aria-pressed="${P.q === n}" onclick="hubState.quarter=${n}; renderContent();">Q${n}</button>`;
+  const pct = P.N ? Math.round(P.D / P.N * 100) : 0, finished = P.N > 0 && P.D >= P.N;
+  const dueTxt = finished ? "All written" : `Due ${P.due.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · ${P.left >= 0 ? P.left + " days left" : Math.abs(P.left) + " days overdue"}`;
+  const dueCls = finished ? "n" : P.left < 0 ? "red" : P.left <= 7 ? "yel" : "n";
+  return hubCard(`Q${P.q} progress<span style="flex:1;"></span><span class="hub-chip ${dueCls}">${dueTxt}</span>`,
+    `Who has written their ${P.kind === "qr" ? "recommendation" : "feedback"} for ${P.y}. Teams with the most missing come first.`,
+    `<div class="hub-tools" style="padding-bottom:6px;"><div class="seg">${btn("qf", "Quarterly Feedback")}${btn("qr", "Quarterly Recommendation")}</div><div class="seg">${[1, 2, 3, 4].map(qbtn).join("")}</div></div>
+     ${P.N ? `<div class="hub-ov"><div class="hub-ovt"><b>${P.D}/${P.N}</b><span>${pct}% written · ${P.N - P.D} missing</span></div>${hubBar(P.D, P.N, P.left, true)}</div>${html}` : `<div class="hub-hint">No one to show.</div>`}
+     ${hubQrStages() ? `<div class="hub-pad" style="padding-top:8px;">${hubQrStages()}</div>` : ""}`);
+}
+function hubStageOptions() {
+  const m = new Map();
+  wsTableRows().filter(r => !r.done).forEach(r => { const k = r.type + "|" + r.step; m.set(k, (m.get(k) || 0) + 1); });
+  return Array.from(m.entries()).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => { const [t, ...s] = k.split("|"); return { k, n, label: ((WS_TYPE_LABEL && WS_TYPE_LABEL[t]) || t) + " · " + s.join("|") }; });
 }
 function hubOpenItemsResults() {
   let rows = wsTableRows().filter(r => !r.done);
   const q = (hubState.q || "").trim().toLowerCase();
+  if (hubState.stage) rows = rows.filter(r => r.type + "|" + r.step === hubState.stage);
   if (hubState.type) rows = rows.filter(r => r.type === hubState.type);
   if (q) rows = rows.filter(r => [r.employee, r.type, r.step, r.owner].some(v => String(v || "").toLowerCase().includes(q)));
   const shown = rows.slice(0, hubState.limit);
@@ -12721,73 +12814,53 @@ function hubRefreshResults() {
 }
 function hubOpenItemsSection() {
   if (!hubCanSeeStuck()) return "";
-  const types = Array.from(new Set(wsTableRows().filter(r => !r.done).map(r => r.type))).sort();
-  return hubCard("All open items", "Search by person, step or owner. Completed and approved items live in the HR report instead.",
-    `<div class="hub-tools">
-      <input id="hubQ" type="text" placeholder="Search name, step or owner…" value="${escapeAttr(hubState.q)}" oninput="hubRefreshResults()" autocomplete="off" style="flex:1; min-width:200px;" />
+  const open = wsTableRows().filter(r => !r.done);
+  const types = Array.from(new Set(open.map(r => r.type))).sort();
+  const stages = hubStageOptions();
+  return hubCard(`Open items<span style="flex:1;"></span><span class="hub-cnt g">${open.length}</span>`, "Tap a step to filter the list. Completed and approved items live in the HR report instead.",
+    `<div class="hub-stg"><button aria-pressed="${!hubState.stage}" onclick="hubSetStage('')">All</button>${stages.map(s => `<button aria-pressed="${hubState.stage === s.k}" onclick="hubSetStage('${jsAttrEscape(s.k)}')">${escapeHtml(s.label)} ${s.n}</button>`).join("")}</div>
+    <div class="hub-tools">
+      <input id="hubQ" type="text" placeholder="Search name, step or owner…" value="${escapeAttr(hubState.q)}" oninput="hubRefreshResults()" autocomplete="off" />
       <select id="hubType" onchange="hubRefreshResults()" style="max-width:190px;"><option value="">All types</option>${types.map(t => `<option value="${escapeAttr(t)}" ${t === hubState.type ? "selected" : ""}>${escapeHtml((WS_TYPE_LABEL && WS_TYPE_LABEL[t]) || t)}</option>`).join("")}</select>
     </div><div id="hubResults">${hubOpenItemsResults()}</div>`);
+}
+function hubActiveTab(needsLen) {
+  if (!hubCanSeeStuck()) return "my";
+  if (hubState.tabPicked && hubState.tab) return hubState.tab;
+  return needsLen === 0 ? "co" : "my"; // managers/leaders open on My work, and on the team/company view only when they have nothing to do
 }
 function renderWorkHub() {
   const mode = wsScopeMode();
   const needs = hubNeedsAction();
   const waiting = hubWaitingMine();
-  const stuck = hubCanSeeStuck() ? hubVisibleStuck() : [];
+  const canCo = hubCanSeeStuck();
+  const tab = hubActiveTab(needs.length);
   const overdue = needs.filter(r => r.level === "due").length;
+  const deadlines = needs.filter(r => r.level), reviews = needs.filter(r => !r.level);
   const heading = mode === "elite" ? "Company view" : mode === "team" ? "Your team" : "Your work";
-  const needsHtml = needs.length ? needs.slice(0, 20).map(r => hubRow(hubUrgChip(r.level) || `<span class="hub-chip">To do</span>`, r.title, r.sub, "", r.click, r.level === "due" ? "red" : r.level === "d1" ? "yellow" : "")).join("") + (needs.length > 20 ? `<div class="hub-hint">+ ${needs.length - 20} more</div>` : "") : `<div class="hub-hint" style="color:var(--green);">&#10003; Nothing needs your action.</div>`;
+  const coLabel = mode === "elite" ? "Company" : "My team";
+  const needRow = r => hubRow(hubUrgChip(r.level) || "", r.title, r.sub, r.click ? `<button class="btn ${r.doc || !r.level ? "btn-primary" : "btn-secondary"} btn-sm" onclick="event.stopPropagation(); ${r.click}">${r.doc ? "Review" : "Open"}</button>` : "", r.click, r.level === "due" ? "red" : r.level === "d1" ? "yellow" : "");
+  const group = (label, rows) => rows.length ? `<div class="hub-gl">${label}</div>` + rows.slice(0, 20).map(needRow).join("") + (rows.length > 20 ? `<div class="hub-hint">+ ${rows.length - 20} more</div>` : "") : "";
+  const needsHtml = needs.length ? group("Approvals &amp; reviews", reviews) + group("Deadlines this week", deadlines) : `<div class="hub-hint" style="color:var(--green);">&#10003; Nothing needs your action.</div>`;
   const waitHtml = waiting.length ? waiting.slice(0, 8).map(r => hubRow(`<span class="hub-chip n">${escapeHtml(r.label)}</span>`, r.title, `${r.ref} · ${r.text}`, "", r.click)).join("") : `<div class="hub-hint">Nothing of yours is waiting on someone else.</div>`;
-  const remHtml = hubMyReminders().map(r => `<div class="hub-row" style="box-shadow:inset 3px 0 0 var(--accent);"><span class="hub-chip">Reminder</span><div class="hub-grow" ${(() => { const [t, i] = r.key.split(/:(.*)/); const c = hubOpenCall(t, i); return c ? `onclick="${c}" style="cursor:pointer;"` : ""; })()}><div class="hub-t">${escapeHtml(r.title)}</div><div class="hub-s">from ${escapeHtml(r.fromName)} · ${escapeHtml(dateOnly(r.created) || "")}</div></div><button class="btn btn-secondary btn-sm" onclick="hubDismissReminder('${jsAttrEscape(r.itemId)}')">Dismiss</button></div>`).join("");
+  const remHtml = hubMyReminders().map(r => { const [t, i] = r.key.split(/:(.*)/); const c = hubOpenCall(t, i);
+    return `<div class="hub-ban"><span class="hub-bi"><svg class='i ei'><use href='#i-bell'/></svg></span><div class="hub-grow"><b>${escapeHtml(r.fromName || "Someone")} asked you to move this along</b><div class="hub-s">${escapeHtml(r.title)} · ${escapeHtml(dateOnly(r.created) || "")}</div></div><button class="btn btn-secondary btn-sm" onclick="hubDismissReminder('${jsAttrEscape(r.itemId)}')">Dismiss</button>${c ? `<button class="btn btn-primary btn-sm" onclick="${c}">Open</button>` : ""}</div>`; }).join("");
+  const myWork = `<div class="hub-sums">${hubSum(needs.length, "need you", needs.length ? "hot" : "")}${hubSum(deadlines.length, "due this week")}${hubSum(waiting.length, "waiting on others")}${hubSum(overdue, "overdue", overdue ? "red" : "")}</div>
+    ${remHtml}
+    <div class="hub-grid">${hubCard(`Needs my action<span style="flex:1;"></span><span class="hub-cnt">${needs.length}</span>`, "Documents to approve, reviews, signatures and deadlines. The Approvals count in your menu is part of this list.", needsHtml)}
+    ${hubCard(`Waiting for others<span style="flex:1;"></span><span class="hub-cnt g">${waiting.length}</span>`, "Things you sent and where they are now.", waitHtml)}</div>`;
+  let company = "";
+  if (canCo) {
+    const P = hubProgressData(), openN = wsTableRows().filter(r => !r.done).length, stuck = hubVisibleStuck();
+    const pct = P.N ? Math.round(P.D / P.N * 100) : 0;
+    company = `<div class="hub-sums">${hubSum(openN, "open items")}${hubSum(stuck.length, "stuck " + HUB_AMBER_DAYS + "+ days", stuck.some(x => x.days >= HUB_RED_DAYS) ? "red" : "")}${hubSum(pct + "%", `Q${P.q} ${P.kind === "qr" ? "recommendation" : "feedback"} written`, P.left < 0 && P.D < P.N ? "red" : "")}</div>
+      ${hubStuckSection()}${hubProgressSection()}${hubOpenItemsSection()}`;
+  }
   return `<div style="max-width:none; margin:0 auto;">
-    <style>
-      .hub-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:16px; }
-      .hub-kpi { display:flex; align-items:center; gap:12px; background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg, 14px); padding:14px 16px; }
-      .hub-ico { width:38px; height:38px; border-radius:10px; display:grid; place-items:center; background:var(--surface2); color:var(--text2); flex:none; }
-      .hub-kpi .hub-n { font-size:26px; font-weight:700; line-height:1.1; letter-spacing:-.02em; }
-      .hub-kpi .hub-l { font-size:12.5px; color:var(--text2); }
-      .hub-kpi.acc .hub-ico { background:var(--accent-soft); color:var(--accent); } .hub-kpi.acc .hub-n { color:var(--accent); }
-      .hub-kpi.red .hub-ico { background:color-mix(in srgb,var(--red, #ef4444) 16%,transparent); color:var(--red, #ef4444); } .hub-kpi.red .hub-n { color:var(--red, #ef4444); }
-      .hub-kpi.yel .hub-ico { background:color-mix(in srgb,var(--yellow) 18%,transparent); color:var(--yellow); } .hub-kpi.yel .hub-n { color:var(--yellow); }
-      .hub-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; } @media (max-width:860px) { .hub-grid { grid-template-columns:1fr; } }
-      .hub-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg, 14px); margin-bottom:16px; overflow:hidden; }
-      .hub-h { font-size:15.5px; font-weight:700; padding:14px 18px 2px; display:flex; align-items:center; gap:9px; }
-      .hub-hint { font-size:12.5px; color:var(--text3); padding:0 18px 10px; margin:0; }
-      .hub-h .hub-hint { padding:0; }
-      .hub-cb { padding:0 0 4px; } .hub-cb > .hub-hint, #hubResults > .hub-hint { padding:6px 18px 12px; }
-      .hub-pad { padding:0 18px 14px; } .hub-pad .hub-hint { padding:0; }
-      .hub-row { display:flex; align-items:center; gap:12px; padding:11px 18px; border-top:1px solid var(--border); background:none; font-size:13.5px; }
-      .hub-row:first-child { border-top:0; } .hub-row[onclick]:hover { background:var(--surface2); }
-      .hub-grow { flex:1; min-width:0; } .hub-t { font-weight:600; } .hub-s { font-size:12px; color:var(--text3); font-weight:400; } .hub-s strong { color:var(--text2); font-weight:600; }
-      .hub-link { cursor:pointer; font-size:12.5px; color:var(--accent); } #hubResults > .hub-link { display:block; padding:12px 18px 8px; }
-      .hub-chip { font-size:11px; font-weight:700; padding:2px 9px; border-radius:999px; background:var(--accent-soft); color:var(--accent); white-space:nowrap; flex:none; }
-      .hub-chip.red { background:color-mix(in srgb,var(--red, #ef4444) 16%,transparent); color:var(--red, #ef4444); }
-      .hub-chip.yel { background:color-mix(in srgb,var(--yellow) 20%,transparent); color:var(--yellow); }
-      .hub-chip.n { background:var(--surface2); color:var(--text2); border:1px solid var(--border); }
-      .hub-tools { display:flex; gap:10px; flex-wrap:wrap; padding:0 18px 12px; } .hub-tools input { flex:1; min-width:200px; }
-      .hub-bar { height:7px; background:var(--surface2); border-radius:4px; overflow:hidden; border:1px solid var(--border); } .hub-bar i { display:block; height:100%; }
-      .hub-prog { display:grid; grid-template-columns:150px 1fr 56px; gap:12px; align-items:center; font-size:13px; margin:0; padding:6px 0; } .hub-prog > :last-child { text-align:right; font-variant-numeric:tabular-nums; }
-      .hub-prog.sub { padding-left:18px; font-size:12.5px; color:var(--text2); }
-      @media (max-width:560px) { .hub-prog { grid-template-columns:100px 1fr 50px; } }
-      .hub-stage { display:flex; margin:8px 0 2px; } .hub-stage div { flex:1; text-align:center; font-size:11.5px; padding:6px 4px; border:1px solid var(--border); margin-left:-1px; background:var(--surface2); color:var(--text3); }
-      .hub-stage div:first-child { border-radius:8px 0 0 8px; margin-left:0; } .hub-stage div:last-child { border-radius:0 8px 8px 0; }
-      .hub-stage div.done { background:color-mix(in srgb,var(--green) 14%,transparent); color:var(--green); font-weight:600; } .hub-stage div.cur { background:var(--accent-soft); color:var(--accent); font-weight:700; }
-    </style>
     <h2 style="margin:4px 0 4px;">Work Hub</h2>
-    <div style="font-size:12px; color:var(--text3); margin-bottom:14px;">${escapeHtml(heading)}</div>
-    <div class="hub-kpis">
-      ${hubKpi(needs.length, "Needs my action", "acc", "inbox")}
-      ${hubCanSeeStuck() ? hubKpi(stuck.length, `Stuck ${HUB_AMBER_DAYS}+ days`, stuck.some(x => x.days >= HUB_RED_DAYS) ? "red" : stuck.length ? "yel" : "", "alert") : ""}
-      ${hubKpi(overdue, "Due today / overdue", overdue ? "red" : "", "clock")}
-      ${hubKpi(waiting.length, "My items waiting on others", "", "send")}
-    </div>
-    ${remHtml ? hubCard("Reminders for you", "Someone asked you to move these along.", remHtml) : ""}
-    ${hubStuckSection()}
-    <div class="hub-grid">
-      ${hubCard("Needs my action", "Overdue and due first, then approvals / reviews / signatures, then deadlines within 7 days", needsHtml)}
-      ${hubCard("Waiting for others", "Things I submitted and where they are now", waitHtml)}
-    </div>
-    ${hubCanSeeStuck() ? `<div class="hub-grid" style="align-items:start;">${hubPipelines()}${hubProgressSection()}</div>` : ""}
-    ${hubOpenItemsSection()}
+    <div class="u-cap-12" style="margin-bottom:14px;">${escapeHtml(heading)}</div>
+    ${canCo ? `<div class="hub-tabs" role="tablist"><button role="tab" aria-selected="${tab === "my"}" onclick="hubSetTab('my')"><svg class='i ei'><use href='#i-inbox'/></svg> My work <span class="hub-cnt">${needs.length}</span></button><button role="tab" aria-selected="${tab === "co"}" onclick="hubSetTab('co')"><svg class='i ei'><use href='#i-chart'/></svg> ${coLabel} <span class="hub-cnt g">${wsTableRows().filter(r => !r.done).length} open</span></button></div>` : ""}
+    ${tab === "co" && canCo ? company : myWork}
   </div>`;
 }
 
