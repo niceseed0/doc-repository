@@ -700,9 +700,9 @@
   .ft-notice summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s var(--ease); }
   .ft-notice[open] summary::before { transform: rotate(45deg); }
   /* ===== Requests redesign (BUILD -07) ===== */
-  .rqx { max-width: none; margin: 0; padding: 8px 0 40px; }
+  .rqx { max-width: none; margin: 0 auto; padding: 0; }
   .rqx h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
-  .rqx-lead { margin: 4px 0 16px; color: var(--text2); font-size: 14px; }
+  .rqx-lead { margin: 0 0 14px; color: var(--text3); font-size: 12px; }
   .rqx-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
   .rqx-tabs button { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 14px; border: 0; background: none; color: var(--text2); font: 500 14px/1 'Geist', system-ui, sans-serif; cursor: pointer; transition: color .15s; }
   .rqx-tabs button:hover { color: var(--text); }
@@ -952,7 +952,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-08";
+const BUILD_ID = "2026-12-03-09";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -16214,7 +16214,7 @@ function renderRequests() {
   if (it) tabs.push(["it", "laptop", "IT desk", ""]);
   const body = rqTab === "mine" ? rqViewMine() : rqTab === "desk" ? rqViewDesk() : rqTab === "it" ? rqViewIt() : rqViewNew();
   return `<div class="rqx">
-    <h1>Requests</h1><p class="rqx-lead">${rqTab === "new" ? "Start something new. Pick a request, or search for what you need." : rqTab === "mine" ? "What is waiting on you, and what you have sent." : rqTab === "desk" ? "Queues, reports and cases for HR and Admin." : "Workstations and stored equipment."}</p>
+    <h2 style="margin:4px 0 4px;">Requests</h2><p class="rqx-lead">${rqTab === "new" ? "Start something new. Pick a request, or search for what you need." : rqTab === "mine" ? "What is waiting on you, and what you have sent." : rqTab === "desk" ? "Queues, reports and cases for HR and Admin." : "Workstations and stored equipment."}</p>
     <div class="rqx-tabs" role="tablist">${tabs.map(t => `<button type="button" role="tab" aria-selected="${rqTab === t[0]}" onclick="rqSetTab('${t[0]}')">${icon(t[1])}${t[2]} ${t[3]}</button>`).join("")}</div>
     <div id="rqxView">${body}</div>
   </div>`;
