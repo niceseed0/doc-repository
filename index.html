@@ -1150,7 +1150,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-04-25";
+const BUILD_ID = "2026-12-04-26";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -16356,31 +16356,32 @@ function rqQueues() {
 function rqSentRows() {
   const r = [], mgmt = rqIsMgmt();
   if (serviceRequestsListId) {
-    r.push({ t: "General requests", s: "PC & devices, facilities, supplies", i: "laptop", fn: "openSrList('mine','GeneralRequest')" });
-    r.push({ t: "Employee feedback", s: "What you shared with the company", i: "msg", fn: "openSrList('mine','EmployeeFeedback')" });
-    r.push({ t: "Questions to HR or Admin", s: "Your inquiries and the answers", i: "help", fn: "openSrList('mine','Inquiry')" });
+    r.push({ t: "General requests", s: "PC & devices, facilities, supplies", k: "Employee Request", i: "laptop", fn: "openSrList('mine','GeneralRequest')" });
+    r.push({ t: "Employee feedback", s: "What you shared with the company", k: "Employee Feedback", i: "msg", fn: "openSrList('mine','EmployeeFeedback')" });
+    r.push({ t: "Questions to HR or Admin", s: "Your inquiries and the answers", k: "Employee Inquiry", i: "help", fn: "openSrList('mine','Inquiry')" });
   }
-  if (manpowerRequestsListId && mgmt) r.push({ t: "Manpower changes", s: "Team changes and resignations you sent", i: "swap", fn: "openMpList('mine')" });
-  if (recognitionCasesListId && mgmt) r.push({ t: "Recognition requests", s: "People you recommended", i: "star", fn: "openRecognitionList(true)" });
+  if (manpowerRequestsListId && mgmt) r.push({ t: "Manpower changes", s: "Team changes and resignations you sent", k: "Manpower Request", i: "swap", fn: "openMpList('mine')" });
+  if (recognitionCasesListId && mgmt) r.push({ t: "Recognition requests", s: "People you recommended", k: "Request Recognition", i: "star", fn: "openRecognitionList(true)" });
   if (generalTasksListId && mgmt) r.push({ t: "Tasks I assigned", s: "Track each one to submission", i: "send", fn: "openGeneralTaskList(true)" });
   if (quarterlyFeedbackListId && canWriteQuarterlyFeedback()) r.push({ t: "Quarterly feedback I wrote", s: "Your submitted sessions", i: "chart", fn: "openQuarterlyFeedbackList(true)" });
   return r;
 }
-function rqRow(i, t, s, fn, n, btn) {
-  return `<button type="button" class="rqx-item" onclick="${fn}"><span class="ti">${icon(i)}</span><span class="w"><b>${escapeHtml(t)}</b>${s ? `<small>${escapeHtml(s)}</small>` : ""}</span>${n ? `<span class="cnt">${n}</span>` : ""}${btn ? `<span class="rqx-open">${btn}</span>` : `<span class="go">${icon("arrow")}</span>`}</button>`;
+function rqRow(i, t, s, fn, n, btn, cls) {
+  return `<button type="button" class="rqx-item" onclick="${fn}"><span class="ti">${icon(i)}</span><span class="w"><b>${escapeHtml(t)}</b>${s ? `<small>${escapeHtml(s)}</small>` : ""}</span>${n ? `<span class="cnt${cls ? " " + cls : ""}"${cls ? ' title="In progress"' : ""}>${n}</span>` : ""}${btn ? `<span class="rqx-open">${btn}</span>` : `<span class="go">${icon("arrow")}</span>`}</button>`;
 }
 function rqViewMine() {
   const sent = rqSentRows(), n = rqWaitingRows().length;
+  const prog = {}; try { hubWaitingMine().forEach(r => { prog[r.label] = (prog[r.label] || 0) + 1; }); } catch (e) { /* counts are optional */ } // in progress, from data already loaded
   let h = `<div class="rqx-bar"><span class="rqx-note">Open a list to see each request you sent and where it stands.</span></div>`;
   if (n) h += `<div class="rqx-banner"><span class="bi">${icon("inbox")}</span><div><b>${n} item${n === 1 ? " needs" : "s need"} your action</b><span>Everything waiting on you is in Work Hub.</span></div><button type="button" class="btn btn-primary" onclick="switchSection('hub')">Open Work Hub</button></div>`;
-  h += sent.length ? `<div class="rqx-list">${sent.map(x => rqRow(x.i, x.t, x.s, x.fn)).join("")}</div>` : `<div class="rqx-empty">No request lists are set up yet.</div>`;
+  h += sent.length ? `<div class="rqx-list">${sent.map(x => rqRow(x.i, x.t, x.s, x.fn, x.k ? prog[x.k] : 0, "", "g")).join("")}</div>` : `<div class="rqx-empty">No request lists are set up yet.</div>`;
   const qs = rqQueues();
   if (qs.length) h += `<div class="rqx-card"><h3>Queues I review</h3><div class="rqx-list flat">${qs.map(x => rqRow(x.i, x.t, x.s, x.fn, x.n)).join("")}</div></div>`;
   return h;
 }
 function rqDeskData() {
   const d = { queue: [], data: [], cases: [] };
-  try { if ((manpowerRequestsListId || employeesListId) && mpIsHR()) d.queue.push({ i: "swap", t: "Manpower changes", s: "Ready to apply · waiting on you", n: (manpowerRequestsListId ? mpHubPending().length : 0) + mpHubReady().filter(x => x.st.rv.effective && x.st.rv.effective <= mpToday()).length, fn: "openMpHub()" }); } catch (e) {}
+  try { if ((manpowerRequestsListId || employeesListId) && mpIsHR()) { const n = (manpowerRequestsListId ? mpHubPending().length : 0) + mpHubReady().filter(x => x.st.rv.effective && x.st.rv.effective <= mpToday()).length; d.queue.push({ i: "swap", t: "Manpower changes", s: n ? `${n} ready to apply` : "Nothing waiting", n, fn: "openMpHub()" }); } } catch (e) {}
   try { if (qrRecsListId && qrReviewsListId && qrMyStages().length) d.queue.push({ i: "check-sq", t: "Quarterly recommendation reviews", s: "HR → HOC → MD", n: qrTodoItems().length, fn: "openQrReview()" }); } catch (e) {}
   try { if (recognitionCasesListId) d.queue.push({ i: "star", t: "Recognition queue", s: "Review, recognize or return", n: recognitionReviewQueue().length, fn: "openRecognitionList(false)" }); } catch (e) {}
   try { if (nteCasesListId) d.queue.push({ i: "file", t: "NTE approvals", s: "Notices waiting for approval", n: nteApprovalQueue().length, fn: "openNteCases()" }); } catch (e) {}
