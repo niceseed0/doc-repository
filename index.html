@@ -1138,7 +1138,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-04-22";
+const BUILD_ID = "2026-12-04-23";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -7368,20 +7368,25 @@ function lastSundayOfAugust(year) {
   return d;
 }
 let holidayYearCache = {};
-function holidaysForYear(year) {
-  if (holidayYearCache[year]) return holidayYearCache[year];
-  const map = {};
-  const add = (date, name, type) => {
-    const ymd = toLocalYMD(date);
-    (map[ymd] = map[ymd] || []).push({ name, type });
-  };
+function autoHolidayList(year) { // the 15 holidays whose dates the portal works out by itself
+  const out = [];
+  const add = (date, name, type) => out.push({ date: toLocalYMD(date), name, type });
   PH_FIXED_HOLIDAYS.forEach(h => add(new Date(year, h.month - 1, h.day), h.name, h.type));
   add(lastSundayOfAugust(year), "National Heroes' Day", "Regular");
   const easter = easterSunday(year);
   add(new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() - 3), "Maundy Thursday", "Regular");
   add(new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() - 2), "Good Friday", "Regular");
   add(new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() - 1), "Black Saturday", "Special");
-  holidayOverrides.filter(h => h.date && h.date.slice(0, 4) === String(year)).forEach(h => add(new Date(h.date + "T00:00:00"), h.name, h.type || "Regular"));
+  return out;
+}
+const holKey = (date, name) => date + "|" + String(name || "").trim().toLowerCase();
+function holidaysForYear(year) {
+  if (holidayYearCache[year]) return holidayYearCache[year];
+  const map = {};
+  const add = (ymd, name, type) => { (map[ymd] = map[ymd] || []).push({ name, type }); };
+  const hidden = new Set(holidayOverrides.filter(h => h.action === "hide").map(h => holKey(h.date, h.name)));
+  autoHolidayList(year).forEach(h => { if (!hidden.has(holKey(h.date, h.name))) add(h.date, h.name, h.type); });
+  holidayOverrides.filter(h => h.action !== "hide" && h.date && h.date.slice(0, 4) === String(year)).forEach(h => add(h.date, h.name, h.type || "Regular"));
   holidayYearCache[year] = map;
   return map;
 }
@@ -7397,7 +7402,7 @@ async function loadHolidayOverrides() {
     const data = await graphFetch(`/sites/${siteId}/lists/${holidaysListId}/items?$expand=fields&$top=200`);
     (data.value || []).forEach(it => {
       const f = it.fields;
-      if (f["Date"]) holidayOverrides.push({ name: f["Title"] || "Holiday", date: String(f["Date"]).slice(0, 10), type: f["Type"] || "Regular" });
+      if (f["Date"]) holidayOverrides.push({ itemId: it.id, name: f["Title"] || "Holiday", date: String(f["Date"]).slice(0, 10), type: f["Type"] || "Regular", action: String(f["Action"] || "").trim().toLowerCase() === "hide" ? "hide" : "add" });
     });
   } catch (e) {
     console.warn("Could not load HR Holidays (list may not exist yet — only Eid dates are affected):", e);
@@ -14976,6 +14981,8 @@ function renderHRModal() {
   if (hrView.mode === "kpiEntry") { renderKpiEntry(box); return; }
   if (hrView.mode === "attRecord") { renderAttRecord(box); return; }
   if (hrView.mode === "ecForm") { renderEmergencyContactForm(box); return; }
+  if (hrView.mode === "holidays") { renderHolidayManager(box); return; }
+  if (hrView.mode === "holidayForm") { renderHolidayForm(box); return; }
   if (hrView.mode === "ceDetail") { renderCompanyEventDetail(box); return; }
   if (hrView.mode === "ceForm") { renderCompanyEventForm(box); return; }
 
@@ -18499,7 +18506,7 @@ function existsOnItemHint() { return true; }
 function renderEliteNewsHolidays() {
   const holidays = upcomingHolidaysWithin(30);
   return `<div style="margin-bottom:20px;">
-    <div style="font-size:13px; font-weight:700; margin-bottom:8px;"><svg class='i ei'><use href='#i-cal'/></svg> Holidays (next 30 days)</div>
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;"><div style="font-size:13px; font-weight:700;"><svg class='i ei'><use href='#i-cal'/></svg> Holidays (next 30 days)</div>${canEditHolidays() ? `<button class="btn btn-secondary btn-sm" onclick="openHolidayManager()">Manage</button>` : ""}</div>
     ${holidays.length ? `<div class="u-stack-6">
       ${holidays.map(h => `<div style="display:flex; justify-content:space-between; align-items:center; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:8px 12px;">
         <span style="font-size:13px;">${escapeHtml(h.name)}</span>
@@ -18663,6 +18670,125 @@ async function ecWriteFields(itemId, fields, info) {
 }
 function ecMissingNote(info) {
   return info.missing.length ? ` Missing column(s) in the "${CONFIG.emergencyContactsListDisplayName}" list: ${info.missing.join(", ")} — add them (exact names, see SETUP_EMERGENCY_CONTACTS.md).${info.known.length ? " Columns found: " + info.known.join(", ") + "." : ""}` : "";
+}
+// ── Holidays: HR can add, change, hide and restore holidays from Home ─────────────────────────────
+// Stored in the "HR Holidays" list: Title, Date, Type (Regular / Special) and an optional "Action" text column.
+// Action = "Hide" removes one of the automatic holidays (matched by name + date); everything else is an added holiday.
+function canEditHolidays() { return !!(isPermissionAdmin || canAccessHR); }
+function openHolidayManager(year) {
+  if (!canEditHolidays()) return;
+  hrView = { mode: "holidays", year: year || new Date().getFullYear() };
+  document.getElementById("hrModal").classList.add("open");
+  renderHRModal();
+}
+function holidayRows(year) {
+  const hide = new Map(holidayOverrides.filter(h => h.action === "hide").map(h => [holKey(h.date, h.name), h]));
+  const rows = autoHolidayList(year).map(h => ({ ...h, source: "auto", hideItem: hide.get(holKey(h.date, h.name)) || null }));
+  holidayOverrides.filter(h => h.action !== "hide" && h.date.slice(0, 4) === String(year)).forEach(h => rows.push({ date: h.date, name: h.name, type: h.type, source: "added", itemId: h.itemId }));
+  return rows.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+}
+function renderHolidayManager(box) {
+  const y = hrView.year;
+  if (!holidaysListId) {
+    box.innerHTML = `<div class="u-row-between"><h3 class="u-mb-2">Holidays</h3><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
+      <div class="u-small" style="margin-top:12px; line-height:1.6;">The SharePoint list <b>HR Holidays</b> was not found, so holidays can't be edited here yet. Create it with the steps in SETUP_QUARTERLY_RECOMMENDATION.md (BUILD 2026-12-04-23), then reload the portal.</div>`;
+    return;
+  }
+  const badge = (t, c) => `<span style="font-size:10.5px; font-weight:700; padding:1px 8px; border-radius:999px; ${c}">${t}</span>`;
+  const rows = holidayRows(y).map(r => {
+    const k = jsAttrEscape(r.date + "|" + r.name);
+    const hidden = r.source === "auto" && r.hideItem;
+    const acts = r.source === "added"
+      ? `<button class="btn btn-secondary btn-sm" onclick="openHolidayForm('${r.itemId}')">Edit</button><button class="btn btn-secondary btn-sm" onclick="deleteHolidayItem('${r.itemId}')">Delete</button>`
+      : hidden ? `<button class="btn btn-secondary btn-sm" onclick="restoreAutoHoliday('${r.hideItem.itemId}')">Restore</button>`
+      : `<button class="btn btn-secondary btn-sm" onclick="openHolidayForm(null, '${k}')">Change date</button><button class="btn btn-secondary btn-sm" onclick="hideAutoHoliday('${k}')">Hide</button>`;
+    return `<div style="display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border); ${hidden ? "opacity:.5;" : ""}">
+      <span class="u-small" style="width:96px; flex:none;">${escapeHtml(dateOnly(r.date))}</span>
+      <div style="flex:1; min-width:0; font-size:13px; ${hidden ? "text-decoration:line-through;" : ""}">${escapeHtml(r.name)} <span class="u-small">${escapeHtml(r.type || "")}</span></div>
+      ${r.source === "added" ? badge("Added", "background:var(--accent-soft); color:var(--accent);") : badge(hidden ? "Hidden" : "Auto", "background:var(--surface2); color:var(--text3); border:1px solid var(--border);")}
+      <div style="display:flex; gap:6px; flex:none;">${acts}</div>
+    </div>`;
+  }).join("");
+  const yb = (yy) => `<button class="btn ${yy === y ? "btn-primary" : "btn-secondary"} btn-sm" onclick="openHolidayManager(${yy})">${yy}</button>`;
+  box.style.width = "min(760px, 96vw)";
+  box.innerHTML = `
+    <div class="u-row-between"><div><h3 class="u-mb-2">Holidays</h3><div class="u-small">Auto holidays are worked out by the portal. Change, hide or add anything here.</div></div>
+      <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
+    <div style="display:flex; gap:6px; align-items:center; margin:14px 0 6px;">${yb(y - 1)}${yb(y)}${yb(y + 1)}<span style="flex:1;"></span><button class="btn btn-primary btn-sm" onclick="openHolidayForm(null)">&#65291; Add holiday</button></div>
+    <div style="max-height:56vh; overflow:auto;">${rows}</div>`;
+}
+function openHolidayForm(itemId, autoKey) {
+  if (!canEditHolidays()) return;
+  hrView = { mode: "holidayForm", year: hrView.year, itemId: itemId || null, autoKey: autoKey || null };
+  renderHRModal();
+}
+function renderHolidayForm(box) {
+  const y = hrView.year;
+  let name = "", date = "", type = "Special", title = "Add holiday", note = "";
+  if (hrView.itemId) { const h = holidayOverrides.find(x => x.itemId === hrView.itemId); if (h) { name = h.name; date = h.date; type = h.type; title = "Edit holiday"; } }
+  else if (hrView.autoKey) { const a = autoHolidayList(y).find(x => x.date + "|" + x.name === hrView.autoKey); if (a) { name = a.name; date = a.date; type = a.type; title = "Change date"; note = `<div class="u-small" style="margin-bottom:10px;">The automatic date (${escapeHtml(dateOnly(a.date))}) is hidden for ${y} and the new date is added instead.</div>`; } }
+  else date = y + "-01-01";
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; margin-bottom:12px;"><h3 class="u-mb-2">${title}</h3><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
+    ${note}
+    <div class="form-group"><label>Name</label><input id="holName" type="text" value="${escapeAttr(name)}" placeholder="e.g. Eid'l Fitr" /></div>
+    <div class="form-group"><label>Date</label><input id="holDate" type="date" value="${escapeAttr(date)}" /></div>
+    <div class="form-group"><label>Type</label><select id="holType"><option ${type === "Regular" ? "selected" : ""}>Regular</option><option ${type === "Special" ? "selected" : ""}>Special</option></select></div>
+    <div class="modal-actions"><button class="btn btn-secondary" onclick="openHolidayManager(${y})">Back</button><button class="btn btn-primary" onclick="submitHolidayForm()">Save</button></div>`;
+}
+async function holidaysReload(msg) {
+  await loadHolidayOverrides();
+  setSyncing(false, true);
+  toast(msg || "Saved ✓", "success");
+  openHolidayManager(hrView.year);
+  renderContent();
+}
+function holidayErr(err, needsAction) {
+  setSyncing(false, false);
+  toast("Could not save: " + err.message + (needsAction ? " — hiding a holiday needs a text column named Action in the HR Holidays list (see the setup steps)." : ""), "error");
+}
+async function submitHolidayForm() {
+  if (!canEditHolidays()) return;
+  const name = document.getElementById("holName").value.trim(), date = document.getElementById("holDate").value, type = document.getElementById("holType").value;
+  if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast("Enter a name and a date.", "error"); return; }
+  const base = `/sites/${siteId}/lists/${holidaysListId}/items`;
+  setSyncing(true);
+  let hiding = false;
+  try {
+    if (hrView.itemId) {
+      await graphFetch(`${base}/${hrView.itemId}/fields`, { method: "PATCH", body: JSON.stringify({ Title: name, Date: date, Type: type }) });
+    } else {
+      if (hrView.autoKey) {
+        const a = autoHolidayList(hrView.year).find(x => x.date + "|" + x.name === hrView.autoKey);
+        if (a && a.date !== date) { hiding = true; await graphFetch(base, { method: "POST", body: JSON.stringify({ fields: { Title: a.name, Date: a.date, Type: a.type, Action: "Hide" } }) }); hiding = false; }
+        else if (a && a.date === date) { setSyncing(false, true); toast("The date is the same as before.", "error"); return; }
+      }
+      await graphFetch(base, { method: "POST", body: JSON.stringify({ fields: { Title: name, Date: date, Type: type } }) });
+    }
+    await holidaysReload();
+  } catch (err) { holidayErr(err, hiding); }
+}
+async function hideAutoHoliday(key) {
+  if (!canEditHolidays()) return;
+  const a = autoHolidayList(hrView.year).find(x => x.date + "|" + x.name === key);
+  if (!a || !confirm(`Hide ${a.name} (${dateOnly(a.date)}) from the calendar?`)) return;
+  setSyncing(true);
+  try { await graphFetch(`/sites/${siteId}/lists/${holidaysListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: a.name, Date: a.date, Type: a.type, Action: "Hide" } }) }); await holidaysReload("Hidden ✓"); }
+  catch (err) { holidayErr(err, true); }
+}
+async function restoreAutoHoliday(itemId) {
+  if (!canEditHolidays()) return;
+  setSyncing(true);
+  try { await graphFetch(`/sites/${siteId}/lists/${holidaysListId}/items/${itemId}`, { method: "DELETE" }); await holidaysReload("Restored ✓"); }
+  catch (err) { holidayErr(err, false); }
+}
+async function deleteHolidayItem(itemId) {
+  if (!canEditHolidays()) return;
+  const h = holidayOverrides.find(x => x.itemId === itemId);
+  if (!h || !confirm(`Delete ${h.name} (${dateOnly(h.date)})?`)) return;
+  setSyncing(true);
+  try { await graphFetch(`/sites/${siteId}/lists/${holidaysListId}/items/${itemId}`, { method: "DELETE" }); await holidaysReload("Deleted ✓"); }
+  catch (err) { holidayErr(err, false); }
 }
 function canEditEmergencyContacts() { return !!(emergencyListId && (isPermissionAdmin || canAccessHR || isHeadOfOps(myEmployeeRecord()))); }
 function renderEmergencyContactsPlaceholder() { return renderEmergencyContacts(); } // kept for the old name
