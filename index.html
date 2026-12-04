@@ -1138,7 +1138,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-03-21";
+const BUILD_ID = "2026-12-04-22";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -15412,13 +15412,21 @@ function renderHRModal() {
 // There's no per-person reporting-line data, so this draws one shared trunk line per level
 // transition (like the main company org chart) rather than a personalized tree.
 function renderTeamOrgChart(members) {
-  const groups = {};
-  members.forEach(m => { (groups[m.position || "—"] = groups[m.position || "—"] || []).push(m); });
-  const present = Object.keys(groups);
-  const ranked = CONFIG.positionRank.filter(p => groups[p]);
-  const unranked = present.filter(p => !CONFIG.positionRank.includes(p)).sort((a, b) => a.localeCompare(b));
-  const positions = [...ranked, ...unranked];
-  const levels = positions.map(p => groups[p].slice().sort((a, b) => (a.hireDate || "9999-99-99").localeCompare(b.hireDate || "9999-99-99")));
+  // Chart-only levels for Admin-side titles (these are deliberately not in CONFIG.positionRank, so this changes
+  // no permission or seniority rule): titles in the same inner list share one line, lists go top to bottom.
+  const ADMIN_CHART_LEVELS = [["CEO"], ["Head of Operations"], ["HR/Admin Manager", "CXQA Manager", "IT Lead"], ["HR Associate", "IT Associate", "Nurse"]];
+  const byLevel = new Map(); // level label -> { sort, members, positions }
+  members.forEach(m => {
+    const pos = m.position || "—";
+    const ri = CONFIG.positionRank.indexOf(pos), ai = ADMIN_CHART_LEVELS.findIndex(l => l.includes(pos));
+    const key = ri !== -1 ? "r" + ri : ai !== -1 ? "a" + ai : "u" + pos;
+    const sort = ri !== -1 ? ri : ai !== -1 ? 100 + ai : 1000;
+    if (!byLevel.has(key)) byLevel.set(key, { sort, name: pos, members: [], positions: new Set() });
+    const g = byLevel.get(key); g.members.push(m); g.positions.add(pos);
+  });
+  const ordered = [...byLevel.values()].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
+  const positions = ordered.map(g => [...g.positions].join(" / "));
+  const levels = ordered.map(g => g.members.slice().sort((a, b) => (a.hireDate || "9999-99-99").localeCompare(b.hireDate || "9999-99-99")));
 
   // Wide modal; a position with more people than fit on one line wraps onto 2-3 lines INSIDE a labelled band,
   // so it is still obvious they share the same position.
