@@ -493,6 +493,10 @@
   .ts-hd b { font-size: 16px; font-weight: 700; }
   .ts-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; background: color-mix(in srgb, var(--c) 16%, transparent); }
   .ts-n { margin-left: auto; font-size: 30px; font-weight: 800; line-height: 1; color: var(--c); }
+  .hol-acts { opacity: 0; transition: opacity .12s; }
+  .hol-row:hover .hol-acts, .hol-row:focus-within .hol-acts { opacity: 1; }
+  @media (hover: none) { .hol-acts { opacity: 1; } }
+  .ts-n.zero { color: var(--text3); }
   .ts-it { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin: 0 -10px; border-radius: 10px; color: var(--text2); cursor: pointer; }
   .ts-it:hover { background: var(--surface2); color: var(--text); }
   .ts-t { flex: 1; min-width: 0; font-size: 13px; line-height: 1.3; }
@@ -565,7 +569,15 @@
   .sub-tabs-wrapper { display: flex; align-items: center; gap: 12px; }
   .sub-tabs-wrapper > .tabs { flex: 1; min-width: 0; margin: 0; max-width: none; overflow-x: auto; scrollbar-width: none; }
   .sub-actions { display: flex; gap: 8px; flex: none; }
-  @media (max-width: 1000px) { .qs-btn { min-width: 0; } .qs-btn span, .qs-btn kbd { display: none; } }
+  @media (max-width: 1200px) { .qs-btn { min-width: 0; } .qs-btn span, .qs-btn kbd { display: none; } }
+  /* Tablet / small laptop: keep logo + actions on ONE row; the title block shrinks with an ellipsis instead of wrapping the header. */
+  @media (min-width: 701px) and (max-width: 1200px) {
+    .header-inner { flex-wrap: nowrap; }
+    .logo { flex: 1 1 0; min-width: 0; }
+    .logo-text { min-width: 0; }
+    .logo-text h1, .logo-text p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .header-actions { flex: none; }
+  }
   .qs-ov { position: fixed; inset: 0; background: rgba(5,7,12,.62); z-index: 800; display: none; align-items: flex-start; justify-content: center; padding-top: 12vh; }
   .qs-ov.open { display: flex; }
   .qs-pal { width: min(640px, 92vw); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 30px 80px -20px rgba(0,0,0,.7); overflow: hidden; }
@@ -1138,7 +1150,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-04-23";
+const BUILD_ID = "2026-12-04-24";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -7379,6 +7391,7 @@ function autoHolidayList(year) { // the 15 holidays whose dates the portal works
   add(new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() - 1), "Black Saturday", "Special");
   return out;
 }
+function holDate(ymd) { const d = new Date(String(ymd).slice(0, 10) + "T00:00:00"); if (isNaN(d)) return String(ymd); return d.toLocaleDateString("en-US", d.getFullYear() === new Date().getFullYear() ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" }); }
 const holKey = (date, name) => date + "|" + String(name || "").trim().toLowerCase();
 function holidaysForYear(year) {
   if (holidayYearCache[year]) return holidayYearCache[year];
@@ -12849,7 +12862,7 @@ function renderWorkHub() {
     return `<div class="hub-ban"><span class="hub-bi"><svg class='i ei'><use href='#i-bell'/></svg></span><div class="hub-grow"><b>${escapeHtml(r.fromName || "Someone")} asked you to move this along</b><div class="hub-s">${escapeHtml(r.title)} · ${escapeHtml(dateOnly(r.created) || "")}</div></div><button class="btn btn-secondary btn-sm" onclick="hubDismissReminder('${jsAttrEscape(r.itemId)}')">Dismiss</button>${c ? `<button class="btn btn-primary btn-sm" onclick="${c}">Open</button>` : ""}</div>`; }).join("");
   const myWork = `<div class="hub-sums">${hubSum(needs.length, "need you", needs.length ? "hot" : "")}${hubSum(deadlines.length, "due this week")}${hubSum(waiting.length, "waiting on others")}${hubSum(overdue, "overdue", overdue ? "red" : "")}</div>
     ${remHtml}
-    <div class="hub-grid">${hubCard(`Needs my action<span style="flex:1;"></span><span class="hub-cnt">${needs.length}</span>`, "Documents to approve, reviews, signatures and deadlines. The Approvals count in your menu is part of this list.", needsHtml)}
+    <div class="hub-grid">${hubCard(`Needs my action<span style="flex:1;"></span><span class="hub-cnt${needs.length ? "" : " g"}">${needs.length}</span>`, "Documents to approve, reviews, signatures and deadlines. The Approvals count in your menu is part of this list.", needsHtml)}
     ${hubCard(`Waiting for others<span style="flex:1;"></span><span class="hub-cnt g">${waiting.length}</span>`, "Things you sent and where they are now.", waitHtml)}</div>`;
   let company = "";
   if (canCo) {
@@ -12861,7 +12874,7 @@ function renderWorkHub() {
   return `<div style="max-width:none; margin:0 auto;">
     <h2 style="margin:4px 0 4px;">Work Hub</h2>
     ${canCo && tab === "co" ? `<div class="u-cap-12" style="margin-bottom:14px;">${escapeHtml(heading)}</div>` : `<div style="margin-bottom:10px;"></div>`}
-    ${canCo ? `<div class="hub-tabs" role="tablist"><button role="tab" aria-selected="${tab === "my"}" onclick="hubSetTab('my')"><svg class='i ei'><use href='#i-inbox'/></svg> My work <span class="hub-cnt">${needs.length}</span></button><button role="tab" aria-selected="${tab === "co"}" onclick="hubSetTab('co')"><svg class='i ei'><use href='#i-chart'/></svg> ${coLabel} <span class="hub-cnt g">${wsTableRows().filter(r => !r.done).length} open</span></button></div>` : ""}
+    ${canCo ? `<div class="hub-tabs" role="tablist"><button role="tab" aria-selected="${tab === "my"}" onclick="hubSetTab('my')"><svg class='i ei'><use href='#i-inbox'/></svg> My work <span class="hub-cnt${needs.length ? "" : " g"}">${needs.length}</span></button><button role="tab" aria-selected="${tab === "co"}" onclick="hubSetTab('co')"><svg class='i ei'><use href='#i-chart'/></svg> ${coLabel} <span class="hub-cnt g">${wsTableRows().filter(r => !r.done).length} open</span></button></div>` : ""}
     ${tab === "co" && canCo ? company : myWork}
   </div>`;
 }
@@ -18009,15 +18022,27 @@ function mySchedLeaveHtml(me) {
 function mySchedWeekHtml() {
   const now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay()); // Sunday-first, same as the calendar
   const todayYmd = toLocalYMD(now), parts = []; let total = 0;
+  const days = [];
   for (let i = 0; i < 7; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), ymd = toLocalYMD(d);
     let evs = []; try { evs = calendarEventsFor(ymd) || []; } catch (e) { evs = []; }
-    total += evs.length;
-    if (!evs.length) continue;
+    days.push({ d, ymd, evs: evs.map(e => ({ e, key: (e.type || "task") + "|" + e.title, until: null, skip: false })) });
+  }
+  // An event that runs on consecutive days is shown once, on its first day, with "through <day>".
+  for (let i = 0; i < 7; i++) days[i].evs.forEach(x => {
+    if (x.skip) return;
+    let j = i;
+    while (j + 1 < 7) { const nx = days[j + 1].evs.find(y => !y.skip && y.key === x.key); if (!nx) break; nx.skip = true; j++; }
+    if (j > i) x.until = days[j].d;
+  });
+  days.forEach(({ d, ymd, evs }) => {
+    const shown = evs.filter(x => !x.skip);
+    total += shown.length;
+    if (!shown.length) return;
     parts.push(`<div style="padding:6px 0; border-top:1px solid var(--border);">
       <div style="font-size:11.5px; font-weight:700; color:${ymd === todayYmd ? "var(--accent)" : "var(--text2)"}; margin-bottom:3px;">${d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}${ymd === todayYmd ? " · Today" : ""}</div>
-      ${evs.map(e => `<div class="cal-ev cal-ev-${escapeAttr(e.type || "task")}" title="${escapeAttr(e.title)}" ${e.onclick ? `onclick="${e.onclick}"` : ""} style="${e.onclick ? "cursor:pointer;" : ""} white-space:normal; margin-bottom:3px;">${escapeHtml(e.title)}</div>`).join("")}</div>`);
-  }
+      ${shown.map(({ e, until }) => `<div class="cal-ev cal-ev-${escapeAttr(e.type || "task")}" title="${escapeAttr(e.title)}" ${e.onclick ? `onclick="${e.onclick}"` : ""} style="${e.onclick ? "cursor:pointer;" : ""} white-space:normal; margin-bottom:3px;">${escapeHtml(e.title)}${until ? ` <span style="font-weight:500; opacity:.75;">&middot; through ${until.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span>` : ""}</div>`).join("")}</div>`);
+  });
   const range = `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
   return { range, html: total ? parts.join("") : `<div style="font-size:12.5px; color:var(--text3);">Nothing on the calendar this week.</div>` };
 }
@@ -18078,22 +18103,17 @@ function renderMyWeekList(items, emptyLabel) {
   </div>`;
 }
 function renderMyTasksOfWeek() {
-  const needs = hubNeedsAction();
-  const due = needs.filter(r => r.level === "due").length;
+  // The To do / To review boxes under the greeting already show what needs me; this is just the way into the Work Hub.
   const stuck = hubCanSeeStuck() ? hubVisibleStuck().length : 0;
   const rem = hubMyReminders().length;
-  const tile = (n, label, color) => `<div onclick="switchSection('hub')" style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:10px 14px;">
-      <span style="font-size:13px; font-weight:600;">${escapeHtml(label)}</span><span style="font-size:18px; font-weight:800; color:${color};">${n}</span></div>`;
-  return `<div class="welcome-card">
-    <div class="welcome-card-header"><h2>My Tasks of the Week</h2></div>
-    <div style="font-size:12px; color:var(--text3); margin: 2px 0 14px;">Everything is in the Work Hub \u2014 click any row to open it.</div>
-    <div style="display:flex; flex-direction:column; gap:10px;">
-      ${tile(needs.length, "Needs my action", "var(--accent)")}
-      ${tile(due, "Due today / overdue", "var(--red, #ef4444)")}
-      ${hubCanSeeStuck() ? tile(stuck, "Stuck in approval", stuck ? "var(--yellow)" : "var(--green)") : ""}
-      ${rem ? tile(rem, "Reminders for me", "var(--accent)") : ""}
+  const bits = [];
+  if (stuck) bits.push(`${stuck} stuck in approval`);
+  if (rem) bits.push(`${rem} reminder${rem === 1 ? "" : "s"} for me`);
+  return `<div class="welcome-card" style="padding-top:12px; padding-bottom:12px;">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+      <div style="font-size:13px; color:var(--text2);"><b style="color:var(--text);">My Tasks of the Week</b>${bits.length ? ` &middot; ${escapeHtml(bits.join(" · "))}` : ""}</div>
+      <button class="btn btn-secondary btn-sm" onclick="switchSection('hub')">Open Work Hub</button>
     </div>
-    <button class="btn btn-primary btn-sm" style="margin-top:12px;" onclick="switchSection('hub')">Open Work Hub</button>
   </div>`;
 }
 
@@ -18510,7 +18530,7 @@ function renderEliteNewsHolidays() {
     ${holidays.length ? `<div class="u-stack-6">
       ${holidays.map(h => `<div style="display:flex; justify-content:space-between; align-items:center; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:8px 12px;">
         <span style="font-size:13px;">${escapeHtml(h.name)}</span>
-        <span class="u-small">${escapeHtml(dateOnly(h.date))}</span>
+        <span class="u-small">${escapeHtml(holDate(h.date))}</span>
       </div>`).join("")}
     </div>` : `<div class="u-cap-12">No holidays in the next 30 days.</div>`}
   </div>`;
@@ -18702,11 +18722,11 @@ function renderHolidayManager(box) {
       ? `<button class="btn btn-secondary btn-sm" onclick="openHolidayForm('${r.itemId}')">Edit</button><button class="btn btn-secondary btn-sm" onclick="deleteHolidayItem('${r.itemId}')">Delete</button>`
       : hidden ? `<button class="btn btn-secondary btn-sm" onclick="restoreAutoHoliday('${r.hideItem.itemId}')">Restore</button>`
       : `<button class="btn btn-secondary btn-sm" onclick="openHolidayForm(null, '${k}')">Change date</button><button class="btn btn-secondary btn-sm" onclick="hideAutoHoliday('${k}')">Hide</button>`;
-    return `<div style="display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border); ${hidden ? "opacity:.5;" : ""}">
-      <span class="u-small" style="width:96px; flex:none;">${escapeHtml(dateOnly(r.date))}</span>
+    return `<div class="hol-row" style="display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border); ${hidden ? "opacity:.5;" : ""}">
+      <span class="u-small" style="width:96px; flex:none;">${escapeHtml(holDate(r.date))}</span>
       <div style="flex:1; min-width:0; font-size:13px; ${hidden ? "text-decoration:line-through;" : ""}">${escapeHtml(r.name)} <span class="u-small">${escapeHtml(r.type || "")}</span></div>
       ${r.source === "added" ? badge("Added", "background:var(--accent-soft); color:var(--accent);") : badge(hidden ? "Hidden" : "Auto", "background:var(--surface2); color:var(--text3); border:1px solid var(--border);")}
-      <div style="display:flex; gap:6px; flex:none;">${acts}</div>
+      <div class="hol-acts" style="display:flex; gap:6px; flex:none;">${acts}</div>
     </div>`;
   }).join("");
   const yb = (yy) => `<button class="btn ${yy === y ? "btn-primary" : "btn-secondary"} btn-sm" onclick="openHolidayManager(${yy})">${yy}</button>`;
@@ -18726,7 +18746,7 @@ function renderHolidayForm(box) {
   const y = hrView.year;
   let name = "", date = "", type = "Special", title = "Add holiday", note = "";
   if (hrView.itemId) { const h = holidayOverrides.find(x => x.itemId === hrView.itemId); if (h) { name = h.name; date = h.date; type = h.type; title = "Edit holiday"; } }
-  else if (hrView.autoKey) { const a = autoHolidayList(y).find(x => x.date + "|" + x.name === hrView.autoKey); if (a) { name = a.name; date = a.date; type = a.type; title = "Change date"; note = `<div class="u-small" style="margin-bottom:10px;">The automatic date (${escapeHtml(dateOnly(a.date))}) is hidden for ${y} and the new date is added instead.</div>`; } }
+  else if (hrView.autoKey) { const a = autoHolidayList(y).find(x => x.date + "|" + x.name === hrView.autoKey); if (a) { name = a.name; date = a.date; type = a.type; title = "Change date"; note = `<div class="u-small" style="margin-bottom:10px;">The automatic date (${escapeHtml(holDate(a.date))}) is hidden for ${y} and the new date is added instead.</div>`; } }
   else date = y + "-01-01";
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; margin-bottom:12px;"><h3 class="u-mb-2">${title}</h3><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
@@ -18771,7 +18791,7 @@ async function submitHolidayForm() {
 async function hideAutoHoliday(key) {
   if (!canEditHolidays()) return;
   const a = autoHolidayList(hrView.year).find(x => x.date + "|" + x.name === key);
-  if (!a || !confirm(`Hide ${a.name} (${dateOnly(a.date)}) from the calendar?`)) return;
+  if (!a || !confirm(`Hide ${a.name} (${holDate(a.date)}) from the calendar?`)) return;
   setSyncing(true);
   try { await graphFetch(`/sites/${siteId}/lists/${holidaysListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: a.name, Date: a.date, Type: a.type, Action: "Hide" } }) }); await holidaysReload("Hidden ✓"); }
   catch (err) { holidayErr(err, true); }
@@ -18785,7 +18805,7 @@ async function restoreAutoHoliday(itemId) {
 async function deleteHolidayItem(itemId) {
   if (!canEditHolidays()) return;
   const h = holidayOverrides.find(x => x.itemId === itemId);
-  if (!h || !confirm(`Delete ${h.name} (${dateOnly(h.date)})?`)) return;
+  if (!h || !confirm(`Delete ${h.name} (${holDate(h.date)})?`)) return;
   setSyncing(true);
   try { await graphFetch(`/sites/${siteId}/lists/${holidaysListId}/items/${itemId}`, { method: "DELETE" }); await holidaysReload("Deleted ✓"); }
   catch (err) { holidayErr(err, false); }
@@ -18961,7 +18981,7 @@ function todayStripBox(title, icon, color, rows, emptyText, moreClick) {
     ? rows.slice(0, MAX).map(r => `<div class="ts-it" ${r.click ? `onclick="${r.click}"` : ""}><span class="ts-t">${escapeHtml(r.title)}${r.sub ? `<small>${escapeHtml(r.sub)}</small>` : ""}</span>${r.level === "due" ? `<em class="ts-chip">Due</em>` : r.level === "d1" ? `<em class="ts-chip">Tomorrow</em>` : ""}<span class="ts-a">Open &rarr;</span></div>`).join("")
       + (rows.length > MAX ? `<div class="ts-more" onclick="${moreClick}">+ ${rows.length - MAX} more &rarr;</div>` : "")
     : `<div class="ts-clear">&#10003; ${escapeHtml(emptyText)}</div>`;
-  return `<div class="ts-box" style="--c:${color};"><div class="ts-hd"><span class="ts-ico">${icon}</span><b>${escapeHtml(title)}</b><span class="ts-n">${rows.length}</span></div>${body}</div>`;
+  return `<div class="ts-box" style="--c:${color};"><div class="ts-hd"><span class="ts-ico">${icon}</span><b>${escapeHtml(title)}</b><span class="ts-n${rows.length ? "" : " zero"}">${rows.length}</span></div>${body}</div>`;
 }
 function renderTodayStrip() {
   let rows = [];
