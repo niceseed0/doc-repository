@@ -595,6 +595,8 @@
   .mt-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 14px; align-items: start; }
   .mt-grid.solo { grid-template-columns: 1fr; }
   .mt-side { display: flex; flex-direction: column; gap: 14px; }
+  .mt-settings .req-card { max-width: 100%; box-sizing: border-box; }
+  @media (max-width: 760px) { .mt-settings .req-card { width: auto !important; flex: 1 1 100% !important; } }
   .mt-side > .req-card { width: auto !important; max-width: none !important; flex: none !important; }
   @media (max-width: 1100px) { .mt-grid { grid-template-columns: 1fr; } }
   .dc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
@@ -856,7 +858,7 @@
   .ol-tm { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--border); cursor: pointer; font-weight: 600; font-size: 13.5px; } .ol-tm.ind { padding-left: 30px; }
   .ol-pp:hover, .ol-tm:hover { background: var(--surface2); }
   .ol-ti { margin-left: auto; color: var(--text3); display: grid; }
-  @media (max-width: 760px) { .org-desktop { display: none; } .org-list { display: block; } }
+  @media (max-width: 1000px) { .org-desktop { display: none; } .org-list { display: block; } }
 
   /* ===== Forms & dialogs redesign (BUILD -17): fields inside pop-ups get the same style as page fields ===== */
   .modal { color-scheme: dark; } html[data-theme="light"] .modal { color-scheme: light; }
@@ -1150,7 +1152,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-04-26";
+const BUILD_ID = "2026-12-04-27";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -18034,7 +18036,8 @@ function mySchedWeekHtml() {
     if (x.skip) return;
     let j = i;
     while (j + 1 < 7) { const nx = days[j + 1].evs.find(y => !y.skip && y.key === x.key); if (!nx) break; nx.skip = true; j++; }
-    if (j > i) x.until = days[j].d;
+    if (x.e.endDate && x.e.endDate > days[i].ymd) x.until = new Date(x.e.endDate.slice(0, 10) + "T00:00:00"); // the event's real last day, even if it runs past this week
+    else if (j > i) { if (j === 6) x.cont = true; else x.until = days[j].d; } // no end date on record: say "continues" instead of a made-up end
   });
   days.forEach(({ d, ymd, evs }) => {
     const shown = evs.filter(x => !x.skip);
@@ -18042,7 +18045,7 @@ function mySchedWeekHtml() {
     if (!shown.length) return;
     parts.push(`<div style="padding:6px 0; border-top:1px solid var(--border);">
       <div style="font-size:11.5px; font-weight:700; color:${ymd === todayYmd ? "var(--accent)" : "var(--text2)"}; margin-bottom:3px;">${d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}${ymd === todayYmd ? " · Today" : ""}</div>
-      ${shown.map(({ e, until }) => `<div class="cal-ev cal-ev-${escapeAttr(e.type || "task")}" title="${escapeAttr(e.title)}" ${e.onclick ? `onclick="${e.onclick}"` : ""} style="${e.onclick ? "cursor:pointer;" : ""} white-space:normal; margin-bottom:3px;">${escapeHtml(e.title)}${until ? ` <span style="font-weight:500; opacity:.75;">&middot; through ${until.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span>` : ""}</div>`).join("")}</div>`);
+      ${shown.map(({ e, until, cont }) => `<div class="cal-ev cal-ev-${escapeAttr(e.type || "task")}" title="${escapeAttr(e.title)}" ${e.onclick ? `onclick="${e.onclick}"` : ""} style="${e.onclick ? "cursor:pointer;" : ""} white-space:normal; margin-bottom:3px;">${escapeHtml(e.title)}${until ? ` <span style="font-weight:500; opacity:.75;">&middot; through ${until.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span>` : cont ? ` <span style="font-weight:500; opacity:.75;">&middot; continues</span>` : ""}</div>`).join("")}</div>`);
   });
   const range = `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
   return { range, html: total ? parts.join("") : `<div style="font-size:12.5px; color:var(--text3);">Nothing on the calendar this week.</div>` };
@@ -18335,7 +18338,7 @@ function ceDateLabel(e) {
 }
 function ceCalendarEvents(ymd) {
   return companyEvents.filter(e => e.date <= ymd && ymd <= (e.endDate || e.date))
-    .map(e => ({ title: `🎉 ${e.title}`, type: "event", onclick: `openCompanyEventDetail('${e.itemId}')` }));
+    .map(e => ({ title: `🎉 ${e.title}`, type: "event", endDate: e.endDate || "", onclick: `openCompanyEventDetail('${e.itemId}')` }));
 }
 function renderEliteNewsEvents() {
   if (!companyEventsListId) {
