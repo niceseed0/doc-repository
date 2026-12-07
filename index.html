@@ -1152,7 +1152,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-04-27";
+const BUILD_ID = "2026-12-07-28";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -10442,6 +10442,136 @@ function qfBarHtml(r, started) {
 }
 
 // ── navigation ───────────────────────────────────────────────────────────────
+// ── Quarterly feedback: Raw Data export (.xlsx, one sheet per team) ───────────────────────────────
+// Built without any library (no new script sources): a tiny XLSX writer (zip "store" + SpreadsheetML).
+const QF_XLSX = (() => {
+  const enc = new TextEncoder();
+  const crcTable = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = u8 => { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const esc = v => String(v == null ? "" : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const colName = i => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  // cell = string | number | { v, f (formula), s (style id) }
+  function sheetXml(sh) {
+    const rows = sh.rows.map((row, r) => {
+      const cells = row.map((c, i) => {
+        if (c == null || c === "") return "";
+        const o = (typeof c === "object") ? c : { v: c };
+        const ref = colName(i) + (r + 1), s = o.s != null ? o.s : (typeof o.v === "number" ? 0 : 2);
+        if (o.f) return `<c r="${ref}" s="${s}"><f>${esc(o.f)}</f>${typeof o.v === "number" ? `<v>${o.v}</v>` : ""}</c>`;
+        if (typeof o.v === "number") return `<c r="${ref}" s="${s}"><v>${o.v}</v></c>`;
+        return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${esc(o.v)}</t></is></c>`;
+      }).join("");
+      return `<row r="${r + 1}">${cells}</row>`;
+    }).join("");
+    const cols = sh.widths ? `<cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` : "";
+    const hdr = sh.headerRow || 0;
+    const pane = hdr ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${hdr}" topLeftCell="A${hdr + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` : "";
+    const last = sh.rows.reduce((m, r) => Math.max(m, r.length), 1);
+    const af = hdr && sh.rows.length > hdr ? `<autoFilter ref="A${hdr}:${colName(last - 1)}${sh.rows.length}"/>` : "";
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${pane}${cols}<sheetData>${rows}</sheetData>${af}</worksheet>`;
+  }
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts>
+<fonts count="4"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="14"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F2937"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F4F6"/></patternFill></fill></fills>
+<borders count="2"><border/><border><left style="thin"><color rgb="FFD1D5DB"/></left><right style="thin"><color rgb="FFD1D5DB"/></right><top style="thin"><color rgb="FFD1D5DB"/></top><bottom style="thin"><color rgb="FFD1D5DB"/></bottom></border></borders>
+<cellStyleXfs count="1"><xf/></cellStyleXfs>
+<cellXfs count="7">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="top"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="center" vertical="top"/></xf>
+<xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="164" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="top"/></xf>
+</cellXfs></styleSheet>`;
+  function zip(files) { // files: [{ name, data(Uint8Array) }] — stored, no compression
+    const parts = [], central = []; let offset = 0;
+    const u16 = n => [n & 255, (n >> 8) & 255], u32 = n => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+    const d = new Date(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    files.forEach(f => {
+      const name = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
+      const local = new Uint8Array([0x50, 0x4B, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(time), ...u16(date), ...u32(crc), ...u32(size), ...u32(size), ...u16(name.length), ...u16(0)]);
+      parts.push(local, name, f.data);
+      central.push(new Uint8Array([0x50, 0x4B, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(time), ...u16(date), ...u32(crc), ...u32(size), ...u32(size), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), name);
+      offset += local.length + name.length + size;
+    });
+    const cdSize = central.reduce((n, p) => n + p.length, 0);
+    const end = new Uint8Array([0x50, 0x4B, 5, 6, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(offset), ...u16(0)]);
+    return new Blob([...parts, ...central, end], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  function build(sheets) { // sheets: [{ name, rows, widths, headerRow }]
+    const f = (name, text) => ({ name, data: enc.encode(text) });
+    const files = [
+      f("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`),
+      f("_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
+      f("xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`),
+      f("xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
+      f("xl/styles.xml", styles),
+      ...sheets.map((s, i) => f(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)))
+    ];
+    return zip(files);
+  }
+  return { build };
+})();
+
+function qfExportWorkbook(year, q) {
+  const ord = ["1st", "2nd", "3rd", "4th"][q - 1];
+  const pq = q === 1 ? 4 : q - 1, py = q === 1 ? year - 1 : year;
+  const recs = quarterlyFeedback.filter(f => f.quarter === q && f.year === year);
+  const prevRecs = quarterlyFeedback.filter(f => f.quarter === pq && f.year === py);
+  const avg = list => { const v = list.map(f => f.satisfactionRating).filter(x => typeof x === "number" && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const evaluatees = employees.filter(qfIsEvaluatee);
+  const teamOf = e => e.team || "(No team)";
+  const teams = new Map(); // team -> { cluster }
+  evaluatees.forEach(e => { const t = teamOf(e); if (!teams.has(t)) teams.set(t, { cluster: e.cluster || "" }); });
+  recs.forEach(f => { const t = f.team || "(No team)"; if (!teams.has(t)) teams.set(t, { cluster: f.cluster || "" }); });
+  const names = new Set(["Summary", "Not submitted"]);
+  const sheetName = t => { let base = String(t).replace(/[\\\/\?\*\[\]:]/g, " ").trim().slice(0, 28) || "Team", n = base, i = 2; while (names.has(n.toLowerCase()) || names.has(n)) n = base.slice(0, 26) + " " + i++; names.add(n); return n; };
+  const H = s => ({ v: s, s: 1 });
+  const teamHeader = ["Session Date", "Facilitator", "Agent name / Position", "Date Hired", "Last Salary Increase Date", "Recommendation / If None - Reason", "Employee Feedback", "Employee Satisfaction Rating (1-5)", "Facilitator's Feedback", "Willing to Take on More Responsibility?", "Cluster"];
+  const teamSheets = [], summary = [];
+  const sortedTeams = Array.from(teams.entries()).sort((a, b) => String(a[1].cluster).localeCompare(String(b[1].cluster)) || a[0].localeCompare(b[0]));
+  sortedTeams.forEach(([t, info]) => {
+    const rows = recs.filter(f => (f.team || "(No team)") === t).sort((a, b) => (a.sessionDate || "").localeCompare(b.sessionDate || "") || a.employeeName.localeCompare(b.employeeName));
+    const name = sheetName(t);
+    const body = rows.map(f => [f.sessionDate ? dateOnly(f.sessionDate) : "", f.facilitatorName || f.facilitatedBy, `${f.employeeName}${f.position ? " — " + f.position : ""}`, f.dateHired ? dateOnly(f.dateHired) : "", f.lastSalaryIncreaseDate ? dateOnly(f.lastSalaryIncreaseDate) : "",
+      f.recommendation === "No Recommendation" ? ("None" + (f.recommendationReason ? " — " + f.recommendationReason : "")) : (f.recommendation + (f.recommendationReason ? " — " + f.recommendationReason : "")),
+      f.employeeFeedback, typeof f.satisfactionRating === "number" ? { v: f.satisfactionRating, s: 4 } : "", f.facilitatorFeedback, f.willingMoreResponsibility, f.cluster || info.cluster]);
+    teamSheets.push({ name, headerRow: 4, widths: [12, 20, 28, 12, 14, 30, 70, 14, 70, 16, 18],
+      rows: [[{ v: `${ord} Quarter Employee Review ${year} — ${t}`, s: 3 }], [], [], teamHeader.map(H), ...body] });
+    const eligible = evaluatees.filter(e => teamOf(e) === t);
+    const a = avg(rows), pa = avg(prevRecs.filter(f => (f.team || "(No team)") === t));
+    const rowNo = summary.length + 5; // header on row 4
+    const last = body.length + 4;
+    summary.push([{ v: info.cluster || "", s: 0 }, { v: t, s: 0 }, { v: eligible.length, s: 0 }, { v: rows.length, s: 0 },
+      rows.length ? { v: a == null ? "" : a, s: 4, f: body.length ? `IFERROR(AVERAGE('${name}'!H5:H${last}),"")` : undefined } : "N/A — not submitted",
+      pa == null ? "" : { v: pa, s: 4 },
+      a != null && pa != null ? { v: Math.round((a - pa) * 100) / 100, s: 4, f: `E${rowNo}-F${rowNo}` } : ""]);
+  });
+  const all = avg(recs), pall = avg(prevRecs);
+  const dataRows = summary.length;
+  const total = [{ v: "Company", s: 5 }, { v: "All teams", s: 5 }, { v: evaluatees.length, s: 5, f: dataRows ? `SUM(C5:C${4 + dataRows})` : undefined }, { v: recs.length, s: 5, f: dataRows ? `SUM(D5:D${4 + dataRows})` : undefined },
+    all == null ? "" : { v: all, s: 6 }, pall == null ? "" : { v: pall, s: 6 }, all != null && pall != null ? { v: Math.round((all - pall) * 100) / 100, s: 6 } : ""];
+  const summarySheet = { name: "Summary", headerRow: 4, widths: [22, 26, 12, 12, 22, 20, 12],
+    rows: [[{ v: `${ord} Quarter Employee Review ${year} — Summary`, s: 3 }], [{ v: `Compared with Q${pq} ${py}. Company average is the average of every individual rating (not of the team averages).`, s: 0 }], [],
+      ["Cluster", "Team", "People to review", "Sessions written", `Avg satisfaction Q${q}`, `Avg satisfaction Q${pq}`, "Change"].map(H), ...summary, total] };
+  const missing = evaluatees.filter(e => !recs.some(f => String(f.employeeId) === String(e.id))).sort((a, b) => String(a.cluster || "").localeCompare(String(b.cluster || "")) || teamOf(a).localeCompare(teamOf(b)) || String(a.name).localeCompare(String(b.name)));
+  const missingSheet = { name: "Not submitted", headerRow: 4, widths: [22, 26, 30, 28],
+    rows: [[{ v: `Not yet written — Q${q} ${year}`, s: 3 }], [], [], ["Cluster", "Team", "Name", "Position"].map(H), ...missing.map(e => [e.cluster || "", teamOf(e), e.name, e.position || ""])] };
+  return { blob: QF_XLSX.build([summarySheet, ...teamSheets, missingSheet]), filename: `ELITE_${ord}_Quarterly_Employee_Review_${year}.xlsx`, sessions: recs.length, missing: missing.length };
+}
+function qfExportRaw(year, q) {
+  if (!canViewAllQuarterlyFeedback()) return;
+  try {
+    const r = qfExportWorkbook(year, q);
+    if (!r.sessions) { toast(`There is no Q${q} ${year} feedback to export yet.`, "error"); return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(r.blob); a.download = r.filename;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`Exported ${r.sessions} session${r.sessions === 1 ? "" : "s"}${r.missing ? ` · ${r.missing} not written yet (see “Not submitted”)` : ""}`, "success");
+  } catch (e) { console.error(e); toast("Could not create the file: " + e.message, "error"); }
+}
+
 function openQfBoard() {
   if (!quarterlyFeedbackListId || !canWriteQuarterlyFeedback()) return;
   const now = new Date();
@@ -12799,7 +12929,7 @@ function hubProgressSection() {
   const dueCls = finished ? "n" : P.left < 0 ? "red" : P.left <= 7 ? "yel" : "n";
   return hubCard(`Q${P.q} progress<span style="flex:1;"></span><span class="hub-chip ${dueCls}">${dueTxt}</span>`,
     `Who has written their ${P.kind === "qr" ? "recommendation" : "feedback"} for ${P.y}. Teams with the most missing come first.`,
-    `<div class="hub-tools" style="padding-bottom:6px;"><div class="seg">${btn("qf", "Quarterly Feedback")}${btn("qr", "Quarterly Recommendation")}</div><div class="seg">${[1, 2, 3, 4].map(qbtn).join("")}</div></div>
+    `<div class="hub-tools" style="padding-bottom:6px;"><div class="seg">${btn("qf", "Quarterly Feedback")}${btn("qr", "Quarterly Recommendation")}</div><div class="seg">${[1, 2, 3, 4].map(qbtn).join("")}</div>${canViewAllQuarterlyFeedback() ? `<span style="flex:1;"></span><button class="btn btn-secondary btn-sm" onclick="qfExportRaw(${P.y}, ${P.q})" title="One sheet per team, same columns as the review file">Export Q${P.q} raw data (.xlsx)</button>` : ""}</div>
      ${P.N ? `<div class="hub-ov"><div class="hub-ovt"><b>${P.D}/${P.N}</b><span>${pct}% written · ${P.N - P.D} missing</span></div>${hubBar(P.D, P.N, P.left, true)}</div>${html}` : `<div class="hub-hint">No one to show.</div>`}
      ${hubQrStages() ? `<div class="hub-pad" style="padding-top:8px;">${hubQrStages()}</div>` : ""}`);
 }
