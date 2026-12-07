@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-44";
+const BUILD_ID = "2026-12-07-45";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6975,21 +6975,47 @@ function recurringDuplicateRows() {
   });
   return extras;
 }
+let recCleanupBusy = false;
+function recCleanupSay(t) { const el = document.getElementById("recCleanupStatus"); if (el) el.textContent = t; }
+// Deletes many list items fast through the Graph $batch endpoint (20 per call) and retries anything Graph throttles.
+async function recBatchDelete(ids, onProgress) {
+  const base = `/sites/${siteId}/lists/${recurringTasksListId}/items/`;
+  let pending = ids.slice(), done = 0, failed = 0, round = 0;
+  while (pending.length && round < 200) {
+    round++;
+    const chunk = pending.splice(0, 20), retry = [];
+    let wait = 0;
+    try {
+      const res = await graphFetch("/$batch", { method: "POST", body: JSON.stringify({ requests: chunk.map((id, i) => ({ id: String(i), method: "DELETE", url: base + id })) }) });
+      (res.responses || []).forEach(r => {
+        const id = chunk[Number(r.id)];
+        if (r.status >= 200 && r.status < 300 || r.status === 404) done++;
+        else if (r.status === 429 || r.status === 503 || r.status === 504) { retry.push(id); wait = Math.max(wait, Number((r.headers || {})["Retry-After"] || 5)); }
+        else failed++;
+      });
+    } catch (e) { retry.push(...chunk); wait = 8; }
+    pending = retry.concat(pending);
+    if (wait) await new Promise(r => setTimeout(r, Math.min(wait, 60) * 1000));
+    if (onProgress) onProgress(done, failed, ids.length);
+  }
+  return { done, failed: failed + pending.length };
+}
 async function cleanupRecurringDuplicates() {
-  if (!isPermissionAdmin || !recurringTasksListId) return;
+  if (!isPermissionAdmin || !recurringTasksListId || recCleanupBusy) return;
+  recCleanupSay("Reading the list…");
   await loadRecurringTasks();
-  if (!recurringTasksLoadOk) { toast("Could not read the list — nothing was changed.", "error"); return; }
+  if (!recurringTasksLoadOk) { toast("Could not read the list — nothing was changed.", "error"); recCleanupSay(""); return; }
   const extras = recurringDuplicateRows();
   if (!extras.length) { toast("No duplicates found.", "success"); renderContent(); return; }
-  if (!confirm(`Delete ${extras.length} duplicate Open report row${extras.length === 1 ? "" : "s"}? For each team and period one row is kept (the submitted one if there is one). This cannot be undone.`)) return;
-  setSyncing(true);
-  let done = 0, failed = 0;
-  for (let i = 0; i < extras.length; i += 5) {
-    await Promise.all(extras.slice(i, i + 5).map(t => graphFetch(`/sites/${siteId}/lists/${recurringTasksListId}/items/${t.itemId}`, { method: "DELETE" }).then(() => { done++; }).catch(() => { failed++; })));
-  }
+  if (!confirm(`Delete ${extras.length} duplicate Open report row${extras.length === 1 ? "" : "s"}? For each team and period one row is kept (the submitted one if there is one). Deleted rows go to the SharePoint recycle bin. Keep this tab open until it finishes.`)) { recCleanupSay(""); return; }
+  recCleanupBusy = true; setSyncing(true);
+  let res = { done: 0, failed: 0 };
+  try {
+    res = await recBatchDelete(extras.map(t => t.itemId), (d, f, n) => recCleanupSay(`Deleting… ${d} / ${n}${f ? ` (${f} failed)` : ""}`));
+  } finally { recCleanupBusy = false; }
   await loadRecurringTasks();
-  setSyncing(false, !failed);
-  toast(failed ? `Deleted ${done}, ${failed} failed.` : `Deleted ${done} duplicate row${done === 1 ? "" : "s"}.`, failed ? "error" : "success");
+  setSyncing(false, !res.failed);
+  toast(res.failed ? `Deleted ${res.done}, ${res.failed} failed — run it again.` : `Deleted ${res.done} duplicate row${res.done === 1 ? "" : "s"}.`, res.failed ? "error" : "success");
   renderTabs(); renderContent();
 }
 function renderRecurringCleanupCard() {
@@ -6999,6 +7025,7 @@ function renderRecurringCleanupCard() {
     <div class="req-title"><span><svg class='i ei'><use href='#i-sliders'/></svg></span><span>Duplicate report rows</span></div>
     <div class="req-desc" style="margin-bottom:8px;">${n ? `<b>${n}</b> extra Open row${n === 1 ? "" : "s"} for the same team and period.` : "No duplicates."} Keeps the submitted row (or the oldest) for each team and period.</div>
     <button class="btn btn-secondary btn-sm" ${n ? "" : "disabled"} onclick="cleanupRecurringDuplicates()">Delete duplicates</button>
+    <div id="recCleanupStatus" style="font-size:11.5px; color:var(--text3); margin-top:8px;"></div>
   </div>`;
 }
 function renderReportsSettingsRow() {
