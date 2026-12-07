@@ -1152,7 +1152,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-32";
+const BUILD_ID = "2026-12-07-33";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -18185,17 +18185,25 @@ function mySchedWorkHtml(me) {
   const msgTpl = HOME_TEXT.workMessages[r.phase] || "";
   const msg = msgTpl.replace("{time}", r.detail || "");
   const todayDow = new Date().getDay();
-  const days = DOW_ORDER.map(d => {
-    const w = rec.weekly[d]; const isToday = d === todayDow;
-    return `<div style="text-align:center; padding:6px 2px; min-width:0; border-radius:8px; border:1px solid ${isToday ? "var(--accent)" : "var(--border)"}; background:${isToday ? "color-mix(in srgb, var(--accent) 12%, transparent)" : "transparent"};">
-      <div style="font-size:11px; color:var(--text2); font-weight:600;">${DOW_NAME[d].slice(0, 3)}</div>
-      <div style="font-size:11px; margin-top:2px; color:${w ? "var(--text)" : "var(--text3)"};">${w ? `${escapeHtml(fmt12(w.s))}<br>${escapeHtml(fmt12(w.e))}` : "Off"}</div></div>`;
+  const todayYmd = toLocalYMD(new Date()), monYmd = ymdAdd(todayYmd, -((todayDow + 6) % 7));
+  const excColor = x => x.off ? (x.label === "Sick Leave" ? "var(--red, #ef4444)" : "var(--yellow)") : "var(--accent)";
+  const days = DOW_ORDER.map((d, i) => {
+    const ymd = ymdAdd(monYmd, i), x = (rec.exceptions || {})[ymd], w = rec.weekly[d], isToday = d === todayDow;
+    const dayNo = new Date(ymd + "T00:00:00Z").getUTCDate();
+    let body, border = isToday ? "var(--accent)" : "var(--border)", bg = isToday ? "color-mix(in srgb, var(--accent) 12%, transparent)" : "transparent";
+    if (x) {
+      const c = excColor(x); border = c; bg = `color-mix(in srgb, ${c} 16%, transparent)`;
+      body = x.off ? `<div style="font-size:11px; font-weight:700; margin-top:3px; color:${c}; line-height:1.25; overflow-wrap:anywhere;">${escapeHtml(x.label || "Day off")}</div>`
+        : `<div style="font-size:11px; margin-top:2px; color:var(--text); line-height:1.3;">${escapeHtml(fmt12(x.s))}<br>${escapeHtml(fmt12(x.e))}</div><div style="font-size:10px; font-weight:700; color:${c}; margin-top:1px;">Adjusted</div>`;
+    } else body = `<div style="font-size:11px; margin-top:2px; color:${w ? "var(--text)" : "var(--text3)"};">${w ? `${escapeHtml(fmt12(w.s))}<br>${escapeHtml(fmt12(w.e))}` : "Off"}</div>`;
+    return `<div style="text-align:center; padding:6px 2px; min-width:0; border-radius:8px; border:${x ? 2 : 1}px solid ${border}; background:${bg};">
+      <div style="font-size:11px; color:var(--text2); font-weight:600;">${DOW_NAME[d].slice(0, 3)} <span style="color:var(--text3); font-weight:500;">${dayNo}</span></div>${body}</div>`;
   }).join("");
-  const today = toLocalYMD(new Date()), exc = Object.keys(rec.exceptions || {}).filter(k => k >= today).sort().slice(0, 4)
-    .map(k => { const x = rec.exceptions[k]; return `<div style="font-size:11.5px; color:var(--text2);">&bull; ${escapeHtml(mySchedMD(k))}: ${x.off ? escapeHtml(x.label || "Day off") : `${escapeHtml(fmt12(x.s))} – ${escapeHtml(fmt12(x.e))}`}</div>`; }).join("");
+  const exc = Object.keys(rec.exceptions || {}).filter(k => k >= todayYmd).sort().slice(0, 5)
+    .map(k => { const x = rec.exceptions[k], c = excColor(x); return `<div style="font-size:13px; color:var(--text); display:flex; gap:8px; align-items:center; padding:2px 0;"><span style="width:7px; height:7px; border-radius:50%; background:${c}; flex:none;"></span><span style="color:var(--text2); min-width:84px;">${escapeHtml(mySchedMD(k))}</span><b style="color:${c};">${x.off ? escapeHtml(x.label || "Day off") : `Adjusted: ${escapeHtml(fmt12(x.s))} – ${escapeHtml(fmt12(x.e))}`}</b></div>`; }).join("");
   return `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">${mySchedChip(label, colors[r.status] || "var(--text3)")}<span style="font-size:12.5px; color:var(--text2);">${escapeHtml(msg)}</span></div>
     <div style="display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:5px; margin-top:8px;">${days}</div>
-    ${exc ? `<div style="margin-top:8px;"><div style="font-size:11px; color:var(--text3); margin-bottom:2px;">UPCOMING EXCEPTIONS</div>${exc}</div>` : ""}`;
+    ${exc ? `<div style="margin-top:8px;"><div style="font-size:11.5px; color:var(--text3); margin-bottom:3px;">Upcoming days off &amp; adjustments</div>${exc}</div>` : ""}`;
 }
 function mySchedMeter(icon, label, left, total) {
   const l = Number(left) || 0, t = Number(total) || 0, p = t ? Math.max(0, Math.min(100, Math.round(l / t * 100))) : 0;
