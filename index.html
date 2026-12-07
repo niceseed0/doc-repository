@@ -1152,7 +1152,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-37";
+const BUILD_ID = "2026-12-07-39";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -17686,31 +17686,62 @@ function empScheduleStatus(emp, now) {
   return schedStatus(now || new Date(), schedMap.get(String(emp.id)) || null, timeOffRows.filter(r => r.empId === String(emp.id)));
 }
 function openStatusList(key, scope) {
+  statusListOpen = new Set();
   hrView = { mode: "statusList", key, scope: scope || "all" };
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
 }
+let statusListOpen = new Set();
+function statusListToggle(k) { if (statusListOpen.has(k)) statusListOpen.delete(k); else statusListOpen.add(k); renderHRModal(); }
+function statusListAll(open) {
+  statusListOpen = new Set();
+  if (open) statusListGroups(hrView.key, hrView.scope).forEach(g => statusListOpen.add(g.k));
+  renderHRModal();
+}
+// Employees in a status, grouped by team (cluster + team), biggest cluster order = alphabetical.
+function statusListGroups(key, scope) {
+  const now = new Date(), map = new Map();
+  homeScopeStaff(scope).map(e => ({ e, r: empScheduleStatus(e, now) })).filter(x => x.r.status === key).forEach(x => {
+    const k = (displayCluster(x.e) || "") + "|" + displayTeam(x.e);
+    if (!map.has(k)) map.set(k, { k, team: displayTeam(x.e), cluster: displayCluster(x.e) || "", rows: [] });
+    map.get(k).rows.push(x);
+  });
+  const groups = [...map.values()];
+  groups.forEach(g => g.rows.sort((a, b) => String(a.r.detail).localeCompare(String(b.r.detail)) || a.e.name.localeCompare(b.e.name)));
+  return groups.sort((a, b) => a.cluster.localeCompare(b.cluster) || a.team.localeCompare(b.team));
+}
 function renderStatusList(box) {
   box.style.width = "min(640px, 94vw)";
   const key = hrView.key, now = new Date();
-  const rows = homeScopeStaff(hrView.scope).map(e => ({ e, r: empScheduleStatus(e, now) })).filter(x => x.r.status === key)
-    .sort((a, b) => String(a.r.detail).localeCompare(String(b.r.detail)) || a.e.name.localeCompare(b.e.name));
+  const groups = statusListGroups(key, hrView.scope), total = groups.reduce((n, g) => n + g.rows.length, 0);
   const title = { working: "Working now", leave: "On leave", sick: "On sick leave", off: "Outside working hours", none: "No schedule set yet" }[key] || key;
   const color = { working: "var(--green)", leave: "var(--yellow)", sick: "var(--red, #ef4444)", off: "var(--text3)", none: "var(--text3)" }[key];
   const where = e => displayCluster(e) ? `${displayTeam(e)} · ${displayCluster(e)}` : displayTeam(e);
+  const allOpen = groups.length && groups.every(g => statusListOpen.has(g.k));
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:4px;">
-      <div><h3 style="margin-bottom:2px; color:${color};">${escapeHtml(title)} <span class="u-muted-reg">· ${rows.length}</span></h3>
+      <div><h3 style="margin-bottom:2px; color:${color};">${escapeHtml(title)} <span class="u-muted-reg">· ${total}</span></h3>
         <div class="u-cap-11">From each person's own schedule and HR-recorded time off · as of ${escapeHtml(now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</div></div>
       <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
     </div>
-    <div style="display:flex; flex-direction:column; gap:6px; margin-top:12px; max-height:60vh; overflow-y:auto;">
-      ${rows.length ? rows.map(({ e, r }) => `<div style="display:flex; align-items:center; gap:10px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:8px 10px;">
-        ${avatarHtml(e, 30, 11)}
-        <div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:600;">${escapeHtml(e.name)}</div>
-          <div class="u-t2-11">${escapeHtml(where(e))} — ${escapeHtml(e.position || "—")}</div></div>
-        <span style="font-size:12px; font-weight:600; color:${color}; text-align:right; max-width:45%;">${escapeHtml(r.detail || "")}</span>
-      </div>`).join("") : `<div style="font-size:12px; color:var(--text3); padding:8px 0;">Nobody right now.</div>`}
+    ${groups.length > 1 ? `<div style="margin-top:8px;"><button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="statusListAll(${allOpen ? "false" : "true"})">${allOpen ? "Collapse all" : "Expand all"}</button></div>` : ""}
+    <div style="display:flex; flex-direction:column; gap:6px; margin-top:10px; max-height:62vh; overflow-y:auto;">
+      ${groups.length ? groups.map(g => {
+        const open = groups.length === 1 || statusListOpen.has(g.k); // a single team (e.g. a manager's own team) opens straight away
+        return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px;">
+          <div onclick="statusListToggle('${jsAttrEscape(g.k)}')" style="cursor:pointer; display:flex; align-items:center; gap:10px; padding:9px 12px;">
+            <span style="font-size:11px; color:var(--text3); width:12px;">${open ? "&#9660;" : "&#9654;"}</span>
+            <span style="font-size:13.5px; font-weight:700; flex:1; min-width:0;">${escapeHtml(g.team)}${g.cluster ? ` <span style="font-weight:400; font-size:11.5px; color:var(--text3);">· ${escapeHtml(g.cluster)}</span>` : ""}</span>
+            <span style="font-size:13px; font-weight:700; color:${color};">${g.rows.length}</span>
+          </div>
+          ${open ? `<div style="display:flex; flex-direction:column; gap:4px; padding:0 8px 8px;">${g.rows.map(({ e, r }) => `<div style="display:flex; align-items:center; gap:10px; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:7px 10px;">
+            ${avatarHtml(e, 28, 10)}
+            <div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:600;">${escapeHtml(e.name)}</div>
+              <div class="u-t2-11">${escapeHtml(e.position || "—")}</div></div>
+            <span style="font-size:12px; font-weight:600; color:${color}; text-align:right; max-width:45%;">${escapeHtml(r.detail || "")}</span>
+          </div>`).join("")}</div>` : ""}
+        </div>`;
+      }).join("") : `<div style="font-size:12px; color:var(--text3); padding:8px 0;">Nobody right now.</div>`}
     </div>`;
 }
 
