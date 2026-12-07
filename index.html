@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-48";
+const BUILD_ID = "2026-12-07-50";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6282,10 +6282,15 @@ async function saveQuarterlyDeadline(year, quarter, date) {
 let recurringTasksLoadedAt = 0, recurringSortFails = false; // read cache time; sorted read known to fail on this big list
 let recurringTasksLoadError = ""; // last read error (for support: type recurringTasksLoadError in the console)
 let recurringTasksLoadOk = false; // true only when the list was read successfully — never generate new rows from a failed/empty read
-async function loadRecurringTasks() {
-  recurringTasks = [];
-  recurringTasksLoadOk = false;
-  if (!recurringTasksListId) return;
+// Shared in-flight read; the old rows stay on screen until the new read finishes (an empty list in between made the page flicker to "nothing").
+let recLoadInflight = null;
+function loadRecurringTasks() {
+  if (!recLoadInflight) recLoadInflight = loadRecurringTasksNow().finally(() => { recLoadInflight = null; });
+  return recLoadInflight;
+}
+async function loadRecurringTasksNow() {
+  if (!recurringTasksListId) { recurringTasks = []; recurringTasksLoadOk = false; return; }
+  const next = [];
   try {
     // Read every page: a single capped page silently dropped rows once the list had grown (duplicates pushed real rows out of view).
     // Sorting on a non-indexed column fails on big lists (SharePoint list view threshold), so fall back to plain paging.
@@ -6305,7 +6310,7 @@ async function loadRecurringTasks() {
     catch (e1) { recurringSortFails = true; console.warn("HR Recurring Tasks: sorted read failed, retrying unsorted:", e1); recurringTasksLoadError = String(e1 && e1.message || e1); rows = await readAll(base); }
     rows.forEach(it => {
       const f = it.fields;
-      recurringTasks.push({
+      next.push({
         itemId: it.id, title: f["Title"] || "", taskType: f["TaskType"] || "", team: f["Team"] || "", cluster: f["Cluster"] || "",
         weekKey: f["WeekKey"] || "", originalDueDate: f["OriginalDueDate"] || null, dueDate: f["DueDate"] || null,
         status: f["Status"] || "Open", reportLink: f["ReportLink"] || "",
@@ -6313,11 +6318,11 @@ async function loadRecurringTasks() {
         extensionReason: f["ExtensionReason"] || "", extensionRequestedBy: f["ExtensionRequestedBy"] || "", extensionRequestedDate: f["ExtensionRequestedDate"] || null
       });
     });
-    recurringTasksLoadOk = true; recurringTasksLoadedAt = Date.now();
+    recurringTasks = next; recurringTasksLoadOk = true; recurringTasksLoadedAt = Date.now();
   } catch (e) {
     console.warn("Could not load HR Recurring Tasks (list may not exist yet):", e);
     recurringTasksLoadError = String(e && e.message || e);
-    recurringTasks = [];
+    recurringTasksLoadOk = false; // keep what we had, but never generate new rows from a failed read
   }
 }
 
@@ -6981,8 +6986,14 @@ function recurringDuplicateRows() {
   });
   return extras;
 }
-let recCleanupBusy = false;
-function recCleanupSay(t) { const el = document.getElementById("recCleanupStatus"); if (el) el.textContent = t; }
+// State of the "Duplicate report rows" card. Kept in a variable (not in the DOM) so a page re-render never wipes the progress,
+// and the confirmation is shown inside the card (a browser can silently block confirm() pop-ups).
+let recCleanup = { phase: "idle", msg: "", ids: [] };
+function recCleanupSet(patch) {
+  Object.assign(recCleanup, patch);
+  const el = document.getElementById("recCleanupCard");
+  if (el) el.innerHTML = recCleanupInnerHtml();
+}
 // Deletes many list items fast through the Graph $batch endpoint (20 per call) and retries anything Graph throttles.
 async function recBatchDelete(ids, onProgress) {
   const base = `/sites/${siteId}/lists/${recurringTasksListId}/items/`;
@@ -7007,32 +7018,46 @@ async function recBatchDelete(ids, onProgress) {
   return { done, failed: failed + pending.length };
 }
 async function cleanupRecurringDuplicates() {
-  if (!isPermissionAdmin || !recurringTasksListId || recCleanupBusy) return;
-  recCleanupSay("Reading the list…");
-  await loadRecurringTasks();
-  if (!recurringTasksLoadOk) { toast("Could not read the list — nothing was changed.", "error"); recCleanupSay(""); return; }
-  const extras = recurringDuplicateRows();
-  if (!extras.length) { toast("No duplicates found.", "success"); renderContent(); return; }
-  if (!confirm(`Delete ${extras.length} duplicate Open report row${extras.length === 1 ? "" : "s"}? For each team and period one row is kept (the submitted one if there is one). Deleted rows go to the SharePoint recycle bin. Keep this tab open until it finishes.`)) { recCleanupSay(""); return; }
-  recCleanupBusy = true; setSyncing(true);
-  let res = { done: 0, failed: 0 };
+  if (!isPermissionAdmin || !recurringTasksListId || recCleanup.phase === "reading" || recCleanup.phase === "running") return;
+  recCleanupSet({ phase: "reading", msg: "Reading the list…", ids: [] });
   try {
-    res = await recBatchDelete(extras.map(t => t.itemId), (d, f, n) => recCleanupSay(`Deleting… ${d} / ${n}${f ? ` (${f} failed)` : ""}`));
-  } finally { recCleanupBusy = false; }
+    if (!(recurringTasksLoadOk && Date.now() - recurringTasksLoadedAt < 300000)) await loadRecurringTasks();
+    if (!recurringTasksLoadOk) { recCleanupSet({ phase: "idle", msg: "Could not read the list — nothing was changed." + (recurringTasksLoadError ? " (" + recurringTasksLoadError.slice(0, 120) + ")" : "") }); return; }
+    const extras = recurringDuplicateRows();
+    if (!extras.length) { recCleanupSet({ phase: "idle", msg: "No duplicates found." }); return; }
+    recCleanupSet({ phase: "confirm", msg: "", ids: extras.map(t => t.itemId) });
+  } catch (e) { recCleanupSet({ phase: "idle", msg: "Failed: " + (e && e.message || e) }); }
+}
+async function cleanupRecurringConfirm() {
+  if (!isPermissionAdmin || recCleanup.phase !== "confirm") return;
+  const ids = recCleanup.ids.slice();
+  recCleanupSet({ phase: "running", msg: `Deleting… 0 / ${ids.length}` });
+  setSyncing(true);
+  let res = { done: 0, failed: ids.length };
+  try { res = await recBatchDelete(ids, (d, f, n) => recCleanupSet({ msg: `Deleting… ${d} / ${n}${f ? ` (${f} failed)` : ""}` })); }
+  catch (e) { recCleanupSet({ msg: "Stopped: " + (e && e.message || e) }); }
   await loadRecurringTasks();
   setSyncing(false, !res.failed);
-  toast(res.failed ? `Deleted ${res.done}, ${res.failed} failed — run it again.` : `Deleted ${res.done} duplicate row${res.done === 1 ? "" : "s"}.`, res.failed ? "error" : "success");
-  renderTabs(); renderContent();
+  recCleanupSet({ phase: "idle", ids: [], msg: res.failed ? `Deleted ${res.done}, ${res.failed} failed — press Delete duplicates again.` : `Deleted ${res.done} duplicate row${res.done === 1 ? "" : "s"}.` });
+  toast(res.failed ? `Deleted ${res.done}, ${res.failed} failed.` : `Deleted ${res.done} duplicate rows.`, res.failed ? "error" : "success");
+  renderTabs();
+}
+function cleanupRecurringCancel() { recCleanupSet({ phase: "idle", msg: "", ids: [] }); }
+function recCleanupInnerHtml() {
+  const c = recCleanup, n = recurringDuplicateRows().length;
+  const head = `<div class="req-title"><span><svg class='i ei'><use href='#i-sliders'/></svg></span><span>Duplicate report rows</span></div>`;
+  if (c.phase === "confirm") return `${head}
+    <div class="req-desc" style="margin-bottom:8px;">Delete <b>${c.ids.length}</b> duplicate Open row${c.ids.length === 1 ? "" : "s"}? One row per team and period is kept (the submitted one if there is one). Deleted rows go to the SharePoint recycle bin. Keep this tab open until it finishes.</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="cleanupRecurringConfirm()">Yes, delete ${c.ids.length}</button><button class="btn btn-secondary btn-sm" onclick="cleanupRecurringCancel()">Cancel</button></div>`;
+  const busy = c.phase === "reading" || c.phase === "running";
+  return `${head}
+    <div class="req-desc" style="margin-bottom:8px;">${n ? `<b>${n}</b> extra Open row${n === 1 ? "" : "s"} for the same team and period.` : "No duplicates."} Keeps the submitted row (or the oldest) for each team and period.</div>
+    <button class="btn btn-secondary btn-sm" ${n && !busy ? "" : "disabled"} onclick="cleanupRecurringDuplicates()">Delete duplicates</button>
+    <div style="font-size:11.5px; color:var(--text3); margin-top:8px;">${escapeHtml(c.msg || "")}</div>`;
 }
 function renderRecurringCleanupCard() {
   if (!isPermissionAdmin || !recurringTasksListId) return "";
-  const n = recurringDuplicateRows().length;
-  return `<div class="req-card" style="width:280px; flex:0 0 auto;">
-    <div class="req-title"><span><svg class='i ei'><use href='#i-sliders'/></svg></span><span>Duplicate report rows</span></div>
-    <div class="req-desc" style="margin-bottom:8px;">${n ? `<b>${n}</b> extra Open row${n === 1 ? "" : "s"} for the same team and period.` : "No duplicates."} Keeps the submitted row (or the oldest) for each team and period.</div>
-    <button class="btn btn-secondary btn-sm" ${n ? "" : "disabled"} onclick="cleanupRecurringDuplicates()">Delete duplicates</button>
-    <div id="recCleanupStatus" style="font-size:11.5px; color:var(--text3); margin-top:8px;"></div>
-  </div>`;
+  return `<div id="recCleanupCard" class="req-card" style="width:280px; flex:0 0 auto;">${recCleanupInnerHtml()}</div>`;
 }
 function renderReportsSettingsRow() {
   const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard(), renderQuarterlyDeadlineSettingCard(), renderRecurringCleanupCard()].filter(Boolean);
