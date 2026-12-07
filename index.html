@@ -1152,7 +1152,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-29";
+const BUILD_ID = "2026-12-07-32";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -17529,6 +17529,9 @@ function schedWindow(sched, ymd) {
   if (ex) return ok(ex);
   return ok(sched.weekly && sched.weekly[String(ymdDow(ymd))]);
 }
+// One-off day-off reasons for schedule exceptions. "Etc" = free text typed by the person entering it (keep it generic — this list is readable by everyone).
+const EXC_REASONS = ["Vacation Leave", "Holiday Leave", "Sick Leave", "Emergency Leave"];
+function excLabel(x) { return x && x.off ? (x.label || "Day off") : ""; }
 // One person's status at `now` (a local Date). offRows = that person's HR Time Off rows.
 // → { status: working|leave|sick|off|none, detail, phase: working|before|after|dayoff|leave|sick|holiday|none }
 function schedStatus(now, sched, offRows) {
@@ -17544,7 +17547,12 @@ function schedStatus(now, sched, offRows) {
   }
   if (!sched) return { status: "none", detail: "No schedule set", phase: "none" };
   if (carry) return { status: "working", detail: "Until " + fmt12(wYest.e), phase: "working" };
-  if (!wToday) return { status: "off", detail: "Day off", phase: "dayoff" };
+  if (!wToday) {
+    const ex = sched.exceptions && sched.exceptions[ymd], lab = excLabel(ex);
+    if (lab === "Sick Leave") return { status: "sick", detail: lab, phase: "sick" };
+    if (lab && lab !== "Day off") return { status: "leave", detail: lab, phase: "leave" }; // Vacation / Holiday / Emergency / Etc (reason shown in the list)
+    return { status: "off", detail: "Day off", phase: "dayoff" };
+  }
   const s = hmToMin(wToday.s), e = hmToMin(wToday.e);
   if (e > s) {
     if (nowMin < s) return { status: "off", detail: "Starts " + fmt12(wToday.s), phase: "before", at: wToday.s };
@@ -17763,8 +17771,8 @@ function openMySchedule(empId, from) {
   const weekly = {};
   DOW_ORDER.forEach(d => { const w = cur ? (cur.weekly[String(d)] || null) : (d >= 1 && d <= 5 ? { s: "09:00", e: "18:00" } : null); weekly[d] = w ? { on: true, s: w.s, e: w.e } : { on: false, s: "09:00", e: "18:00" }; });
   const keepFrom = ymdAdd(toLocalYMD(new Date()), -1);
-  const exceptions = cur ? Object.entries(cur.exceptions || {}).filter(([d]) => d >= keepFrom).sort().map(([d, x]) => ({ date: d, off: !!x.off, s: x.s || "09:00", e: x.e || "18:00" })) : [];
-  schedEdit = { empId: String(target.id), name: target.name, isSelf, from: from || "", weekly, exceptions, nx: { date: "", mode: "off", s: "09:00", e: "18:00" }, busy: false };
+  const exceptions = cur ? Object.entries(cur.exceptions || {}).filter(([d]) => d >= keepFrom).sort().map(([d, x]) => ({ date: d, off: !!x.off, label: x.label || "", s: x.s || "09:00", e: x.e || "18:00" })) : [];
+  schedEdit = { empId: String(target.id), name: target.name, isSelf, from: from || "", weekly, exceptions, nx: { date: "", mode: "Vacation Leave", text: "", s: "09:00", e: "18:00" }, busy: false };
   hrView = { mode: "mySchedule" };
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
@@ -17780,7 +17788,9 @@ function schedAddException() {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(x.date)) { toast("Pick a date for the exception.", "error"); return; }
   if (x.mode === "hours" && (hmToMin(x.s) == null || hmToMin(x.e) == null || x.s === x.e)) { toast("Enter valid start and end times.", "error"); return; }
   schedEdit.exceptions = schedEdit.exceptions.filter(e => e.date !== x.date);
-  schedEdit.exceptions.push({ date: x.date, off: x.mode === "off", s: x.s, e: x.e });
+  const isEtc = x.mode === "etc", isHours = x.mode === "hours";
+  if (isEtc && !String(x.text || "").trim()) { toast("Type the reason for “Etc”.", "error"); return; }
+  schedEdit.exceptions.push({ date: x.date, off: !isHours, label: isHours ? "" : (isEtc ? String(x.text).trim().slice(0, 40) : x.mode), s: x.s, e: x.e });
   schedEdit.exceptions.sort((a, b) => a.date.localeCompare(b.date));
   schedEdit.nx.date = ""; renderHRModal();
 }
@@ -17806,12 +17816,13 @@ function renderScheduleEditor(box) {
     <div style="border-top:1px solid var(--border); margin-top:10px; padding-top:10px;">
       <div style="font-size:13px; font-weight:700; margin-bottom:6px;">Exceptions (one-off changes)</div>
       ${d.exceptions.length ? d.exceptions.map(x => `<div style="display:flex; align-items:center; gap:10px; font-size:12.5px; padding:4px 0;">
-        <span style="width:100px;">${escapeHtml(x.date)}</span><span style="flex:1; color:var(--text2);">${x.off ? "Day off" : `${escapeHtml(fmt12(x.s))} – ${escapeHtml(fmt12(x.e))}`}</span>
+        <span style="width:100px;">${escapeHtml(x.date)}</span><span style="flex:1; color:var(--text2);">${x.off ? escapeHtml(x.label || "Day off") : `${escapeHtml(fmt12(x.s))} – ${escapeHtml(fmt12(x.e))}`}</span>
         <button class="btn btn-secondary btn-sm" onclick="schedRemoveException('${escapeAttr(x.date)}')" style="padding:2px 8px;">✕</button></div>`).join("") : `<div style="font-size:12px; color:var(--text3); margin-bottom:6px;">None.</div>`}
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px;">
         <input type="date" value="${escapeAttr(d.nx.date)}" onchange="schedNx('date', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;" />
         <select onchange="schedNx('mode', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;">
-          <option value="off" ${d.nx.mode === "off" ? "selected" : ""}>Day off</option><option value="hours" ${d.nx.mode === "hours" ? "selected" : ""}>Different hours</option></select>
+          ${EXC_REASONS.map(r => `<option value="${r}" ${d.nx.mode === r ? "selected" : ""}>${r}</option>`).join("")}<option value="etc" ${d.nx.mode === "etc" ? "selected" : ""}>Etc</option><option value="hours" ${d.nx.mode === "hours" ? "selected" : ""}>Schedule Adjustment</option></select>
+        ${d.nx.mode === "etc" ? `<input type="text" maxlength="40" placeholder="Reason (no medical details)" value="${escapeAttr(d.nx.text || "")}" oninput="schedNx('text', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px; flex:1; min-width:140px;" />` : ""}
         ${d.nx.mode === "hours" ? `${timeIn(d.nx.s, "schedNx('s', this.value)")} – ${timeIn(d.nx.e, "schedNx('e', this.value)")}` : ""}
         <button class="btn btn-secondary btn-sm" onclick="schedAddException()">+ Add</button>
       </div>
@@ -17830,7 +17841,7 @@ async function saveSchedule() {
     weekly[dow] = { s: w.s, e: w.e };
   }
   const exceptions = {};
-  d.exceptions.forEach(x => { exceptions[x.date] = x.off ? { off: true } : { s: x.s, e: x.e }; });
+  d.exceptions.forEach(x => { exceptions[x.date] = x.off ? (x.label ? { off: true, label: x.label } : { off: true }) : { s: x.s, e: x.e }; });
   const fields = { Title: d.name, EmployeeId: d.empId, Weekly: JSON.stringify(weekly), Exceptions: JSON.stringify(exceptions), UpdatedAt: new Date().toISOString() };
   d.busy = true; renderHRModal(); setSyncing(true);
   try {
@@ -18181,7 +18192,7 @@ function mySchedWorkHtml(me) {
       <div style="font-size:11px; margin-top:2px; color:${w ? "var(--text)" : "var(--text3)"};">${w ? `${escapeHtml(fmt12(w.s))}<br>${escapeHtml(fmt12(w.e))}` : "Off"}</div></div>`;
   }).join("");
   const today = toLocalYMD(new Date()), exc = Object.keys(rec.exceptions || {}).filter(k => k >= today).sort().slice(0, 4)
-    .map(k => { const x = rec.exceptions[k]; return `<div style="font-size:11.5px; color:var(--text2);">&bull; ${escapeHtml(mySchedMD(k))}: ${x.off ? "Day off" : `${escapeHtml(fmt12(x.s))} – ${escapeHtml(fmt12(x.e))}`}</div>`; }).join("");
+    .map(k => { const x = rec.exceptions[k]; return `<div style="font-size:11.5px; color:var(--text2);">&bull; ${escapeHtml(mySchedMD(k))}: ${x.off ? escapeHtml(x.label || "Day off") : `${escapeHtml(fmt12(x.s))} – ${escapeHtml(fmt12(x.e))}`}</div>`; }).join("");
   return `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">${mySchedChip(label, colors[r.status] || "var(--text3)")}<span style="font-size:12.5px; color:var(--text2);">${escapeHtml(msg)}</span></div>
     <div style="display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:5px; margin-top:8px;">${days}</div>
     ${exc ? `<div style="margin-top:8px;"><div style="font-size:11px; color:var(--text3); margin-bottom:2px;">UPCOMING EXCEPTIONS</div>${exc}</div>` : ""}`;
