@@ -1152,7 +1152,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-39";
+const BUILD_ID = "2026-12-07-41";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -6277,8 +6277,10 @@ async function saveQuarterlyDeadline(year, quarter, date) {
   renderContent();
 }
 
+let recurringTasksLoadOk = false; // true only when the list was read successfully — never generate new rows from a failed/empty read
 async function loadRecurringTasks() {
   recurringTasks = [];
+  recurringTasksLoadOk = false;
   if (!recurringTasksListId) return;
   try {
     let url = `/sites/${siteId}/lists/${recurringTasksListId}/items?$expand=fields&$top=500&$orderby=fields/DueDate desc`;
@@ -6294,6 +6296,7 @@ async function loadRecurringTasks() {
         extensionReason: f["ExtensionReason"] || "", extensionRequestedBy: f["ExtensionRequestedBy"] || "", extensionRequestedDate: f["ExtensionRequestedDate"] || null
       });
     });
+    recurringTasksLoadOk = true;
   } catch (e) {
     console.warn("Could not load HR Recurring Tasks (list may not exist yet):", e);
     recurringTasks = [];
@@ -6320,7 +6323,20 @@ function clampDayInMonth(year, monthIndex, day) {
   return Math.min(day, lastDay);
 }
 
-async function ensureRecurringTasks(force) {
+// One generation run at a time, and always from a fresh read of the list: two callers (or two people) running together
+// used to each see "missing" and each create the same week — dozens of duplicate rows.
+let ensureRecBusy = null;
+function ensureRecurringTasks(force) {
+  if (ensureRecBusy) return ensureRecBusy;
+  ensureRecBusy = (async () => {
+    if (!recurringTasksListId) return;
+    await loadRecurringTasks();
+    if (!recurringTasksLoadOk) return; // could not read the list → creating from an empty view would duplicate everything
+    await ensureRecurringTasksRun(force);
+  })().catch(e => console.warn("ensureRecurringTasks failed", e)).finally(() => { ensureRecBusy = null; });
+  return ensureRecBusy;
+}
+async function ensureRecurringTasksRun(force) {
   if (!recurringTasksListId) return;
   const subteams = allClusterSubteams();
   if (!subteams.length) return;
@@ -6432,11 +6448,24 @@ function teamReportOwners(team, cluster) {
   return members.filter(e => positionRankIndex(e.position) === best);
 }
 // Open/closed recurring-task instances this signed-in person is responsible for.
+// The same report can exist twice (two people loading the portal at the same moment both created it).
+// Always prefer the Closed copy so a submitted report never shows as "Not submitted" / still to do.
+function recFindTask(type, cluster, team, key) {
+  let found = null;
+  for (const t of recurringTasks) {
+    if (t.taskType !== type || t.cluster !== cluster || t.team !== team || t.weekKey !== key) continue;
+    if (t.status === "Closed") return t;
+    if (!found) found = t;
+  }
+  return found;
+}
+function recHasClosedTwin(t) { return t.status !== "Closed" && recurringTasks.some(x => x !== t && x.status === "Closed" && x.taskType === t.taskType && x.cluster === t.cluster && x.team === t.team && x.weekKey === t.weekKey); }
 function ownedRecurringTasks() {
   const me = myEmployeeRecord();
   if (!me) return [];
   const cache = new Map();
   return recurringTasks.filter(t => {
+    if (recFindTask(t.taskType, t.cluster, t.team, t.weekKey) !== t) return false; // duplicates: only the canonical row counts
     const k = subteamKey(t.team, t.cluster);
     if (!cache.has(k)) cache.set(k, teamReportOwners(t.team, t.cluster).some(o => String(o.id) === String(me.id)));
     return cache.get(k);
@@ -6658,7 +6687,7 @@ function weeklyReportRowsForWeek(weekKey) {
     // The internal TESTER team only counts while it has active members (same rule as the cluster menu).
     const teams = subteamsForCluster(cluster).filter(s => !(s.team === TEST_TEAM && !s.activeCount)).map(s => s.team);
     const rows = teams.map(team => {
-      const task = recurringTasks.find(t => t.taskType === "WeeklyPMReport" && t.cluster === cluster && t.team === team && t.weekKey === weekKey);
+      const task = recFindTask("WeeklyPMReport", cluster, team, weekKey);
       return { team, task };
     });
     const submitted = rows.filter(r => r.task && r.task.status === "Closed").length;
@@ -6767,7 +6796,7 @@ function attendanceRowsForPeriod(periodKey) {
   return CONFIG.clusterTeams.map(cluster => {
     const teams = subteamsForCluster(cluster).map(s => s.team);
     const rows = teams.map(team => {
-      const task = recurringTasks.find(t => t.taskType === "AttendanceDashboard" && t.cluster === cluster && t.team === team && t.weekKey === periodKey);
+      const task = recFindTask("AttendanceDashboard", cluster, team, periodKey);
       return { team, task };
     });
     const submitted = rows.filter(r => r.task && r.task.status === "Closed").length;
@@ -6917,8 +6946,46 @@ function renderQuarterlyDeadlineSettingCard() {
     <div style="display:flex; flex-direction:column; gap:8px;">${rows}</div>
   </div>`;
 }
+// Duplicate rows (same type + cluster + team + period). Keep the Closed one if any, else the oldest; the rest are extras.
+function recurringDuplicateRows() {
+  const groups = new Map();
+  recurringTasks.forEach(t => { const k = [t.taskType, t.cluster, t.team, t.weekKey].join("|"); (groups.has(k) ? groups.get(k) : groups.set(k, []).get(k)).push(t); });
+  const extras = [];
+  groups.forEach(arr => {
+    if (arr.length < 2) return;
+    const keep = arr.find(x => x.status === "Closed") || arr.slice().sort((a, b) => Number(a.itemId) - Number(b.itemId))[0];
+    arr.forEach(x => { if (x !== keep && x.status !== "Closed") extras.push(x); });
+  });
+  return extras;
+}
+async function cleanupRecurringDuplicates() {
+  if (!isPermissionAdmin || !recurringTasksListId) return;
+  await loadRecurringTasks();
+  if (!recurringTasksLoadOk) { toast("Could not read the list — nothing was changed.", "error"); return; }
+  const extras = recurringDuplicateRows();
+  if (!extras.length) { toast("No duplicates found.", "success"); renderContent(); return; }
+  if (!confirm(`Delete ${extras.length} duplicate Open report row${extras.length === 1 ? "" : "s"}? For each team and period one row is kept (the submitted one if there is one). This cannot be undone.`)) return;
+  setSyncing(true);
+  let done = 0, failed = 0;
+  for (let i = 0; i < extras.length; i += 5) {
+    await Promise.all(extras.slice(i, i + 5).map(t => graphFetch(`/sites/${siteId}/lists/${recurringTasksListId}/items/${t.itemId}`, { method: "DELETE" }).then(() => { done++; }).catch(() => { failed++; })));
+  }
+  await loadRecurringTasks();
+  setSyncing(false, !failed);
+  toast(failed ? `Deleted ${done}, ${failed} failed.` : `Deleted ${done} duplicate row${done === 1 ? "" : "s"}.`, failed ? "error" : "success");
+  renderTabs(); renderContent();
+}
+function renderRecurringCleanupCard() {
+  if (!isPermissionAdmin || !recurringTasksListId) return "";
+  const n = recurringDuplicateRows().length;
+  return `<div class="req-card" style="width:280px; flex:0 0 auto;">
+    <div class="req-title"><span><svg class='i ei'><use href='#i-sliders'/></svg></span><span>Duplicate report rows</span></div>
+    <div class="req-desc" style="margin-bottom:8px;">${n ? `<b>${n}</b> extra Open row${n === 1 ? "" : "s"} for the same team and period.` : "No duplicates."} Keeps the submitted row (or the oldest) for each team and period.</div>
+    <button class="btn btn-secondary btn-sm" ${n ? "" : "disabled"} onclick="cleanupRecurringDuplicates()">Delete duplicates</button>
+  </div>`;
+}
 function renderReportsSettingsRow() {
-  const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard(), renderQuarterlyDeadlineSettingCard()].filter(Boolean);
+  const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard(), renderQuarterlyDeadlineSettingCard(), renderRecurringCleanupCard()].filter(Boolean);
   if (!cards.length) return "";
   return `<div class="mt-settings" style="display:flex; flex-wrap:wrap; gap:16px; margin-top:24px;">${cards.join("")}</div>`;
 }
