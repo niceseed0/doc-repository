@@ -1152,7 +1152,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-28";
+const BUILD_ID = "2026-12-07-29";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -10461,7 +10461,7 @@ const QF_XLSX = (() => {
         if (typeof o.v === "number") return `<c r="${ref}" s="${s}"><v>${o.v}</v></c>`;
         return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${esc(o.v)}</t></is></c>`;
       }).join("");
-      return `<row r="${r + 1}">${cells}</row>`;
+      return `<row r="${r + 1}"${sh.headerRow && r + 1 === sh.headerRow ? ' ht="42" customHeight="1"' : ""}>${cells}</row>`;
     }).join("");
     const cols = sh.widths ? `<cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>` : "";
     const hdr = sh.headerRow || 0;
@@ -10476,7 +10476,7 @@ const QF_XLSX = (() => {
 <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F2937"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F4F6"/></patternFill></fill></fills>
 <borders count="2"><border/><border><left style="thin"><color rgb="FFD1D5DB"/></left><right style="thin"><color rgb="FFD1D5DB"/></right><top style="thin"><color rgb="FFD1D5DB"/></top><bottom style="thin"><color rgb="FFD1D5DB"/></bottom></border></borders>
 <cellStyleXfs count="1"><xf/></cellStyleXfs>
-<cellXfs count="7">
+<cellXfs count="8">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="top"/></xf>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
@@ -10484,6 +10484,7 @@ const QF_XLSX = (() => {
 <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="center" vertical="top"/></xf>
 <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
 <xf numFmtId="164" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="top"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 </cellXfs></styleSheet>`;
   function zip(files) { // files: [{ name, data(Uint8Array) }] — stored, no compression
     const parts = [], central = []; let offset = 0;
@@ -10554,7 +10555,7 @@ function qfExportWorkbook(year, q) {
   const total = [{ v: "Company", s: 5 }, { v: "All teams", s: 5 }, { v: evaluatees.length, s: 5, f: dataRows ? `SUM(C5:C${4 + dataRows})` : undefined }, { v: recs.length, s: 5, f: dataRows ? `SUM(D5:D${4 + dataRows})` : undefined },
     all == null ? "" : { v: all, s: 6 }, pall == null ? "" : { v: pall, s: 6 }, all != null && pall != null ? { v: Math.round((all - pall) * 100) / 100, s: 6 } : ""];
   const summarySheet = { name: "Summary", headerRow: 4, widths: [22, 26, 12, 12, 22, 20, 12],
-    rows: [[{ v: `${ord} Quarter Employee Review ${year} — Summary`, s: 3 }], [{ v: `Compared with Q${pq} ${py}. Company average is the average of every individual rating (not of the team averages).`, s: 0 }], [],
+    rows: [[{ v: `${ord} Quarter Employee Review ${year} — Summary`, s: 3 }], [{ v: `Compared with Q${pq} ${py}. Company average is the average of every individual rating (not of the team averages).`, s: 7 }], [],
       ["Cluster", "Team", "People to review", "Sessions written", `Avg satisfaction Q${q}`, `Avg satisfaction Q${pq}`, "Change"].map(H), ...summary, total] };
   const missing = evaluatees.filter(e => !recs.some(f => String(f.employeeId) === String(e.id))).sort((a, b) => String(a.cluster || "").localeCompare(String(b.cluster || "")) || teamOf(a).localeCompare(teamOf(b)) || String(a.name).localeCompare(String(b.name)));
   const missingSheet = { name: "Not submitted", headerRow: 4, widths: [22, 26, 30, 28],
@@ -15121,6 +15122,7 @@ function renderHRModal() {
   if (hrView.mode === "editDates") { renderEditDates(box); return; }
   if (hrView.mode === "statusList") { renderStatusList(box); return; }
   if (hrView.mode === "mySchedule") { renderScheduleEditor(box); return; }
+  if (hrView.mode === "schedManage") { renderSchedManage(box); return; }
   if (hrView.mode === "attendance") { renderAttendance(box); return; }
   if (hrView.mode === "evaluation") { renderEvaluation(box); return; }
   if (hrView.mode === "kpiEntry") { renderKpiEntry(box); return; }
@@ -17694,20 +17696,75 @@ function renderStatusList(box) {
 }
 
 // ── My schedule (weekly pattern + date exceptions) ───────────────────────────
-function openMySchedule(empId) {
+// Who may set/edit a schedule: the person themself; a team manager for their team; HR/Admin, HOC (Cluster Lead), MD/CEO for everyone.
+// (Enforced here in the portal. The SharePoint list must allow everyone to edit all items — see SETUP_ATTENDANCE.md.)
+function canEditScheduleOf(e) {
+  const me = myEmployeeRecord(); if (!me || !e) return false;
+  if (String(me.id) === String(e.id)) return true;
+  if (canAccessHR || isPermissionAdmin || isHomeLeadership()) return true;
+  return isTeamManager(e.team, e.cluster);
+}
+function schedManageScope() {
+  const me = myEmployeeRecord(); if (!me) return [];
+  return activeStaff().filter(e => String(e.id) !== String(me.id) && canEditScheduleOf(e));
+}
+function schedSummary(rec) {
+  if (!rec || !rec.weekly || !Object.keys(rec.weekly).length) return "";
+  const runs = []; let cur = null;
+  DOW_ORDER.forEach(d => {
+    const w = rec.weekly[String(d)] || null, key = w ? w.s + "-" + w.e : "";
+    if (cur && cur.key === key) cur.last = d; else { cur = { key, w, first: d, last: d }; runs.push(cur); }
+  });
+  return runs.filter(r => r.w).map(r => (r.first === r.last ? DOW_NAME[r.first].slice(0, 3) : DOW_NAME[r.first].slice(0, 3) + "–" + DOW_NAME[r.last].slice(0, 3)) + " " + fmt12(r.w.s) + "–" + fmt12(r.w.e)).join(", ");
+}
+let schedMgr = { q: "" };
+function openSchedManage() {
+  if (!schedListId) { toast("The “HR Work Schedules” list was not found (see SETUP_ATTENDANCE.md).", "error"); return; }
+  if (!schedManageScope().length) { toast("You don't have anyone's schedule to manage.", "error"); return; }
+  schedEdit = null; schedMgr.q = "";
+  hrView = { mode: "schedManage" };
+  document.getElementById("hrModal").classList.add("open");
+  renderHRModal();
+}
+function schedMgrRowsHtml() {
+  const q = schedMgr.q.trim().toLowerCase();
+  const rows = schedManageScope().filter(e => !q || (e.name + " " + displayTeam(e)).toLowerCase().includes(q))
+    .map(e => ({ e, rec: schedMap.get(String(e.id)) })).map(x => ({ ...x, sum: schedSummary(x.rec) }))
+    .sort((a, b) => (!!a.sum - !!b.sum) || a.e.name.localeCompare(b.e.name));
+  if (!rows.length) return `<div style="font-size:12.5px; color:var(--text3); padding:12px 0;">No one found.</div>`;
+  return rows.map(({ e, sum }) => `<div style="display:flex; align-items:center; gap:10px; padding:8px 4px; border-top:1px solid var(--border);">
+    <div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:600;">${escapeHtml(e.name)}</div>
+      <div class="u-t2-11">${escapeHtml(displayTeam(e))}${e.position ? " — " + escapeHtml(e.position) : ""}</div></div>
+    <div style="font-size:12px; text-align:right; max-width:46%; color:${sum ? "var(--text2)" : "var(--yellow)"}; font-weight:${sum ? 400 : 700};">${sum ? escapeHtml(sum) : "No schedule"}</div>
+    <button class="btn ${sum ? "btn-secondary" : "btn-primary"} btn-sm" style="min-width:56px;" onclick="openMySchedule('${escapeAttr(e.id)}','manage')">${sum ? "Edit" : "Set"}</button></div>`).join("");
+}
+function schedMgrSearch(v) { schedMgr.q = v; const el = document.getElementById("schedMgrRows"); if (el) el.innerHTML = schedMgrRowsHtml(); }
+function renderSchedManage(box) {
+  box.style.width = "min(680px, 96vw)";
+  const all = !!(canAccessHR || isPermissionAdmin || isHomeLeadership());
+  const n = schedManageScope().filter(e => !schedSummary(schedMap.get(String(e.id)))).length;
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
+      <div><h3 class="u-mb-2">${all ? "Everyone's schedules" : "Team schedules"}</h3>
+        <div class="u-small">${all ? "Set or change anyone's working days and hours." : "Set or change your team members' working days and hours."} ${n ? `<b>${n}</b> without a schedule yet (listed first).` : "Everyone has a schedule."}</div></div>
+      <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
+    </div>
+    <input type="search" placeholder="Search name or team" value="${escapeAttr(schedMgr.q)}" oninput="schedMgrSearch(this.value)" style="width:100%; box-sizing:border-box; margin:8px 0; padding:7px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-size:13px;" />
+    <div id="schedMgrRows" style="max-height:60vh; overflow-y:auto;">${schedMgrRowsHtml()}</div>`;
+}
+function openMySchedule(empId, from) {
   const me = myEmployeeRecord();
   const target = empId ? employees.find(e => String(e.id) === String(empId)) : me;
   if (!target) { toast("Your employee record was not found.", "error"); return; }
   const isSelf = !!(me && String(me.id) === String(target.id));
-  if (!isSelf && !(canAccessHR || isPermissionAdmin)) return;
+  if (!canEditScheduleOf(target)) { toast("You can only edit your own schedule or your team's.", "error"); return; }
   if (!schedListId) { toast("The “HR Work Schedules” list was not found (see SETUP_ATTENDANCE.md).", "error"); return; }
   const cur = schedMap.get(String(target.id));
-  if (!isSelf && !cur) { toast(`${target.name} hasn't set a schedule yet — ask them to open “My schedule”.`, "error"); return; }
   const weekly = {};
   DOW_ORDER.forEach(d => { const w = cur ? (cur.weekly[String(d)] || null) : (d >= 1 && d <= 5 ? { s: "09:00", e: "18:00" } : null); weekly[d] = w ? { on: true, s: w.s, e: w.e } : { on: false, s: "09:00", e: "18:00" }; });
   const keepFrom = ymdAdd(toLocalYMD(new Date()), -1);
   const exceptions = cur ? Object.entries(cur.exceptions || {}).filter(([d]) => d >= keepFrom).sort().map(([d, x]) => ({ date: d, off: !!x.off, s: x.s || "09:00", e: x.e || "18:00" })) : [];
-  schedEdit = { empId: String(target.id), name: target.name, isSelf, weekly, exceptions, nx: { date: "", mode: "off", s: "09:00", e: "18:00" }, busy: false };
+  schedEdit = { empId: String(target.id), name: target.name, isSelf, from: from || "", weekly, exceptions, nx: { date: "", mode: "off", s: "09:00", e: "18:00" }, busy: false };
   hrView = { mode: "mySchedule" };
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
@@ -17735,7 +17792,7 @@ function renderScheduleEditor(box) {
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:4px;">
       <div><h3 class="u-mb-2">${d.isSelf ? "My schedule" : escapeHtml(d.name) + " — schedule"}</h3>
-        <div class="u-small">Set your usual working days and hours. Your status on the Home page ("Working" / "Outside Working Hours") follows this. Use exceptions for one-off changes. For overnight shifts, set the end time earlier than the start (for example 22:00 → 07:00).</div></div>
+        <div class="u-small">${d.isSelf ? "Set your usual working days and hours. Your status on the Home page (\"Working\" / \"Outside Working Hours\") follows this." : "Set " + escapeHtml(d.name) + "'s usual working days and hours. Their status on the Home page follows this."} Use exceptions for one-off changes. For overnight shifts, set the end time earlier than the start (for example 22:00 → 07:00).</div></div>
       <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
     </div>
     <div style="display:flex; flex-direction:column; gap:6px; margin:12px 0 6px;">
@@ -17760,7 +17817,7 @@ function renderScheduleEditor(box) {
       </div>
     </div>
     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
-      <button class="btn btn-secondary" onclick="closeHRModal()">Cancel</button>
+      <button class="btn btn-secondary" onclick="${d.from === "manage" ? "openSchedManage()" : "closeHRModal()"}">${d.from === "manage" ? "Back" : "Cancel"}</button>
       <button class="btn btn-primary" ${d.busy ? "disabled" : ""} onclick="saveSchedule()">${d.busy ? "Saving…" : "Save"}</button>
     </div>`;
 }
@@ -17783,10 +17840,12 @@ async function saveSchedule() {
     else { id = (await graphFetch(base, { method: "POST", body: JSON.stringify({ fields }) })).id; }
     schedMap.set(d.empId, { itemId: id, weekly, exceptions, upd: fields.UpdatedAt });
     setSyncing(false, true); toast("Schedule saved.", "success");
-    schedEdit = null; closeHRModal(); refreshHomeStatus();
+    const back = d.from === "manage"; schedEdit = null;
+    if (back) { hrView = { mode: "schedManage" }; renderHRModal(); } else closeHRModal();
+    refreshHomeStatus();
   } catch (err) {
     setSyncing(false, false); d.busy = false; renderHRModal();
-    toast("Could not save the schedule: " + err.message + (d.isSelf ? "" : " (you can only edit schedules you have permission for)"), "error");
+    toast("Could not save the schedule: " + err.message + (d.isSelf ? "" : " (the “HR Work Schedules” list must allow editing all items — see SETUP_ATTENDANCE.md)"), "error");
   }
 }
 
@@ -17844,7 +17903,7 @@ function renderAttendance(box) {
     ${sel ? `<div style="margin-top:12px; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
         <div style="font-size:13px; font-weight:700;">${escapeHtml(sel.e.name)} — daily</div>
-        <button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="openMySchedule('${escapeAttr(sel.e.id)}')" title="${schedInfo ? "View or edit this person's schedule" : "No schedule set yet"}" ${schedInfo ? "" : "disabled"}>Schedule</button></div>
+        <button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="openMySchedule('${escapeAttr(sel.e.id)}')" title="${schedInfo ? "View or edit this person's schedule" : "No schedule set yet — click to set it"}">Schedule</button></div>
       <div style="display:flex; flex-direction:column; gap:4px; max-height:30vh; overflow-y:auto;">
       ${Object.keys(sel.days).sort().map(ymd => { const d = sel.days[ymd], [lab, col] = ATT_KIND_STYLE[d.k] || [d.k, "var(--text2)"];
         const extra = d.k === "late" ? `${Number(d.m) || 0} min late${d.r ? " · " + d.r : ""}${d.in ? " · in " + d.in : ""}` : d.in ? `in ${d.in}${d.out ? " · out " + d.out : ""}` : (d.r || "");
@@ -18183,9 +18242,10 @@ function mySchedWeekHtml() {
 function mySchedInnerHtml() {
   const me = myEmployeeRecord(), wk = mySchedWeekHtml();
   const editBtn = schedListId && me ? `<button class="btn btn-secondary btn-sm" onclick="openMySchedule()" title="Set your working days and hours">&#9998; Edit schedule</button>` : "";
+  const teamBtn = schedListId && me && schedManageScope().length ? `<button class="btn btn-secondary btn-sm" onclick="openSchedManage()" title="Set or change schedules for ${(canAccessHR || isPermissionAdmin || isHomeLeadership()) ? "employees" : "your team"}"><svg class='i ei'><use href='#i-users'/></svg> ${(canAccessHR || isPermissionAdmin || isHomeLeadership()) ? "Everyone's schedules" : "Team schedules"}</button>` : "";
   const attBtn = (attListId || timeOffListId) && (canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openAttendance()" title="Record and review late / absent / leave / sick"><svg class='i ei'><use href='#i-chart'/></svg> Attendance</button>` : "";
   const addBtn = peListId ? `<button class="btn btn-secondary btn-sm" onclick="openPeForm(null)" title="Add to my calendar">+ Add</button>` : "";
-  return `<div class="welcome-card-header"><h2>My Schedule</h2><div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${editBtn}${attBtn}</div></div>
+  return `<div class="welcome-card-header"><h2>My Schedule</h2><div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${editBtn}${teamBtn}${attBtn}</div></div>
     <div style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">
       ${mySchedSection("<svg class='i ei'><use href='#i-cal'/></svg>", "Work Hours", mySchedWorkHtml(me))}
       ${mySchedSection("<svg class='i ei'><use href='#i-plane'/></svg>", "Leave & Time Off", mySchedLeaveHtml(me))}
