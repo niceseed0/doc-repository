@@ -1152,7 +1152,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-41";
+const BUILD_ID = "2026-12-07-42";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -6283,10 +6283,15 @@ async function loadRecurringTasks() {
   recurringTasksLoadOk = false;
   if (!recurringTasksListId) return;
   try {
-    let url = `/sites/${siteId}/lists/${recurringTasksListId}/items?$expand=fields&$top=500&$orderby=fields/DueDate desc`;
-    // Only the last ~10 weeks matter for display; a $top cap keeps this light as the list grows.
-    const data = await graphFetch(url);
-    (data.value || []).forEach(it => {
+    let url = `/sites/${siteId}/lists/${recurringTasksListId}/items?$expand=fields&$top=999&$orderby=fields/DueDate desc`;
+    // Read every page: a single capped page silently dropped rows once the list had grown (duplicates pushed real rows out of view).
+    const rows = [];
+    for (let page = 0; url && page < 30; page++) {
+      const data = await graphFetch(url);
+      rows.push(...(data.value || []));
+      url = data["@odata.nextLink"] || null;
+    }
+    rows.forEach(it => {
       const f = it.fields;
       recurringTasks.push({
         itemId: it.id, title: f["Title"] || "", taskType: f["TaskType"] || "", team: f["Team"] || "", cluster: f["Cluster"] || "",
