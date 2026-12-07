@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-51";
+const BUILD_ID = "2026-12-07-52";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -3280,6 +3280,10 @@ function renderHRChangeSeparationFields() {
   ` : "";
 }
 
+// Teams that file recurring reports: every team of the cluster except the internal TESTER team while it has no active members.
+function reportSubteamsForCluster(cluster) {
+  return subteamsForCluster(cluster).filter(s => !(/^tester$/i.test(String(s.team).trim()) && !s.activeCount));
+}
 function subteamsForCluster(cluster) {
   const fromEmployees = employees.filter(e => e.cluster === cluster).map(e => e.team);
   const fromPreDeclared = hrTeams.filter(t => t.cluster === cluster).map(t => t.team);
@@ -6333,7 +6337,7 @@ async function loadRecurringTasksNow() {
 function allClusterSubteams() {
   const out = [];
   for (const cluster of CONFIG.clusterTeams) {
-    for (const s of subteamsForCluster(cluster)) out.push({ team: s.team, cluster });
+    for (const s of reportSubteamsForCluster(cluster)) out.push({ team: s.team, cluster });
   }
   return out;
 }
@@ -6729,7 +6733,7 @@ function canViewWeeklyReportOverview() { return canApproveNte(); } // HOC (Clust
 function weeklyReportRowsForWeek(weekKey) {
   return CONFIG.clusterTeams.map(cluster => {
     // The internal TESTER team only counts while it has active members (same rule as the cluster menu).
-    const teams = subteamsForCluster(cluster).filter(s => !(s.team === TEST_TEAM && !s.activeCount)).map(s => s.team);
+    const teams = reportSubteamsForCluster(cluster).map(s => s.team);
     const rows = teams.map(team => {
       const task = recFindTask("WeeklyPMReport", cluster, team, weekKey);
       return { team, task };
@@ -6838,7 +6842,7 @@ function toggleAdHistoryCluster(periodKey, cluster) {
 }
 function attendanceRowsForPeriod(periodKey) {
   return CONFIG.clusterTeams.map(cluster => {
-    const teams = subteamsForCluster(cluster).map(s => s.team);
+    const teams = reportSubteamsForCluster(cluster).map(s => s.team);
     const rows = teams.map(team => {
       const task = recFindTask("AttendanceDashboard", cluster, team, periodKey);
       return { team, task };
@@ -7129,7 +7133,7 @@ function renderRecurringArchiveCard() {
   return `<div id="recArchiveCard" class="req-card" style="width:280px; flex:0 0 auto;">${recArchiveInnerHtml()}</div>`;
 }
 function renderReportsSettingsRow() {
-  const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard(), renderQuarterlyDeadlineSettingCard(), renderRecurringCleanupCard(), renderRecurringArchiveCard()].filter(Boolean);
+  const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard(), renderQuarterlyDeadlineSettingCard(), renderRecurringArchiveCard()].filter(Boolean);
   if (!cards.length) return "";
   return `<div class="mt-settings" style="display:flex; flex-wrap:wrap; gap:16px; margin-top:24px;">${cards.join("")}</div>`;
 }
