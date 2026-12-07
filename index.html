@@ -1152,7 +1152,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-35";
+const BUILD_ID = "2026-12-07-36";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -17474,10 +17474,20 @@ function myCurrentScheduleStatus() {
   return r.status === "none" ? null : r;
 }
 // Company-wide headcount for HOC / Managing Director / CEO: { working, leave, sick, off, none } (numbers), or null if nobody has a schedule yet.
-function companyScheduleCounts() {
+// Whose status the Home counts cover: "all" (HOC / MD / CEO / HR-Admin), "team" (team managers: their team + themself), "" (everyone else: own status only).
+function homeCountScope() {
+  if (isHomeLeadership() || canAccessHR || isPermissionAdmin) return "all";
+  return schedManageScope().length ? "team" : "";
+}
+function homeScopeStaff(scope) {
+  if (scope !== "team") return activeStaff();
+  const me = myEmployeeRecord();
+  return schedManageScope().concat(me && !isCeoRec(me) ? [me] : []);
+}
+function companyScheduleCounts(scope) {
   if (!schedListId || (!schedMap.size && !timeOffRows.length)) return null;
   const c = { working: 0, leave: 0, sick: 0, off: 0, none: 0 }, now = new Date();
-  activeStaff().forEach(e => { const r = empScheduleStatus(e, now); if (c[r.status] != null) c[r.status]++; });
+  homeScopeStaff(scope).forEach(e => { const r = empScheduleStatus(e, now); if (c[r.status] != null) c[r.status]++; });
   return c;
 }
 // Number of meetings the signed-in person has today (null = unknown).
@@ -17674,15 +17684,15 @@ function activeStaff() { return employees.filter(e => e.status !== "Resigned" &&
 function empScheduleStatus(emp, now) {
   return schedStatus(now || new Date(), schedMap.get(String(emp.id)) || null, timeOffRows.filter(r => r.empId === String(emp.id)));
 }
-function openStatusList(key) {
-  hrView = { mode: "statusList", key };
+function openStatusList(key, scope) {
+  hrView = { mode: "statusList", key, scope: scope || "all" };
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
 }
 function renderStatusList(box) {
   box.style.width = "min(640px, 94vw)";
   const key = hrView.key, now = new Date();
-  const rows = activeStaff().map(e => ({ e, r: empScheduleStatus(e, now) })).filter(x => x.r.status === key)
+  const rows = homeScopeStaff(hrView.scope).map(e => ({ e, r: empScheduleStatus(e, now) })).filter(x => x.r.status === key)
     .sort((a, b) => String(a.r.detail).localeCompare(String(b.r.detail)) || a.e.name.localeCompare(b.e.name));
   const title = { working: "Working now", leave: "On leave", sick: "On sick leave", off: "Outside working hours", none: "No schedule set yet" }[key] || key;
   const color = { working: "var(--green)", leave: "var(--yellow)", sick: "var(--red, #ef4444)", off: "var(--text3)", none: "var(--text3)" }[key];
@@ -18097,8 +18107,8 @@ function isHomeLeadership() {
   const name = String(me.name || "").trim().toLowerCase();
   return [ORG_CHART.ceo, ORG_CHART.md].some(p => p && p.name && String(p.name).trim().toLowerCase() === name);
 }
-function homeStatusPillHtml(text, color, soon, statusKey) {
-  const click = statusKey ? ` onclick="openStatusList('${statusKey}')" title="Click to see who" ` : "";
+function homeStatusPillHtml(text, color, soon, statusKey, scope) {
+  const click = statusKey ? ` onclick="openStatusList('${statusKey}'${scope ? `, '${scope}'` : ""})" title="Click to see who" ` : "";
   return `<span ${click} style="${statusKey ? "cursor:pointer; " : ""}display:inline-block; font-size:12.5px; font-weight:700; padding:3px 11px; border-radius:999px; color:${color}; border:1px solid ${color}; ${soon ? "opacity:.75; font-style:italic;" : ""}">${escapeHtml(text)}</span>`;
 }
 function homeStatusLineHtml() {
@@ -18107,16 +18117,23 @@ function homeStatusLineHtml() {
   const att = (attListId || timeOffListId) && (canAccessHR || isPermissionAdmin) ? btn("<svg class='i ei'><use href='#i-chart'/></svg> Attendance", "openAttendance()", "Record and review late / absent / leave / sick") : "";
   return homeStatusLineCore();
 }
+function homeCountPillsHtml(scope, prefix) {
+  const counts = companyScheduleCounts(scope);
+  const order = ["working", "leave", "sick", "off"];
+  const colors = { working: "var(--green)", leave: "var(--yellow)", sick: "var(--red, #ef4444)", off: "var(--text3)" };
+  return `<span style="font-size:13.5px; color:var(--text2);">${escapeHtml(prefix)}</span> ${order.map(k => {
+    const n = counts && counts[k] != null ? counts[k] : "—";
+    return homeStatusPillHtml(`${n} ${HOME_TEXT.countLabels[k]}`, colors[k], !counts, counts ? k : "", scope);
+  }).join(" ")}${counts && counts.none ? " " + homeStatusPillHtml(`${counts.none} no schedule`, "var(--text3)", false, "none", scope) : ""}${counts ? "" : ` <span style="font-size:11.5px; color:var(--text3);">${escapeHtml(HOME_TEXT.countsSoon)}</span>`}`;
+}
 function homeStatusLineCore() {
-  if (isHomeLeadership()) {
-    const counts = companyScheduleCounts();
-    const order = ["working", "leave", "sick", "off"];
-    const colors = { working: "var(--green)", leave: "var(--yellow)", sick: "var(--red, #ef4444)", off: "var(--text3)" };
-    return `<span style="font-size:13.5px; color:var(--text2);">Right now,</span> ${order.map(k => {
-      const n = counts && counts[k] != null ? counts[k] : "—";
-      return homeStatusPillHtml(`${n} ${HOME_TEXT.countLabels[k]}`, colors[k], !counts, counts ? k : "");
-    }).join(" ")}${counts && counts.none ? " " + homeStatusPillHtml(`${counts.none} no schedule`, "var(--text3)", false, "none") : ""}${counts ? "" : ` <span style="font-size:11.5px; color:var(--text3);">${escapeHtml(HOME_TEXT.countsSoon)}</span>`}`;
-  }
+  const scope = homeCountScope();
+  if (scope === "all") return homeCountPillsHtml("all", "Right now,");
+  // Team managers: own status first, then a second line with the team's counts.
+  const own = homeOwnStatusHtml();
+  return scope === "team" ? `${own}<div style="flex-basis:100%; width:100%; margin-top:2px;">${homeCountPillsHtml("team", "My team right now,")}</div>` : own;
+}
+function homeOwnStatusHtml() {
   const r = myCurrentScheduleStatus();
   if (!r) {
     return schedListId && myEmployeeRecord()
