@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-45";
+const BUILD_ID = "2026-12-07-47";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -1741,12 +1741,12 @@ async function startApp() {
     await resolveSiteAndLists();
     await loadColumns();
     await loadEmployees(); // loadNteCases() below needs the employees array already populated to resolve permissions
-    await Promise.all([loadItems(), loadGuide(), loadPermissions(), loadRevisions(), loadDeletionLog(), loadHRTeams(), loadLeaveUsage(), loadAllIncidents(), loadAllPositionHistory(), loadAllSalaryChanges(), loadReports(), loadNteCases(), loadCoachingCases(), loadRecognitionCases(), loadRecurringTaskSettings(), loadRecurringTasks(), loadGeneralTasks(), loadHolidayOverrides(), loadQuarterlyFeedback(), loadAnnouncementPosts(), loadPipCases(), loadServiceRequests(), loadManpowerRequests(), loadManpowerPlan(), loadQuarterlyRecommendations(), loadPersonalEvents(), loadMeetingRooms(), loadItInventory(), loadHubState(), loadEmergencyContacts(), loadCompanyEvents(), loadAttendanceLog(), checkEditPermission()]);
+    await Promise.all([loadItems(), loadGuide(), loadPermissions(), loadRevisions(), loadDeletionLog(), loadHRTeams(), loadLeaveUsage(), loadAllIncidents(), loadAllPositionHistory(), loadAllSalaryChanges(), loadReports(), loadNteCases(), loadCoachingCases(), loadRecognitionCases(), loadRecurringTaskSettings(), loadGeneralTasks(), loadHolidayOverrides(), loadQuarterlyFeedback(), loadAnnouncementPosts(), loadPipCases(), loadServiceRequests(), loadManpowerRequests(), loadManpowerPlan(), loadQuarterlyRecommendations(), loadPersonalEvents(), loadMeetingRooms(), loadItInventory(), loadHubState(), loadEmergencyContacts(), loadCompanyEvents(), loadAttendanceLog(), checkEditPermission()]);
     refreshAccessFlags();
     evalInit().catch(() => {});
     startScheduleData();
     autoEmploymentStatus().then(n => { if (n) { toast(`${n} employee status${n === 1 ? "" : "es"} updated automatically (probation rule)`, "success"); renderContent(); } }).catch(() => {});
-    ensureRecurringTasks().then(() => { if (activeTab === "__MYTASKS__") renderContent(); renderTabs(); }); // best-effort, runs quietly in the background
+    ensureRecurringTasks().then(() => { if (!hrView) renderContent(); renderTabs(); }); // loads the list in the background (it can be large) — never block startup on it // best-effort, runs quietly in the background
     document.getElementById("authScreen").style.display = "none";
     document.getElementById("app").style.display = "block";
     renderUserPill();
@@ -6279,6 +6279,7 @@ async function saveQuarterlyDeadline(year, quarter, date) {
   renderContent();
 }
 
+let recurringTasksLoadedAt = 0, recurringSortFails = false; // read cache time; sorted read known to fail on this big list
 let recurringTasksLoadError = ""; // last read error (for support: type recurringTasksLoadError in the console)
 let recurringTasksLoadOk = false; // true only when the list was read successfully — never generate new rows from a failed/empty read
 async function loadRecurringTasks() {
@@ -6300,8 +6301,8 @@ async function loadRecurringTasks() {
     };
     const base = `/sites/${siteId}/lists/${recurringTasksListId}/items?$expand=fields&$top=999`;
     let rows;
-    try { rows = await readAll(base + "&$orderby=fields/DueDate desc"); }
-    catch (e1) { console.warn("HR Recurring Tasks: sorted read failed, retrying unsorted:", e1); recurringTasksLoadError = String(e1 && e1.message || e1); rows = await readAll(base); }
+    try { if (recurringSortFails) throw new Error("skip sorted read"); rows = await readAll(base + "&$orderby=fields/DueDate desc"); }
+    catch (e1) { recurringSortFails = true; console.warn("HR Recurring Tasks: sorted read failed, retrying unsorted:", e1); recurringTasksLoadError = String(e1 && e1.message || e1); rows = await readAll(base); }
     rows.forEach(it => {
       const f = it.fields;
       recurringTasks.push({
@@ -6312,7 +6313,7 @@ async function loadRecurringTasks() {
         extensionReason: f["ExtensionReason"] || "", extensionRequestedBy: f["ExtensionRequestedBy"] || "", extensionRequestedDate: f["ExtensionRequestedDate"] || null
       });
     });
-    recurringTasksLoadOk = true;
+    recurringTasksLoadOk = true; recurringTasksLoadedAt = Date.now();
   } catch (e) {
     console.warn("Could not load HR Recurring Tasks (list may not exist yet):", e);
     recurringTasksLoadError = String(e && e.message || e);
@@ -6347,7 +6348,7 @@ function ensureRecurringTasks(force) {
   if (ensureRecBusy) return ensureRecBusy;
   ensureRecBusy = (async () => {
     if (!recurringTasksListId) return;
-    await loadRecurringTasks();
+    if (!(recurringTasksLoadOk && Date.now() - recurringTasksLoadedAt < 60000)) await loadRecurringTasks(); // reuse a read from the last minute (the startup read)
     if (!recurringTasksLoadOk) return; // could not read the list → creating from an empty view would duplicate everything
     await ensureRecurringTasksRun(force);
   })().catch(e => console.warn("ensureRecurringTasks failed", e)).finally(() => { ensureRecBusy = null; });
@@ -16089,7 +16090,7 @@ async function reloadData() {
       return;
     }
     await loadEmployees(); // loadNteCases() below needs the employees array already populated to resolve permissions
-    await Promise.all([loadItems(), loadGuide(), loadPermissions(), loadRevisions(), loadDeletionLog(), loadHRTeams(), loadLeaveUsage(), loadAllIncidents(), loadAllPositionHistory(), loadAllSalaryChanges(), loadReports(), loadNteCases(), loadCoachingCases(), loadRecognitionCases(), loadRecurringTaskSettings(), loadRecurringTasks(), loadGeneralTasks(), loadHolidayOverrides(), loadQuarterlyFeedback(), loadAnnouncementPosts(), loadPipCases(), loadServiceRequests(), loadManpowerRequests(), loadManpowerPlan(), loadQuarterlyRecommendations(), loadPersonalEvents(), loadMeetingRooms(), loadItInventory(), loadHubState(), loadEmergencyContacts(), loadCompanyEvents(), loadAttendanceLog(), checkEditPermission()]);
+    await Promise.all([loadItems(), loadGuide(), loadPermissions(), loadRevisions(), loadDeletionLog(), loadHRTeams(), loadLeaveUsage(), loadAllIncidents(), loadAllPositionHistory(), loadAllSalaryChanges(), loadReports(), loadNteCases(), loadCoachingCases(), loadRecognitionCases(), loadRecurringTaskSettings(), loadGeneralTasks(), loadHolidayOverrides(), loadQuarterlyFeedback(), loadAnnouncementPosts(), loadPipCases(), loadServiceRequests(), loadManpowerRequests(), loadManpowerPlan(), loadQuarterlyRecommendations(), loadPersonalEvents(), loadMeetingRooms(), loadItInventory(), loadHubState(), loadEmergencyContacts(), loadCompanyEvents(), loadAttendanceLog(), checkEditPermission()]);
     checkHRAccess();
     refreshAccessFlags();
     evalInit().catch(() => {});
@@ -16097,7 +16098,7 @@ async function reloadData() {
     renderTabs();
     renderContent();
     toast("Refreshed with latest data ✓", "success");
-    ensureRecurringTasks().then(() => { renderTabs(); if (activeTab === "__MYTASKS__") renderContent(); });
+    ensureRecurringTasks().then(() => { renderTabs(); if (!hrView) renderContent(); });
     autoPurgeTrash().then(() => { renderTabs(); if (activeTab === "__TRASH__") renderContent(); }); // best-effort, runs quietly in the background
   } catch (err) {
     setSyncing(false, false);
