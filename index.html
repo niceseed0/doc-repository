@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-50";
+const BUILD_ID = "2026-12-07-51";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6403,8 +6403,10 @@ async function ensureRecurringTasksRun(force) {
   }
 
   if (!toCreate.length) return;
+  let madeAny = false;
   for (const item of toCreate) {
     try {
+      madeAny = true;
       const created = await graphFetch(`/sites/${siteId}/lists/${recurringTasksListId}/items`, {
         method: "POST",
         body: JSON.stringify({ fields: {
@@ -6422,6 +6424,20 @@ async function ensureRecurringTasksRun(force) {
       console.warn("Could not create recurring task instance:", e);
     }
   }
+  if (madeAny) setTimeout(() => recAutoDedupe().catch(e => console.warn("auto dedupe", e)), 4000);
+}
+// Two people opening the portal in the same second can both create the same week. A few seconds after creating, read the list
+// again and remove the extras. The rule is the same for everyone (keep the submitted row, else the lowest id), so two browsers
+// never delete each other's row.
+async function recAutoDedupe() {
+  if (!recurringTasksListId) return;
+  await loadRecurringTasks();
+  if (!recurringTasksLoadOk) return;
+  const extras = recurringDuplicateRows();
+  if (!extras.length || extras.length > 300) return; // a big pile is for the manual card, not for a silent clean-up
+  await recBatchDelete(extras.map(t => t.itemId));
+  await loadRecurringTasks();
+  try { renderTabs(); if (!hrView) renderContent(); } catch (e) { /* not ready */ }
 }
 
 // HR/Admin can set or pre-set the due date of any recurring task occurrence directly — including
@@ -7059,8 +7075,61 @@ function renderRecurringCleanupCard() {
   if (!isPermissionAdmin || !recurringTasksListId) return "";
   return `<div id="recCleanupCard" class="req-card" style="width:280px; flex:0 0 auto;">${recCleanupInnerHtml()}</div>`;
 }
+// ── Year-end archive: download everything due before Jan 1 of this year as a CSV, then remove those rows from the list ──
+let recArchive = { phase: "idle", msg: "", ids: [], csv: "", cutoff: "" };
+function recArchiveCutoff() { return new Date().getFullYear() + "-01-01"; }
+function recArchiveRows() { const c = recArchiveCutoff(); return recurringTasks.filter(t => String(t.dueDate || "").slice(0, 10) && String(t.dueDate).slice(0, 10) < c); }
+function recArchiveSet(patch) { Object.assign(recArchive, patch); const el = document.getElementById("recArchiveCard"); if (el) el.innerHTML = recArchiveInnerHtml(); }
+function recCsvCell(v) { const x = String(v == null ? "" : v); return /[",\n\r]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }
+function recBuildCsv(rows) {
+  const cols = [["ItemId", "itemId"], ["Title", "title"], ["TaskType", "taskType"], ["Team", "team"], ["Cluster", "cluster"], ["WeekKey", "weekKey"], ["Status", "status"], ["OriginalDueDate", "originalDueDate"], ["DueDate", "dueDate"], ["ReportLink", "reportLink"], ["CompletedBy", "completedBy"], ["CompletedByName", "completedByName"], ["CompletedDate", "completedDate"], ["ExtensionReason", "extensionReason"]];
+  const sorted = rows.slice().sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)) || String(a.team).localeCompare(String(b.team)));
+  return "\ufeff" + [cols.map(c => c[0]).join(",")].concat(sorted.map(r => cols.map(c => recCsvCell(r[c[1]])).join(","))).join("\r\n");
+}
+async function recArchiveStart() {
+  if (!isPermissionAdmin || !recurringTasksListId || ["reading", "running"].includes(recArchive.phase)) return;
+  recArchiveSet({ phase: "reading", msg: "Reading the list…" });
+  try {
+    if (!(recurringTasksLoadOk && Date.now() - recurringTasksLoadedAt < 300000)) await loadRecurringTasks();
+    if (!recurringTasksLoadOk) { recArchiveSet({ phase: "idle", msg: "Could not read the list — nothing was changed." }); return; }
+    const rows = recArchiveRows();
+    if (!rows.length) { recArchiveSet({ phase: "idle", msg: `Nothing due before ${recArchiveCutoff()}.` }); return; }
+    recArchiveSet({ phase: "confirm", msg: "", ids: rows.map(t => t.itemId), csv: recBuildCsv(rows), cutoff: recArchiveCutoff() });
+  } catch (e) { recArchiveSet({ phase: "idle", msg: "Failed: " + (e && e.message || e) }); }
+}
+async function recArchiveConfirm() {
+  if (!isPermissionAdmin || recArchive.phase !== "confirm") return;
+  const { ids, csv, cutoff } = recArchive;
+  try { // the file must be saved first — nothing is deleted if the download fails
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a"); a.href = url; a.download = `HR_Recurring_Tasks_archive_before_${cutoff}.csv`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (e) { recArchiveSet({ phase: "idle", msg: "Could not create the CSV — nothing was deleted." }); return; }
+  recArchiveSet({ phase: "running", msg: `Deleting… 0 / ${ids.length}` });
+  setSyncing(true);
+  let res = { done: 0, failed: ids.length };
+  try { res = await recBatchDelete(ids, (d, f, n) => recArchiveSet({ msg: `Deleting… ${d} / ${n}${f ? ` (${f} failed)` : ""}` })); } catch (e) { /* reported below */ }
+  await loadRecurringTasks();
+  setSyncing(false, !res.failed);
+  recArchiveSet({ phase: "idle", ids: [], csv: "", msg: res.failed ? `Archived ${res.done}, ${res.failed} failed — press Archive again.` : `Archived ${res.done} row${res.done === 1 ? "" : "s"}. The CSV is in your Downloads.` });
+  renderTabs();
+}
+function recArchiveCancel() { recArchiveSet({ phase: "idle", msg: "", ids: [], csv: "" }); }
+function recArchiveInnerHtml() {
+  const c = recArchive, n = recArchiveRows().length, head = `<div class="req-title"><span><svg class='i ei'><use href='#i-sliders'/></svg></span><span>Archive old reports</span></div>`;
+  if (c.phase === "confirm") return `${head}<div class="req-desc" style="margin-bottom:8px;">Download <b>${c.ids.length}</b> rows due before ${escapeHtml(c.cutoff)} as a CSV, then delete them from the list? Keep the CSV — it is the only copy besides the SharePoint recycle bin.</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="recArchiveConfirm()">Download &amp; delete</button><button class="btn btn-secondary btn-sm" onclick="recArchiveCancel()">Cancel</button></div>`;
+  const busy = c.phase === "reading" || c.phase === "running";
+  return `${head}<div class="req-desc" style="margin-bottom:8px;">${n ? `<b>${n}</b> row${n === 1 ? "" : "s"} due before ${escapeHtml(recArchiveCutoff())}.` : `Nothing due before ${escapeHtml(recArchiveCutoff())}.`} Do this once a year (January): saves them to a CSV, then removes them so the list stays small.</div>
+    <button class="btn btn-secondary btn-sm" ${n && !busy ? "" : "disabled"} onclick="recArchiveStart()">Archive last year</button>
+    <div style="font-size:11.5px; color:var(--text3); margin-top:8px;">${escapeHtml(c.msg || "")}</div>`;
+}
+function renderRecurringArchiveCard() {
+  if (!isPermissionAdmin || !recurringTasksListId) return "";
+  return `<div id="recArchiveCard" class="req-card" style="width:280px; flex:0 0 auto;">${recArchiveInnerHtml()}</div>`;
+}
 function renderReportsSettingsRow() {
-  const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard(), renderQuarterlyDeadlineSettingCard(), renderRecurringCleanupCard()].filter(Boolean);
+  const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard(), renderQuarterlyDeadlineSettingCard(), renderRecurringCleanupCard(), renderRecurringArchiveCard()].filter(Boolean);
   if (!cards.length) return "";
   return `<div class="mt-settings" style="display:flex; flex-wrap:wrap; gap:16px; margin-top:24px;">${cards.join("")}</div>`;
 }
