@@ -1152,7 +1152,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-34";
+const BUILD_ID = "2026-12-07-35";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -17772,12 +17772,25 @@ function openMySchedule(empId, from) {
   DOW_ORDER.forEach(d => { const w = cur ? (cur.weekly[String(d)] || null) : (d >= 1 && d <= 5 ? { s: "09:00", e: "18:00" } : null); weekly[d] = w ? { on: true, s: w.s, e: w.e } : { on: false, s: "09:00", e: "18:00" }; });
   const keepFrom = ymdAdd(toLocalYMD(new Date()), -1);
   const exceptions = cur ? Object.entries(cur.exceptions || {}).filter(([d]) => d >= keepFrom).sort().map(([d, x]) => ({ date: d, off: !!x.off, label: x.label || "", s: x.s || "09:00", e: x.e || "18:00" })) : [];
-  schedEdit = { empId: String(target.id), name: target.name, isSelf, from: from || "", weekly, exceptions, nx: { date: "", mode: "Vacation Leave", text: "", s: "09:00", e: "18:00" }, busy: false };
+  const onDays = DOW_ORDER.filter(x => weekly[x].on), same = !onDays.length || onDays.every(x => weekly[x].s === weekly[onDays[0]].s && weekly[x].e === weekly[onDays[0]].e);
+  schedEdit = { empId: String(target.id), name: target.name, isSelf, from: from || "", same, weekly, exceptions, nx: { date: "", mode: "Vacation Leave", text: "", s: "09:00", e: "18:00" }, busy: false };
   hrView = { mode: "mySchedule" };
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
 }
-function schedSetDay(dow, key, val) { if (!schedEdit) return; schedEdit.weekly[dow][key] = key === "on" ? !!val : val; if (key === "on") renderHRModal(); }
+function schedCommon() { const d = schedEdit, on = DOW_ORDER.find(x => d.weekly[x].on); return on != null ? { s: d.weekly[on].s, e: d.weekly[on].e } : { s: "09:00", e: "18:00" }; }
+function schedSetDay(dow, key, val) {
+  if (!schedEdit) return;
+  if (key === "on" && val && schedEdit.same) { const c = schedCommon(); schedEdit.weekly[dow].s = c.s; schedEdit.weekly[dow].e = c.e; }
+  schedEdit.weekly[dow][key] = key === "on" ? !!val : val; if (key === "on") renderHRModal();
+}
+// "Same hours every working day" mode: one from/to pair applies to every ticked day.
+function schedSetCommon(key, val) { if (!schedEdit) return; DOW_ORDER.forEach(x => { if (schedEdit.weekly[x].on) schedEdit.weekly[x][key] = val; }); }
+function schedToggleSame() {
+  const d = schedEdit; if (!d) return;
+  if (!d.same) { const c = schedCommon(); DOW_ORDER.forEach(x => { d.weekly[x].s = c.s; d.weekly[x].e = c.e; }); }
+  d.same = !d.same; renderHRModal();
+}
 function schedCopyMonday() {
   if (!schedEdit) return; const m = schedEdit.weekly[1];
   [2, 3, 4, 5].forEach(d => { schedEdit.weekly[d] = { on: m.on, s: m.s, e: m.e }; }); renderHRModal();
@@ -17805,14 +17818,18 @@ function renderScheduleEditor(box) {
         <div class="u-small">${d.isSelf ? "Set your usual working days and hours. Your status on the Home page (\"Working\" / \"Outside Working Hours\") follows this." : "Set " + escapeHtml(d.name) + "'s usual working days and hours. Their status on the Home page follows this."} Use exceptions for one-off changes. For overnight shifts, set the end time earlier than the start (for example 22:00 → 07:00).</div></div>
       <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
     </div>
-    <div style="display:flex; flex-direction:column; gap:6px; margin:12px 0 6px;">
+    ${d.same ? `<div style="margin:12px 0 6px;">
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">${DOW_ORDER.map(dow => { const on = d.weekly[dow].on; return `<label style="display:flex; align-items:center; gap:5px; font-size:12.5px; font-weight:600; padding:6px 10px; border-radius:999px; cursor:pointer; border:1px solid ${on ? "var(--accent)" : "var(--border)"}; background:${on ? "color-mix(in srgb, var(--accent) 14%, transparent)" : "transparent"}; color:${on ? "var(--text)" : "var(--text3)"};"><input type="checkbox" ${on ? "checked" : ""} onchange="schedSetDay(${dow}, 'on', this.checked)" style="display:none;" />${DOW_NAME[dow].slice(0, 3)}</label>`; }).join("")}</div>
+      <div style="display:flex; align-items:center; gap:8px; margin-top:10px; font-size:12.5px; color:var(--text2); flex-wrap:wrap;">Same hours on every ticked day: from ${timeIn(schedCommon().s, "schedSetCommon('s', this.value)")} to ${timeIn(schedCommon().e, "schedSetCommon('e', this.value)")}</div>
+      <div style="margin-top:8px;"><button class="btn btn-secondary btn-sm" onclick="schedToggleSame()" style="font-size:11px;">Different hours on some days</button></div>
+    </div>` : `<div style="display:flex; flex-direction:column; gap:6px; margin:12px 0 6px;">
       ${DOW_ORDER.map(dow => { const w = d.weekly[dow]; return `<div style="display:grid; grid-template-columns:120px 1fr 1fr; gap:10px; align-items:center;">
         <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600;"><input type="checkbox" ${w.on ? "checked" : ""} onchange="schedSetDay(${dow}, 'on', this.checked)" /> ${DOW_NAME[dow]}</label>
         ${w.on ? `<div style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text2);">from ${timeIn(w.s, `schedSetDay(${dow}, 's', this.value)`)}</div>
         <div style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text2);">to ${timeIn(w.e, `schedSetDay(${dow}, 'e', this.value)`)}</div>` : `<div style="font-size:12px; color:var(--text3); grid-column:2 / span 2;">Day off</div>`}
       </div>`; }).join("")}
-      <div><button class="btn btn-secondary btn-sm" onclick="schedCopyMonday()" style="font-size:11px;">Copy Monday's hours to Tue–Fri</button></div>
-    </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="schedCopyMonday()" style="font-size:11px;">Copy Monday's hours to Tue–Fri</button><button class="btn btn-secondary btn-sm" onclick="schedToggleSame()" style="font-size:11px;">Same hours every day</button></div>
+    </div>`}
     <div style="border-top:1px solid var(--border); margin-top:10px; padding-top:10px;">
       <div style="font-size:13px; font-weight:700; margin-bottom:6px;">Exceptions (one-off changes)</div>
       ${d.exceptions.length ? d.exceptions.map(x => `<div style="display:flex; align-items:center; gap:10px; font-size:12.5px; padding:4px 0;">
