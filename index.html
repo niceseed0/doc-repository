@@ -1152,7 +1152,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-36";
+const BUILD_ID = "2026-12-07-37";
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -6655,7 +6655,8 @@ function toggleWprHistoryCluster(weekKey, cluster) {
 function canViewWeeklyReportOverview() { return canApproveNte(); } // HOC (Cluster Lead+) or HR/Admin — view only, they don't submit
 function weeklyReportRowsForWeek(weekKey) {
   return CONFIG.clusterTeams.map(cluster => {
-    const teams = subteamsForCluster(cluster).map(s => s.team);
+    // The internal TESTER team only counts while it has active members (same rule as the cluster menu).
+    const teams = subteamsForCluster(cluster).filter(s => !(s.team === TEST_TEAM && !s.activeCount)).map(s => s.team);
     const rows = teams.map(team => {
       const task = recurringTasks.find(t => t.taskType === "WeeklyPMReport" && t.cluster === cluster && t.team === team && t.weekKey === weekKey);
       return { team, task };
