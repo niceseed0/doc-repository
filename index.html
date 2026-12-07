@@ -1098,6 +1098,7 @@
       </ul>
       <p>Unauthorized use of this repository may be subject to company disciplinary action.</p>
     </details>
+    <div id="appBuildLabel" style="font-size:10.5px; color:var(--text3); margin-top:6px;"></div>
   </footer>
 </div>
 
@@ -1152,7 +1153,8 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-42";
+const BUILD_ID = "2026-12-07-44";
+try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
   clientId: "0b2bac3c-b1fb-4b99-bd0e-4dbb18875505",
@@ -6277,20 +6279,29 @@ async function saveQuarterlyDeadline(year, quarter, date) {
   renderContent();
 }
 
+let recurringTasksLoadError = ""; // last read error (for support: type recurringTasksLoadError in the console)
 let recurringTasksLoadOk = false; // true only when the list was read successfully — never generate new rows from a failed/empty read
 async function loadRecurringTasks() {
   recurringTasks = [];
   recurringTasksLoadOk = false;
   if (!recurringTasksListId) return;
   try {
-    let url = `/sites/${siteId}/lists/${recurringTasksListId}/items?$expand=fields&$top=999&$orderby=fields/DueDate desc`;
     // Read every page: a single capped page silently dropped rows once the list had grown (duplicates pushed real rows out of view).
-    const rows = [];
-    for (let page = 0; url && page < 30; page++) {
-      const data = await graphFetch(url);
-      rows.push(...(data.value || []));
-      url = data["@odata.nextLink"] || null;
-    }
+    // Sorting on a non-indexed column fails on big lists (SharePoint list view threshold), so fall back to plain paging.
+    const readAll = async (first) => {
+      const out = [];
+      let url = first;
+      for (let page = 0; url && page < 60; page++) {
+        const data = await graphFetch(url, { headers: { "Prefer": "HonorNonIndexedQueriesWarningMayFailRandomly" } });
+        out.push(...(data.value || []));
+        url = data["@odata.nextLink"] || null;
+      }
+      return out;
+    };
+    const base = `/sites/${siteId}/lists/${recurringTasksListId}/items?$expand=fields&$top=999`;
+    let rows;
+    try { rows = await readAll(base + "&$orderby=fields/DueDate desc"); }
+    catch (e1) { console.warn("HR Recurring Tasks: sorted read failed, retrying unsorted:", e1); recurringTasksLoadError = String(e1 && e1.message || e1); rows = await readAll(base); }
     rows.forEach(it => {
       const f = it.fields;
       recurringTasks.push({
@@ -6304,6 +6315,7 @@ async function loadRecurringTasks() {
     recurringTasksLoadOk = true;
   } catch (e) {
     console.warn("Could not load HR Recurring Tasks (list may not exist yet):", e);
+    recurringTasksLoadError = String(e && e.message || e);
     recurringTasks = [];
   }
 }
