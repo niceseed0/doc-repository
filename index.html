@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-47";
+const BUILD_ID = "2026-12-07-48";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6468,14 +6468,18 @@ function teamReportOwners(team, cluster) {
 // Open/closed recurring-task instances this signed-in person is responsible for.
 // The same report can exist twice (two people loading the portal at the same moment both created it).
 // Always prefer the Closed copy so a submitted report never shows as "Not submitted" / still to do.
+let recIndex = null, recIndexSrc = null, recIndexLen = -1; // key -> canonical row; rebuilt when the list changes (a scan per row froze the page on a 24k-row list)
+function recKey(type, cluster, team, key) { return type + "|" + cluster + "|" + team + "|" + key; }
+function recInvalidateIndex() { recIndex = null; }
 function recFindTask(type, cluster, team, key) {
-  let found = null;
-  for (const t of recurringTasks) {
-    if (t.taskType !== type || t.cluster !== cluster || t.team !== team || t.weekKey !== key) continue;
-    if (t.status === "Closed") return t;
-    if (!found) found = t;
+  if (!recIndex || recIndexSrc !== recurringTasks || recIndexLen !== recurringTasks.length) {
+    recIndex = new Map(); recIndexSrc = recurringTasks; recIndexLen = recurringTasks.length;
+    for (const t of recurringTasks) {
+      const k = recKey(t.taskType, t.cluster, t.team, t.weekKey), cur = recIndex.get(k);
+      if (!cur || (t.status === "Closed" && cur.status !== "Closed")) recIndex.set(k, t);
+    }
   }
-  return found;
+  return recIndex.get(recKey(type, cluster, team, key)) || null;
 }
 function recHasClosedTwin(t) { return t.status !== "Closed" && recurringTasks.some(x => x !== t && x.status === "Closed" && x.taskType === t.taskType && x.cluster === t.cluster && x.team === t.team && x.weekKey === t.weekKey); }
 function ownedRecurringTasks() {
@@ -6483,10 +6487,10 @@ function ownedRecurringTasks() {
   if (!me) return [];
   const cache = new Map();
   return recurringTasks.filter(t => {
-    if (recFindTask(t.taskType, t.cluster, t.team, t.weekKey) !== t) return false; // duplicates: only the canonical row counts
     const k = subteamKey(t.team, t.cluster);
     if (!cache.has(k)) cache.set(k, teamReportOwners(t.team, t.cluster).some(o => String(o.id) === String(me.id)));
-    return cache.get(k);
+    if (!cache.get(k)) return false;
+    return recFindTask(t.taskType, t.cluster, t.team, t.weekKey) === t; // duplicates: only the canonical row counts
   });
 }
 function canManageRecurringTask(t) { return isTeamManager(t.team, t.cluster) || canAccessHR || isPermissionAdmin; }
@@ -6597,6 +6601,7 @@ async function submitRecurringTask(itemId) {
     await graphFetch(`/sites/${siteId}/lists/${recurringTasksListId}/items/${itemId}/fields`, {
       method: "PATCH", body: JSON.stringify({ Status: "Closed", ReportLink: safe, CompletedBy: by, CompletedByName: (me && me.name) || by, CompletedDate: now })
     });
+    recInvalidateIndex();
     Object.assign(t, { status: "Closed", reportLink: safe, completedBy: by, completedByName: (me && me.name) || by, completedDate: now });
     setSyncing(false, true);
     toast("Task submitted ✓", "success");
