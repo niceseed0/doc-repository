@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-08-56";
+const BUILD_ID = "2026-12-08-57";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6760,7 +6760,7 @@ function weeklyReportOverviewRows() { return weeklyReportRowsForWeek(toLocalYMD(
 // Past weeks that actually have Weekly PM Report instances, most recent first.
 function weeklyReportHistoryWeeks() {
   const currentWeekKey = toLocalYMD(mondayOf(new Date()));
-  const keys = [...new Set(recurringTasks.filter(t => t.taskType === "WeeklyPMReport" && t.weekKey !== currentWeekKey).map(t => t.weekKey))];
+  const keys = [...new Set(recurringTasks.filter(t => t.taskType === "WeeklyPMReport" && t.weekKey < currentWeekKey).map(t => t.weekKey))]; // earlier weeks only — never the coming ones
   return keys.sort((a, b) => b.localeCompare(a)).slice(0, 8);
 }
 function weekRangeLabel(weekKey) {
@@ -6928,8 +6928,8 @@ function attendancePeriodLabel(periodKey) {
   return `${monthName} — ${m[3] === "2ndCutoff" ? "2nd Cutoff" : "1st Cutoff"}`;
 }
 function attendanceHistoryPeriods() {
-  const currentKeys = new Set(currentAttendancePeriods().map(p => p.key));
-  const keys = [...new Set(recurringTasks.filter(t => t.taskType === "AttendanceDashboard" && !currentKeys.has(t.weekKey)).map(t => t.weekKey))];
+  const firstCurrent = currentAttendancePeriods().map(p => p.key).sort()[0] || "";
+  const keys = [...new Set(recurringTasks.filter(t => t.taskType === "AttendanceDashboard" && t.weekKey < firstCurrent).map(t => t.weekKey))]; // earlier periods only — never the coming ones
   return keys.sort((a, b) => b.localeCompare(a)).slice(0, 8);
 }
 function attendanceClusterBarsHtml(periodKey) {
@@ -7168,16 +7168,39 @@ async function recBulkConfirm() {
   recBulkSet({ phase: "idle", ids: [], msg: res.failed ? `Closed ${res.done}, ${res.failed} failed — press again.` : `Closed ${res.done} task${res.done === 1 ? "" : "s"}. They no longer show on anyone's to-do list.` });
   renderTabs(); if (!hrView) renderContent();
 }
+// Undo for closing something that was not due yet: reopen every Closed row that has no report link and a due date after today.
+function recReopenRows() { const today = toLocalYMD(new Date()); return recurringTasks.filter(t => t.status === "Closed" && !t.reportLink && String(t.dueDate || "").slice(0, 10) > today); }
+async function recReopenConfirm() {
+  if (!canEditRecurringTaskDueDate() || recBulk.phase !== "reopenConfirm") return;
+  const ids = recBulk.ids.slice();
+  recBulkSet({ phase: "running", msg: `Reopening… 0 / ${ids.length}` });
+  setSyncing(true);
+  let res = { done: 0, failed: ids.length };
+  try { res = await recBatchPatch(ids, { Status: "Open", CompletedBy: "", CompletedByName: "", CompletedDate: null }, (d, f, n) => recBulkSet({ msg: `Reopening… ${d} / ${n}${f ? ` (${f} failed)` : ""}` })); } catch (e) { /* reported below */ }
+  await loadRecurringTasks(); recInvalidateIndex();
+  setSyncing(false, !res.failed);
+  recBulkSet({ phase: "idle", ids: [], msg: res.failed ? `Reopened ${res.done}, ${res.failed} failed — press again.` : `Reopened ${res.done} task${res.done === 1 ? "" : "s"}.` });
+  renderTabs(); if (!hrView) renderContent();
+}
+function recReopenStart() {
+  if (!canEditRecurringTaskDueDate() || ["reading", "running"].includes(recBulk.phase)) return;
+  const rows = recReopenRows();
+  if (!rows.length) { recBulkSet({ msg: "Nothing to reopen." }); return; }
+  recBulkSet({ phase: "reopenConfirm", ids: rows.map(t => t.itemId), msg: "" });
+}
 function recBulkCancel() { recBulkSet({ phase: "idle", msg: "", ids: [] }); }
 function recBulkInnerHtml() {
   const c = recBulk, cutoff = c.cutoff || recBulkDefaultCutoff(), head = `<div class="req-title"><span><svg class='i ei'><use href='#i-sliders'/></svg></span><span>Close old tasks</span></div>`;
   if (c.phase === "confirm") return `${head}<div class="req-desc" style="margin-bottom:8px;">Close <b>${c.ids.length}</b> Open task${c.ids.length === 1 ? "" : "s"} due before ${escapeHtml(c.cutoff)} without a report? They disappear from the managers' to-do lists. Submitted reports are not touched.</div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="recBulkConfirm()">Yes, close ${c.ids.length}</button><button class="btn btn-secondary btn-sm" onclick="recBulkCancel()">Cancel</button></div>`;
-  const busy = c.phase === "reading" || c.phase === "running", n = recBulkRows(cutoff).length;
+  if (c.phase === "reopenConfirm") return `${head}<div class="req-desc" style="margin-bottom:8px;">Reopen <b>${c.ids.length}</b> task${c.ids.length === 1 ? "" : "s"} that were closed without a report but are not due yet? They show again on the managers' lists.</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="recReopenConfirm()">Yes, reopen ${c.ids.length}</button><button class="btn btn-secondary btn-sm" onclick="recBulkCancel()">Cancel</button></div>`;
+  const busy = c.phase === "reading" || c.phase === "running", n = recBulkRows(cutoff).length, nr = recReopenRows().length;
   return `${head}<div class="req-desc" style="margin-bottom:8px;">Close all Open tasks (no report needed) due before:</div>
     <input id="recBulkDate" type="date" value="${escapeHtml(cutoff)}" ${busy ? "disabled" : ""} onchange="recBulk.cutoff=this.value; recBulkSet({msg:''})" style="margin-bottom:8px;" />
     <div class="req-desc" style="margin-bottom:8px;"><b>${n}</b> Open task${n === 1 ? "" : "s"} match.</div>
     <button class="btn btn-secondary btn-sm" ${n && !busy ? "" : "disabled"} onclick="recBulkStart()">Close them</button>
+    ${nr ? `<div style="border-top:1px solid var(--border); margin-top:12px; padding-top:10px;"><div class="req-desc" style="margin-bottom:8px;"><b>${nr}</b> task${nr === 1 ? "" : "s"} closed without a report are not due yet (closed by mistake?).</div><button class="btn btn-secondary btn-sm" ${busy ? "disabled" : ""} onclick="recReopenStart()">Reopen them</button></div>` : ""}
     <div style="font-size:11.5px; color:var(--text3); margin-top:8px;">${escapeHtml(c.msg || "")}</div>`;
 }
 function renderRecurringBulkCloseCard() {
