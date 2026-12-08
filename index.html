@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-08-54";
+const BUILD_ID = "2026-12-08-55";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6774,9 +6774,38 @@ function reportTeamRowHtml(r) {
   return `<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface2);">
     <span style="font-size:12.5px;">${escapeHtml(r.team)}</span>
     ${done
-      ? `<a href="${escapeAttr(r.task.reportLink)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; font-weight:600; color:var(--accent);">Open &rarr;</a>`
+      ? (r.task.reportLink ? `<a href="${escapeAttr(r.task.reportLink)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; font-weight:600; color:var(--accent);">Open &rarr;</a>` : `<span class="u-cap-11">Closed &mdash; no report</span>`)
       : `<span class="u-cap-11">Not submitted</span>`}
   </div>`;
+}
+// ── Close a whole cluster-period from the "Previous Reports" lists (HR/Admin): marks every still-Open team task
+// of that cluster and period as Closed (no report needed), so it shows Complete and leaves the managers' to-do lists.
+let recCloseAsk = "", recCloseBusy = "";
+function recOpenRowsFor(type, key, cluster) { return recurringTasks.filter(t => t.status === "Open" && t.taskType === type && t.weekKey === key && t.cluster === cluster); }
+function recCloseControlHtml(type, key, c) {
+  const id = type + "|" + key + "|" + c.cluster;
+  const open = recOpenRowsFor(type, key, c.cluster).length;
+  if (c.total && c.submitted >= c.total && !open) return `<span style="margin-left:auto; font-size:11px; font-weight:700; color:var(--green);">&#10003; Complete</span>`;
+  if (!canEditRecurringTaskDueDate() || !open) return "";
+  if (recCloseBusy === id) return `<span style="margin-left:auto; font-size:11px; color:var(--text3);">Closing…</span>`;
+  if (recCloseAsk === id) return `<span style="margin-left:auto; display:flex; align-items:center; gap:6px;" onclick="event.stopPropagation()"><span style="font-size:11px; color:var(--text2);">Close ${open} without a report?</span><button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); recCloseCluster('${type}','${key}','${jsAttrEscape(c.cluster)}')">Yes</button><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); recCloseAsk=''; renderContent()">No</button></span>`;
+  return `<button class="btn btn-secondary btn-sm" style="margin-left:auto;" onclick="event.stopPropagation(); recCloseAsk='${type}|${key}|${jsAttrEscape(c.cluster)}'; renderContent()">Close</button>`;
+}
+async function recCloseCluster(type, key, cluster) {
+  if (!canEditRecurringTaskDueDate()) return;
+  const id = type + "|" + key + "|" + cluster;
+  const ids = recOpenRowsFor(type, key, cluster).map(t => t.itemId);
+  recCloseAsk = ""; if (!ids.length) { renderContent(); return; }
+  recCloseBusy = id; renderContent();
+  const me = myEmployeeRecord(), by = (currentAccount && currentAccount.username) || "", now = new Date().toISOString();
+  setSyncing(true);
+  let res = { done: 0, failed: ids.length };
+  try { res = await recBatchPatch(ids, { Status: "Closed", CompletedBy: by, CompletedByName: (me && me.name) || by, CompletedDate: now }); } catch (e) { /* reported below */ }
+  try { await loadRecurringTasks(); } catch (e) { /* keep what we have */ }
+  recCloseBusy = ""; recInvalidateIndex();
+  setSyncing(false, !res.failed);
+  toast(res.failed ? `Closed ${res.done}, ${res.failed} failed — try again.` : `Closed ${res.done} — marked Complete ✓`, res.failed ? "error" : "success");
+  renderTabs(); renderContent();
 }
 function renderWeeklyReportHistory() {
   const weeks = weeklyReportHistoryWeeks();
@@ -6796,6 +6825,7 @@ function renderWeeklyReportHistory() {
               <div onclick="toggleWprHistoryCluster('${wk}','${jsAttrEscape(c.cluster)}')" style="cursor:pointer; display:flex; align-items:center; gap:8px;">
                 <span style="font-size:10px; color:var(--text3); width:12px;">${openCluster ? "&#9660;" : "&#9654;"}</span>
                 <span class="u-small">${escapeHtml(c.cluster)} <span class="u-muted">(${c.submitted}/${c.total})</span></span>
+                ${recCloseControlHtml("WeeklyPMReport", wk, c)}
               </div>
               ${openCluster ? `<div style="margin:4px 0 2px 20px; display:flex; flex-direction:column; gap:4px;">${c.rows.map(reportTeamRowHtml).join("")}</div>` : ""}
             </div>`;
@@ -6922,6 +6952,7 @@ function renderAttendanceHistory() {
               <div onclick="toggleAdHistoryCluster('${pk}','${jsAttrEscape(c.cluster)}')" style="cursor:pointer; display:flex; align-items:center; gap:8px;">
                 <span style="font-size:10px; color:var(--text3); width:12px;">${openCluster ? "&#9660;" : "&#9654;"}</span>
                 <span class="u-small">${escapeHtml(c.cluster)} <span class="u-muted">(${c.submitted}/${c.total})</span></span>
+                ${recCloseControlHtml("AttendanceDashboard", pk, c)}
               </div>
               ${openCluster ? `<div style="margin:4px 0 2px 20px; display:flex; flex-direction:column; gap:4px;">${c.rows.map(reportTeamRowHtml).join("")}</div>` : ""}
             </div>`;
