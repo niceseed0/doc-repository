@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-08-53";
+const BUILD_ID = "2026-12-08-54";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6694,8 +6694,8 @@ function renderTaskDetail(box) {
     <div style="margin:10px 0 16px;"><span style="font-size:12px; font-weight:600; color:${badgeColor};">${t.status === "Closed" ? "Closed" : alertLabel(t)}</span></div>
     ${t.status === "Closed" ? `
       <div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px; font-size:13px;">
-        <div><strong>Report:</strong> <a href="${escapeAttr(t.reportLink)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent); word-break:break-all;">${escapeHtml(t.reportLink)}</a></div>
-        <div style="font-size:11px; color:var(--text3); margin-top:6px;">Submitted by ${escapeHtml(t.completedByName || t.completedBy)} on ${escapeHtml(dateOnly(t.completedDate))}</div>
+        ${t.reportLink ? `<div><strong>Report:</strong> <a href="${escapeAttr(t.reportLink)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent); word-break:break-all;">${escapeHtml(t.reportLink)}</a></div>` : `<div><strong>Closed — no report needed.</strong></div>`}
+        <div style="font-size:11px; color:var(--text3); margin-top:6px;">${t.reportLink ? "Submitted" : "Closed"} by ${escapeHtml(t.completedByName || t.completedBy)} on ${escapeHtml(dateOnly(t.completedDate))}</div>
       </div>` : !canManage ? `
       <div class="u-cap-12">Any manager on ${escapeHtml(t.cluster)} / ${escapeHtml(t.team)} can submit this task.</div>` : `
       <div class="form-group"><label>Report file link *</label><input id="taskReportLink" type="text" placeholder="https://…" /></div>
@@ -6709,6 +6709,10 @@ function renderTaskDetail(box) {
         ` : `<div class="u-cap-12">Extension requests close 24 hours before the deadline, so this task can no longer be extended.</div>`}
       </div>`}
     ${t.extensionReason ? `<div style="margin-top:16px; font-size:12px; color:var(--text3);"><strong>Extension note:</strong> ${escapeHtml(t.extensionReason)} (by ${escapeHtml(t.extensionRequestedBy)})</div>` : ""}
+    ${canEditRecurringTaskDueDate() && t.status !== "Closed" ? `<div style="border-top:1px solid var(--border); margin-top:16px; padding-top:12px;">
+      <div style="font-size:12px; font-weight:600; margin-bottom:6px;">HR/Admin: no report needed for this one?</div>
+      <button class="btn btn-secondary btn-sm" onclick="closeRecurringTaskNoReport('${t.itemId}')">Close without a report</button>
+    </div>` : ""}
     ${canEditRecurringTaskDueDate() ? `<div style="border-top:1px solid var(--border); margin-top:16px; padding-top:12px;">
       <div style="font-size:12px; font-weight:600; margin-bottom:6px;">HR/Admin: set this occurrence's deadline</div>
       <div style="display:flex; gap:8px; align-items:center;">
@@ -7046,6 +7050,91 @@ async function recBatchDelete(ids, onProgress) {
   }
   return { done, failed: failed + pending.length };
 }
+async function recBatchPatch(ids, fields, onProgress) {
+  const base = `/sites/${siteId}/lists/${recurringTasksListId}/items/`;
+  let pending = ids.slice(), done = 0, failed = 0, round = 0;
+  while (pending.length && round < 200) {
+    round++;
+    const chunk = pending.splice(0, 20), retry = [];
+    let wait = 0;
+    try {
+      const res = await graphFetch("/$batch", { method: "POST", body: JSON.stringify({ requests: chunk.map((id, i) => ({ id: String(i), method: "PATCH", url: base + id + "/fields", headers: { "Content-Type": "application/json" }, body: fields })) }) });
+      (res.responses || []).forEach(r => {
+        const id = chunk[Number(r.id)];
+        if (r.status >= 200 && r.status < 300) done++;
+        else if (r.status === 429 || r.status === 503 || r.status === 504) { retry.push(id); wait = Math.max(wait, Number((r.headers || {})["Retry-After"] || 5)); }
+        else failed++;
+      });
+    } catch (e) { retry.push(...chunk); wait = 8; }
+    pending = retry.concat(pending);
+    if (wait) await new Promise(r => setTimeout(r, Math.min(wait, 60) * 1000));
+    if (onProgress) onProgress(done, failed, ids.length);
+  }
+  return { done, failed: failed + pending.length };
+}
+// HR/Admin: close a task that does not need a report (no link). It leaves every manager's to-do list.
+async function closeRecurringTaskNoReport(itemId) {
+  const t = recurringTasks.find(x => x.itemId === itemId);
+  if (!t || t.status === "Closed" || !canEditRecurringTaskDueDate()) return;
+  const me = myEmployeeRecord(), by = (currentAccount && currentAccount.username) || "", now = new Date().toISOString();
+  setSyncing(true);
+  try {
+    await graphFetch(`/sites/${siteId}/lists/${recurringTasksListId}/items/${itemId}/fields`, { method: "PATCH", body: JSON.stringify({ Status: "Closed", CompletedBy: by, CompletedByName: (me && me.name) || by, CompletedDate: now }) });
+    recInvalidateIndex();
+    Object.assign(t, { status: "Closed", completedBy: by, completedByName: (me && me.name) || by, completedDate: now });
+    setSyncing(false, true);
+    toast("Closed — no report needed ✓", "success");
+    renderTabs(); if (!hrView) renderContent();
+    closeRecurringTaskModal();
+  } catch (err) { setSyncing(false, false); toast("Could not close: " + err.message, "error"); }
+}
+// Bulk: close every still-Open task due before a chosen date (default: this week's Monday), without a report.
+let recBulk = { phase: "idle", msg: "", ids: [], cutoff: "" };
+function recBulkDefaultCutoff() { const d = new Date(); const off = d.getDay() === 0 ? -6 : 1 - d.getDay(); d.setDate(d.getDate() + off); return toLocalYMD(d); }
+function recBulkCutoff() { const el = document.getElementById("recBulkDate"); return (el && el.value) || recBulk.cutoff || recBulkDefaultCutoff(); }
+function recBulkRows(cutoff) { return recurringTasks.filter(t => t.status === "Open" && String(t.dueDate || "").slice(0, 10) && String(t.dueDate).slice(0, 10) < cutoff); }
+function recBulkSet(patch) { Object.assign(recBulk, patch); const el = document.getElementById("recBulkCard"); if (el) el.innerHTML = recBulkInnerHtml(); }
+async function recBulkStart() {
+  if (!canEditRecurringTaskDueDate() || ["reading", "running"].includes(recBulk.phase)) return;
+  const cutoff = recBulkCutoff();
+  recBulkSet({ phase: "reading", msg: "Reading the list…", cutoff });
+  try {
+    if (!(recurringTasksLoadOk && Date.now() - recurringTasksLoadedAt < 120000)) await loadRecurringTasks();
+    if (!recurringTasksLoadOk) { recBulkSet({ phase: "idle", msg: "Could not read the list — nothing was changed." }); return; }
+    const rows = recBulkRows(cutoff);
+    if (!rows.length) { recBulkSet({ phase: "idle", msg: `No Open tasks due before ${cutoff}.` }); return; }
+    recBulkSet({ phase: "confirm", msg: "", ids: rows.map(t => t.itemId), cutoff });
+  } catch (e) { recBulkSet({ phase: "idle", msg: "Failed: " + (e && e.message || e) }); }
+}
+async function recBulkConfirm() {
+  if (!canEditRecurringTaskDueDate() || recBulk.phase !== "confirm") return;
+  const ids = recBulk.ids.slice();
+  const me = myEmployeeRecord(), by = (currentAccount && currentAccount.username) || "", now = new Date().toISOString();
+  recBulkSet({ phase: "running", msg: `Closing… 0 / ${ids.length}` });
+  setSyncing(true);
+  let res = { done: 0, failed: ids.length };
+  try { res = await recBatchPatch(ids, { Status: "Closed", CompletedBy: by, CompletedByName: (me && me.name) || by, CompletedDate: now }, (d, f, n) => recBulkSet({ msg: `Closing… ${d} / ${n}${f ? ` (${f} failed)` : ""}` })); } catch (e) { /* reported below */ }
+  await loadRecurringTasks();
+  setSyncing(false, !res.failed);
+  recBulkSet({ phase: "idle", ids: [], msg: res.failed ? `Closed ${res.done}, ${res.failed} failed — press again.` : `Closed ${res.done} task${res.done === 1 ? "" : "s"}. They no longer show on anyone's to-do list.` });
+  renderTabs(); if (!hrView) renderContent();
+}
+function recBulkCancel() { recBulkSet({ phase: "idle", msg: "", ids: [] }); }
+function recBulkInnerHtml() {
+  const c = recBulk, cutoff = c.cutoff || recBulkDefaultCutoff(), head = `<div class="req-title"><span><svg class='i ei'><use href='#i-sliders'/></svg></span><span>Close old tasks</span></div>`;
+  if (c.phase === "confirm") return `${head}<div class="req-desc" style="margin-bottom:8px;">Close <b>${c.ids.length}</b> Open task${c.ids.length === 1 ? "" : "s"} due before ${escapeHtml(c.cutoff)} without a report? They disappear from the managers' to-do lists. Submitted reports are not touched.</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="recBulkConfirm()">Yes, close ${c.ids.length}</button><button class="btn btn-secondary btn-sm" onclick="recBulkCancel()">Cancel</button></div>`;
+  const busy = c.phase === "reading" || c.phase === "running", n = recBulkRows(cutoff).length;
+  return `${head}<div class="req-desc" style="margin-bottom:8px;">Close all Open tasks (no report needed) due before:</div>
+    <input id="recBulkDate" type="date" value="${escapeHtml(cutoff)}" ${busy ? "disabled" : ""} onchange="recBulk.cutoff=this.value; recBulkSet({msg:''})" style="margin-bottom:8px;" />
+    <div class="req-desc" style="margin-bottom:8px;"><b>${n}</b> Open task${n === 1 ? "" : "s"} match.</div>
+    <button class="btn btn-secondary btn-sm" ${n && !busy ? "" : "disabled"} onclick="recBulkStart()">Close them</button>
+    <div style="font-size:11.5px; color:var(--text3); margin-top:8px;">${escapeHtml(c.msg || "")}</div>`;
+}
+function renderRecurringBulkCloseCard() {
+  if (!canEditRecurringTaskDueDate() || !recurringTasksListId) return "";
+  return `<div id="recBulkCard" class="req-card" style="width:280px; flex:0 0 auto;">${recBulkInnerHtml()}</div>`;
+}
 async function cleanupRecurringDuplicates() {
   if (!isPermissionAdmin || !recurringTasksListId || recCleanup.phase === "reading" || recCleanup.phase === "running") return;
   recCleanupSet({ phase: "reading", msg: "Reading the list…", ids: [] });
@@ -7142,7 +7231,7 @@ function renderRecurringArchiveCard() {
   return `<div id="recArchiveCard" class="req-card" style="width:280px; flex:0 0 auto;">${recArchiveInnerHtml()}</div>`;
 }
 function renderReportsSettingsRow() {
-  const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard(), renderQuarterlyDeadlineSettingCard(), renderRecurringArchiveCard()].filter(Boolean);
+  const cards = [renderWeeklyDeadlineSettingCard(), renderAttendanceCutoffSettingCard(), renderQuarterlyDeadlineSettingCard(), renderRecurringBulkCloseCard(), renderRecurringArchiveCard()].filter(Boolean);
   if (!cards.length) return "";
   return `<div class="mt-settings" style="display:flex; flex-wrap:wrap; gap:16px; margin-top:24px;">${cards.join("")}</div>`;
 }
