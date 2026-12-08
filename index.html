@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-08-59";
+const BUILD_ID = "2026-12-08-60";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -8113,8 +8113,8 @@ async function qfSetClosed(year, q, closed) {
   if (!isPermissionAdmin) return;
   qfCloseAsk = "";
   const map = Object.assign({}, recurringTaskSettings.quarterlyDeadlines || {});
-  const k = year + "-Q" + q + "-closed";
-  if (closed) map[k] = true; else delete map[k];
+  const k = year + "-Q" + q + "-closed", k2 = year + "-Q" + q + "-qrclosed"; // the recommendation is written inside the feedback form, so one Close covers both
+  if (closed) { map[k] = true; map[k2] = true; } else { delete map[k]; delete map[k2]; }
   await patchRecurringTaskSettings({ QuarterlyDeadlines: JSON.stringify(map) }, () => { recurringTaskSettings.quarterlyDeadlines = map; });
   try { renderTabs(); renderHRModal(); } catch (e) { /* modal may be closed */ }
 }
