@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-08-60";
+const BUILD_ID = "2026-12-08-61";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -13357,8 +13357,9 @@ function hubProgressSection() {
   const btn = (k, l) => `<button aria-pressed="${P.kind === k}" onclick="hubState.progressKind='${k}'; renderContent();">${l}</button>`;
   const qbtn = n => `<button aria-pressed="${P.q === n}" onclick="hubState.quarter=${n}; renderContent();">Q${n}</button>`;
   const pct = P.N ? Math.round(P.D / P.N * 100) : 0, finished = P.N > 0 && P.D >= P.N;
-  const dueTxt = finished ? "All written" : `Due ${P.due.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · ${P.left >= 0 ? P.left + " days left" : Math.abs(P.left) + " days overdue"}`;
-  const dueCls = finished ? "n" : P.left < 0 ? "red" : P.left <= 7 ? "yel" : "n";
+  const closedQ = P.kind === "qr" ? qrIsClosed(P.y, P.q) : qfIsClosed(P.y, P.q);
+  const dueTxt = finished ? "All written" : closedQ ? "Closed" : `Due ${P.due.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · ${P.left >= 0 ? P.left + " days left" : Math.abs(P.left) + " days overdue"}`;
+  const dueCls = finished || closedQ ? "n" : P.left < 0 ? "red" : P.left <= 7 ? "yel" : "n";
   return hubCard(`Q${P.q} progress<span style="flex:1;"></span><span class="hub-chip ${dueCls}">${dueTxt}</span>`,
     `Who has written their ${P.kind === "qr" ? "recommendation" : "feedback"} for ${P.y}. Teams with the most missing come first.`,
     `<div class="hub-tools" style="padding-bottom:6px;"><div class="seg">${btn("qf", "Quarterly Feedback")}${btn("qr", "Quarterly Recommendation")}</div><div class="seg">${[1, 2, 3, 4].map(qbtn).join("")}</div>${canViewAllQuarterlyFeedback() ? `<span style="flex:1;"></span><button class="btn btn-secondary btn-sm" onclick="qfExportRaw(${P.y}, ${P.q})" title="One sheet per team, same columns as the review file">Export Q${P.q} raw data (.xlsx)</button>` : ""}</div>
@@ -13432,7 +13433,7 @@ function renderWorkHub() {
   if (canCo) {
     const P = hubProgressData(), openN = wsTableRows().filter(r => !r.done).length, stuck = hubVisibleStuck();
     const pct = P.N ? Math.round(P.D / P.N * 100) : 0;
-    company = `<div class="hub-sums">${hubSum(openN, "open items")}${hubSum(stuck.length, "stuck " + HUB_AMBER_DAYS + "+ days", stuck.some(x => x.days >= HUB_RED_DAYS) ? "red" : "")}${hubSum(pct + "%", `Q${P.q} ${P.kind === "qr" ? "recommendation" : "feedback"} written`, P.left < 0 && P.D < P.N ? "red" : "")}</div>
+    company = `<div class="hub-sums">${hubSum(openN, "open items")}${hubSum(stuck.length, "stuck " + HUB_AMBER_DAYS + "+ days", stuck.some(x => x.days >= HUB_RED_DAYS) ? "red" : "")}${hubSum(pct + "%", `Q${P.q} ${P.kind === "qr" ? "recommendation" : "feedback"} written`, P.left < 0 && P.D < P.N && !(P.kind === "qr" ? qrIsClosed(P.y, P.q) : qfIsClosed(P.y, P.q)) ? "red" : "")}</div>
       ${hubStuckSection()}${hubProgressSection()}${hubOpenItemsSection()}`;
   }
   return `<div style="max-width:none; margin:0 auto;">
