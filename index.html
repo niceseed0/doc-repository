@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-08-55";
+const BUILD_ID = "2026-12-08-56";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6782,29 +6782,45 @@ function reportTeamRowHtml(r) {
 // of that cluster and period as Closed (no report needed), so it shows Complete and leaves the managers' to-do lists.
 let recCloseAsk = "", recCloseBusy = "";
 function recOpenRowsFor(type, key, cluster) { return recurringTasks.filter(t => t.status === "Open" && t.taskType === type && t.weekKey === key && t.cluster === cluster); }
+function recMissingTeams(c) { return (c.rows || []).filter(r => !r.task).map(r => r.team); }
 function recCloseControlHtml(type, key, c) {
   const id = type + "|" + key + "|" + c.cluster;
-  const open = recOpenRowsFor(type, key, c.cluster).length;
+  const open = recOpenRowsFor(type, key, c.cluster).length, missing = recMissingTeams(c).length, n = open + missing;
   if (c.total && c.submitted >= c.total && !open) return `<span style="margin-left:auto; font-size:11px; font-weight:700; color:var(--green);">&#10003; Complete</span>`;
-  if (!canEditRecurringTaskDueDate() || !open) return "";
+  if (!canEditRecurringTaskDueDate() || !n) return "";
   if (recCloseBusy === id) return `<span style="margin-left:auto; font-size:11px; color:var(--text3);">Closing…</span>`;
-  if (recCloseAsk === id) return `<span style="margin-left:auto; display:flex; align-items:center; gap:6px;" onclick="event.stopPropagation()"><span style="font-size:11px; color:var(--text2);">Close ${open} without a report?</span><button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); recCloseCluster('${type}','${key}','${jsAttrEscape(c.cluster)}')">Yes</button><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); recCloseAsk=''; renderContent()">No</button></span>`;
+  if (recCloseAsk === id) return `<span style="margin-left:auto; display:flex; align-items:center; gap:6px;" onclick="event.stopPropagation()"><span style="font-size:11px; color:var(--text2);">Close ${n} without a report?</span><button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); recCloseCluster('${type}','${key}','${jsAttrEscape(c.cluster)}')">Yes</button><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); recCloseAsk=''; renderContent()">No</button></span>`;
   return `<button class="btn btn-secondary btn-sm" style="margin-left:auto;" onclick="event.stopPropagation(); recCloseAsk='${type}|${key}|${jsAttrEscape(c.cluster)}'; renderContent()">Close</button>`;
 }
+// Same control on its own line, for the "this week / this month" bars where the header row has no room.
+function recCloseLineHtml(type, key, c) { const h = recCloseControlHtml(type, key, c); return h ? `<div style="display:flex; justify-content:flex-end; margin:4px 0 0 26px;">${h}</div>` : ""; }
 async function recCloseCluster(type, key, cluster) {
   if (!canEditRecurringTaskDueDate()) return;
   const id = type + "|" + key + "|" + cluster;
   const ids = recOpenRowsFor(type, key, cluster).map(t => t.itemId);
-  recCloseAsk = ""; if (!ids.length) { renderContent(); return; }
+  const rowsInfo = (type === "WeeklyPMReport" ? weeklyReportRowsForWeek(key) : attendanceRowsForPeriod(key)).find(x => x.cluster === cluster);
+  const missing = rowsInfo ? recMissingTeams(rowsInfo) : [];
+  recCloseAsk = ""; if (!ids.length && !missing.length) { renderContent(); return; }
   recCloseBusy = id; renderContent();
   const me = myEmployeeRecord(), by = (currentAccount && currentAccount.username) || "", now = new Date().toISOString();
+  const sib = recurringTasks.find(t => t.taskType === type && t.weekKey === key && t.dueDate);
+  const due = (sib && sib.dueDate) || recSafeDue(null, null, key) || String(now).slice(0, 10);
+  const title = type === "WeeklyPMReport" ? "Weekly PM Report" : "Attendance Dashboard — " + (/2ndCutoff$/.test(key) ? "2nd Cutoff" : "1st Cutoff");
   setSyncing(true);
-  let res = { done: 0, failed: ids.length };
-  try { res = await recBatchPatch(ids, { Status: "Closed", CompletedBy: by, CompletedByName: (me && me.name) || by, CompletedDate: now }); } catch (e) { /* reported below */ }
+  let res = { done: 0, failed: ids.length }, madeFail = 0;
+  try { if (ids.length) res = await recBatchPatch(ids, { Status: "Closed", CompletedBy: by, CompletedByName: (me && me.name) || by, CompletedDate: now }); else res = { done: 0, failed: 0 }; } catch (e) { /* reported below */ }
+  // A team added after that period has no row at all (it shows "Not submitted"). Add it already Closed so the period can be Complete.
+  for (const team of missing) {
+    try {
+      await graphFetch(`/sites/${siteId}/lists/${recurringTasksListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: title, TaskType: type, Team: team, Cluster: cluster, WeekKey: key, OriginalDueDate: due, DueDate: due, Status: "Closed", CompletedBy: by, CompletedByName: (me && me.name) || by, CompletedDate: now } }) });
+      res.done++;
+    } catch (e) { madeFail++; console.warn("Could not add closed row for", team, e); }
+  }
   try { await loadRecurringTasks(); } catch (e) { /* keep what we have */ }
   recCloseBusy = ""; recInvalidateIndex();
-  setSyncing(false, !res.failed);
-  toast(res.failed ? `Closed ${res.done}, ${res.failed} failed — try again.` : `Closed ${res.done} — marked Complete ✓`, res.failed ? "error" : "success");
+  const failed = res.failed + madeFail;
+  setSyncing(false, !failed);
+  toast(failed ? `Closed ${res.done}, ${failed} failed — try again.` : `Closed ${res.done} — marked Complete ✓`, failed ? "error" : "success");
   renderTabs(); renderContent();
 }
 function renderWeeklyReportHistory() {
@@ -6854,6 +6870,7 @@ function renderWeeklyReportOverview() {
             </div>
             <span style="font-size:12px; font-weight:700; color:${barColor}; width:80px; text-align:right;">${c.submitted}/${c.total} · ${c.pct}%</span>
           </div>
+          ${recCloseLineHtml("WeeklyPMReport", toLocalYMD(mondayOf(new Date())), c)}
           ${open ? `<div style="margin:8px 0 0 26px; display:flex; flex-direction:column; gap:4px;">${c.rows.map(reportTeamRowHtml).join("")}</div>` : ""}
         </div>`;
       }).join("")}
@@ -6930,6 +6947,7 @@ function attendanceClusterBarsHtml(periodKey) {
         </div>
         <span style="font-size:12px; font-weight:700; color:${barColor}; width:80px; text-align:right;">${c.submitted}/${c.total} · ${c.pct}%</span>
       </div>
+      ${recCloseLineHtml("AttendanceDashboard", periodKey, c)}
       ${open ? `<div style="margin:8px 0 0 26px; display:flex; flex-direction:column; gap:4px;">${c.rows.map(reportTeamRowHtml).join("")}</div>` : ""}
     </div>`;
   }).join("");
