@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-08-57";
+const BUILD_ID = "2026-12-08-58";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -8105,11 +8105,32 @@ function canViewAllQuarterlyFeedback() { return canAccessHR || isPermissionAdmin
 function qfDoneEmployeeIds(quarter, year) {
   return new Set(quarterlyFeedback.filter(f => f.quarter === quarter && f.year === year).map(f => String(f.employeeId)));
 }
+// Admin can close a whole quarter (nothing more to write): it then leaves everyone's To do / alerts. Stored with the other
+// quarterly settings as "YYYY-Qn-closed" in the QuarterlyDeadlines JSON, so no new SharePoint column is needed.
+function qfIsClosed(year, q) { return !!(recurringTaskSettings.quarterlyDeadlines || {})[year + "-Q" + q + "-closed"]; }
+let qfCloseAsk = "";
+async function qfSetClosed(year, q, closed) {
+  if (!isPermissionAdmin) return;
+  qfCloseAsk = "";
+  const map = Object.assign({}, recurringTaskSettings.quarterlyDeadlines || {});
+  const k = year + "-Q" + q + "-closed";
+  if (closed) map[k] = true; else delete map[k];
+  await patchRecurringTaskSettings({ QuarterlyDeadlines: JSON.stringify(map) }, () => { recurringTaskSettings.quarterlyDeadlines = map; });
+  try { renderTabs(); renderHRModal(); } catch (e) { /* modal may be closed */ }
+}
+function qfCloseControlHtml(year, q) {
+  if (qfIsClosed(year, q)) return `<span style="font-size:11px; font-weight:700; color:var(--green); white-space:nowrap;">&#10003; Closed</span>${isPermissionAdmin ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); qfSetClosed(${year},${q},false)">Reopen</button>` : ""}`;
+  if (!isPermissionAdmin) return "";
+  const id = year + "-" + q;
+  if (qfCloseAsk === id) return `<span style="font-size:11px; color:var(--text2); white-space:nowrap;">Close ${escapeHtml(quarterLabel(q, year))}?</span><button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); qfSetClosed(${year},${q},true)">Yes</button><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); qfCloseAsk=''; renderHRModal()">No</button>`;
+  return `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); qfCloseAsk='${id}'; renderHRModal()">Close</button>`;
+}
 function qfMyProgress() {
   if (!canWriteQuarterlyFeedback()) return null;
   const targets = qfEligibleTargets();
   if (!targets.length) return null;
   const { quarter, year, due } = currentQuarterInfo();
+  if (qfIsClosed(year, quarter)) return null; // closed by admin — nothing left to write
   const done = qfDoneEmployeeIds(quarter, year);
   const remaining = targets.filter(e => !done.has(String(e.id)));
   return { quarter, year, due: toLocalYMD(due), total: targets.length, doneCount: targets.length - remaining.length, remaining };
@@ -11023,7 +11044,7 @@ function renderQfBoard(box) {
         status = `<span class="u-muted">Opens ${escapeHtml(qfQuarterRange(year, q).start)}</span>`;
         action = "";
       } else {
-        status = overdue ? `<span style="color:var(--red, #ef4444); font-weight:600;">Overdue</span> <span class="u-cap-11">due ${escapeHtml(qfDueYMD(year, q))}</span>` : `<span style="color:var(--yellow); font-weight:600;">Not yet</span>`;
+        status = qfIsClosed(year, q) ? `<span class="u-muted">Closed</span>` : overdue ? `<span style="color:var(--red, #ef4444); font-weight:600;">Overdue</span> <span class="u-cap-11">due ${escapeHtml(qfDueYMD(year, q))}</span>` : `<span style="color:var(--yellow); font-weight:600;">Not yet</span>`;
         action = `<button class="btn btn-primary btn-sm" onclick="qfWrite('${e.id}',${q},${year})">Write</button>`;
       }
       return `<div style="display:grid; grid-template-columns:1.3fr 1.7fr auto; gap:10px; align-items:center; padding:7px 10px; background:var(--surface2); border:1px solid var(--border); border-radius:6px; font-size:12px;">
@@ -11037,6 +11058,7 @@ function renderQfBoard(box) {
         <span style="font-size:11px; color:var(--text3); white-space:nowrap;">due ${escapeHtml(qfDueYMD(year, q))}</span>
         <div class="u-grow">${qfBarHtml(r, started)}</div>
         <span style="font-size:12px; font-weight:600; color:${qfRateColor(r, started)}; white-space:nowrap;">${started ? `${r.done}/${r.total}` : "—"}</span>
+        ${qfCloseControlHtml(year, q)}
       </div>
       ${open ? `<div style="padding:10px 12px; display:flex; flex-direction:column; gap:5px;">${rows || `<div class="u-cap-12">No eligible team members.</div>`}</div>` : ""}
     </div>`;
