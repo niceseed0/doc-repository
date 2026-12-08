@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-07-52";
+const BUILD_ID = "2026-12-08-53";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6316,7 +6316,7 @@ async function loadRecurringTasksNow() {
       const f = it.fields;
       next.push({
         itemId: it.id, title: f["Title"] || "", taskType: f["TaskType"] || "", team: f["Team"] || "", cluster: f["Cluster"] || "",
-        weekKey: f["WeekKey"] || "", originalDueDate: f["OriginalDueDate"] || null, dueDate: f["DueDate"] || null,
+        weekKey: f["WeekKey"] || "", originalDueDate: f["OriginalDueDate"] || null, dueDate: recSafeDue(f["DueDate"], f["OriginalDueDate"], f["WeekKey"]),
         status: f["Status"] || "Open", reportLink: f["ReportLink"] || "",
         completedBy: f["CompletedBy"] || "", completedByName: f["CompletedByName"] || "", completedDate: f["CompletedDate"] || null,
         extensionReason: f["ExtensionReason"] || "", extensionRequestedBy: f["ExtensionRequestedBy"] || "", extensionRequestedDate: f["ExtensionRequestedDate"] || null
@@ -6447,6 +6447,15 @@ async function recAutoDedupe() {
 // HR/Admin can set or pre-set the due date of any recurring task occurrence directly — including
 // ones generated ahead of time — since real cutoff dates move around holidays etc. This is a
 // direct override (no reason needed), distinct from a team's own self-service extension request.
+// A row with a blank DueDate used to make the whole to-do list come back empty for its owner (the date maths threw and the
+// error was swallowed). Fall back to the original due date, then to the day after the week's Monday.
+function recSafeDue(due, orig, weekKey) {
+  const ok = v => { const m = String(v || "").match(/^\d{4}-\d{2}-\d{2}/); return m ? m[0] : ""; };
+  const d = ok(due) || ok(orig);
+  if (d) return d;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(weekKey || ""))) { const x = new Date(weekKey + "T12:00:00"); x.setDate(x.getDate() + 1); return toLocalYMD(x); }
+  return null;
+}
 function canEditRecurringTaskDueDate() { return isPermissionAdmin || canAccessHR; }
 async function updateRecurringTaskDueDate(itemId, newDate) {
   const t = recurringTasks.find(x => x.itemId === itemId);
@@ -13031,6 +13040,7 @@ function hubNeedsAction() {
   try {
     myWeekTaskItems().forEach(x => {
       const click = String(x.onclick || "");
+      if (!isFinite(x.dueMs)) return; // one bad date must not hide everything else
       if (have.has(click) || x.dueMs > endWeek) return;
       const level = x.dueMs <= endToday.getTime() ? "due" : x.dueMs <= endTomorrow ? "d1" : "soon";
       dl.push({ level, title: x.title, sub: [x.sub, "due " + dateOnly(new Date(x.dueMs).toISOString())].filter(Boolean).join(" \u00b7 "), click, dueMs: x.dueMs });
