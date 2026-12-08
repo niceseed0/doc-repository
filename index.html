@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-08-58";
+const BUILD_ID = "2026-12-08-59";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -11792,10 +11792,31 @@ function qrDetailLabel(rec) { return rec.recommendation === "Promotion" ? "Posit
 
 // ── Team Board (collect) ─────────────────────────────────────────────────────
 function qrBoardTargets() { return qfBoardTargets(); }
+// Admin can close a quarter's recommendation collection (nothing more to write). Stored as "YYYY-Qn-qrclosed" next to the
+// other quarterly settings, so no new SharePoint column is needed. The review stages (HR / HOC / MD) are not affected.
+function qrIsClosed(year, q) { return !!(recurringTaskSettings.quarterlyDeadlines || {})[year + "-Q" + q + "-qrclosed"]; }
+let qrCloseAsk = "";
+async function qrSetClosed(year, q, closed) {
+  if (!isPermissionAdmin) return;
+  qrCloseAsk = "";
+  const map = Object.assign({}, recurringTaskSettings.quarterlyDeadlines || {});
+  const k = year + "-Q" + q + "-qrclosed";
+  if (closed) map[k] = true; else delete map[k];
+  await patchRecurringTaskSettings({ QuarterlyDeadlines: JSON.stringify(map) }, () => { recurringTaskSettings.quarterlyDeadlines = map; });
+  try { renderTabs(); renderHRModal(); } catch (e) { /* modal may be closed */ }
+}
+function qrCloseControlHtml(year, q) {
+  if (qrIsClosed(year, q)) return `<span style="font-size:11px; font-weight:700; color:var(--green); white-space:nowrap;">&#10003; Closed</span>${isPermissionAdmin ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); qrSetClosed(${year},${q},false)">Reopen</button>` : ""}`;
+  if (!isPermissionAdmin) return "";
+  const id = year + "-" + q;
+  if (qrCloseAsk === id) return `<span style="font-size:11px; color:var(--text2); white-space:nowrap;">Close ${escapeHtml(quarterLabel(q, year))}?</span><button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); qrSetClosed(${year},${q},true)">Yes</button><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); qrCloseAsk=''; renderHRModal()">No</button>`;
+  return `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); qrCloseAsk='${id}'; renderHRModal()">Close</button>`;
+}
 function qrBoardBadge() {
   try {
     if (!qrRecsListId || !canWriteQuarterlyFeedback()) return 0;
     const { quarter, year } = currentQuarterInfo();
+    if (qrIsClosed(year, quarter)) return 0; // closed by admin
     if (qrStageOf(year, quarter) !== "Collecting") return 0;
     return qrBoardTargets().filter(e => !qrRec(e.id, quarter, year)).length;
   } catch (e) { return 0; }
@@ -11844,7 +11865,7 @@ function renderQrBoard(box) {
       } else if (locked) {
         status = `<span class="u-muted">Not written</span>`;
       } else {
-        status = `<span style="color:var(--yellow); font-weight:600;">Not yet</span>`;
+        status = qrIsClosed(year, q) ? `<span class="u-muted">Closed</span>` : `<span style="color:var(--yellow); font-weight:600;">Not yet</span>`;
         action = `<button class="btn btn-primary btn-sm" onclick="qrWrite('${e.id}',${q},${year})">Write</button>`;
       }
       return `<div style="display:grid; grid-template-columns:1.3fr 1.7fr auto; gap:10px; align-items:center; padding:7px 10px; background:var(--surface2); border:1px solid var(--border); border-radius:6px; font-size:12px;">
@@ -11860,6 +11881,7 @@ function renderQrBoard(box) {
         ${stageNote}
         <div class="u-grow"><div style="height:6px; border-radius:3px; background:var(--surface2); overflow:hidden; min-width:80px;"><div style="height:100%; width:${pct}%; background:${col};"></div></div></div>
         <span style="font-size:12px; font-weight:600; color:${col}; white-space:nowrap;">${started ? `${done}/${targets.length}` : "—"}</span>
+        ${qrCloseControlHtml(year, q)}
       </div>
       ${open ? `<div style="padding:10px 12px; display:flex; flex-direction:column; gap:5px;">${rows || `<div class="u-cap-12">No eligible team members.</div>`}</div>` : ""}
     </div>`;
