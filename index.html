@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-08-61";
+const BUILD_ID = "2026-12-09-62";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18033,6 +18033,16 @@ function attMergedDays(empId, fromYMD, toYMD) {
       if (works) out[d] = { k: r.kind, r: r.label, src: "off", itemId: r.itemId };
     }
   });
+  // Days the person (or a manager) marked off in the schedule with a reason (Vacation / Holiday / Sick / Emergency / Etc) count too,
+  // on days they would normally work. A log entry or HR Time Off row for the same day wins.
+  if (sched && sched.exceptions) Object.entries(sched.exceptions).forEach(([d, x]) => {
+    if (d < fromYMD || d > toYMD || out[d] || !x || !x.off) return;
+    const lab = String(x.label || "").trim();
+    if (!lab) return; // legacy "Day off" with no reason: not counted as any kind
+    const wk = sched.weekly && sched.weekly[String(ymdDow(d))];
+    if (!wk || wk.off || hmToMin(wk.s) == null || hmToMin(wk.e) == null) return; // was not a working day anyway
+    out[d] = { k: /sick/i.test(lab) ? "sick" : /holiday/i.test(lab) ? "holiday" : "leave", r: lab, src: "sched" };
+  });
   return out;
 }
 // For the evaluation form later: totals for one employee over a date range (YYYY-MM-DD inclusive).
@@ -18410,7 +18420,7 @@ function renderAttendance(box) {
       <div style="display:flex; flex-direction:column; gap:4px; max-height:30vh; overflow-y:auto;">
       ${Object.keys(sel.days).sort().map(ymd => { const d = sel.days[ymd], [lab, col] = ATT_KIND_STYLE[d.k] || [d.k, "var(--text2)"];
         const extra = d.k === "late" ? `${Number(d.m) || 0} min late${d.r ? " · " + d.r : ""}${d.in ? " · in " + d.in : ""}` : d.in ? `in ${d.in}${d.out ? " · out " + d.out : ""}` : (d.r || "");
-        const del = d.src === "off" ? `attDeleteTimeOff('${escapeAttr(d.itemId)}')` : d.src === "auto" ? "" : `attDeleteLogDay('${escapeAttr(sel.e.id)}', '${escapeAttr(ymd)}')`;
+        const del = d.src === "off" ? `attDeleteTimeOff('${escapeAttr(d.itemId)}')` : d.src === "auto" || d.src === "sched" ? "" : `attDeleteLogDay('${escapeAttr(sel.e.id)}', '${escapeAttr(ymd)}')`;
         return `<div style="display:grid; grid-template-columns:100px 90px 140px 1fr 32px; gap:8px; font-size:12px; align-items:center;"><span>${escapeHtml(ymd)}</span><b style="color:${col}; ${d.src === "auto" ? "opacity:.7;" : ""}">${escapeHtml(lab)}</b>
           <span style="color:var(--text2);">${shiftOf(ymd, d) ? "shift " + escapeHtml(shiftOf(ymd, d)) : ""}</span><span class="u-muted">${escapeHtml(extra)}</span>${del ? `<button class="btn btn-secondary btn-sm" style="padding:1px 6px;" title="Remove" onclick="${del}">✕</button>` : "<span></span>"}</div>`; }).join("")}
       </div></div>` : ""}`;
