@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-09-66";
+const BUILD_ID = "2026-12-09-67";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -2716,8 +2716,18 @@ function autoLeaveUsageFor(employeeId) {
   const out = [];
   try {
     const id = String(employeeId), today = toLocalYMD(new Date());
-    const manual = new Set(leaveUsage.filter(u => u.employeeId === id).map(u => dateOnly(u.date)));
     const sched = schedMap.get(id) || null, seen = new Set();
+    // A logged usage of N days starting on a date covers that date and the following working days (e.g. 2 days from Nov 26 = Nov 26 + 27),
+    // so the schedule / Time Off entries for those same days are not counted a second time.
+    const manual = new Set();
+    leaveUsage.filter(u => u.employeeId === id).forEach(u => {
+      const start = dateOnly(u.date); if (!start) return;
+      let need = Math.max(1, Math.ceil(Number(u.days) || 1));
+      for (let d = start, g = 0; need > 0 && g < 120; d = ymdAdd(d, 1), g++) {
+        const wk = sched && sched.weekly ? sched.weekly[String(ymdDow(d))] : (ymdDow(d) >= 1 && ymdDow(d) <= 5 ? {} : null);
+        if (d === start || (wk && !wk.off)) { manual.add(d); need--; }
+      }
+    });
     const add = (ymd, type, note) => { if (!ymd || ymd > today || manual.has(ymd) || seen.has(ymd)) return; seen.add(ymd); out.push({ itemId: "", auto: true, employeeId: id, type, date: ymd, days: 1, notes: note }); };
     timeOffRows.forEach(r => {
       if (r.empId !== id || (r.kind !== "sick" && r.kind !== "leave") || r.start > today) return;
@@ -18291,7 +18301,7 @@ function openMySchedule(empId, from) {
   const keepFrom = ymdAdd(toLocalYMD(new Date()), -1);
   const exceptions = cur ? Object.entries(cur.exceptions || {}).filter(([d]) => d >= keepFrom).sort().map(([d, x]) => ({ date: d, off: !!x.off, label: x.label || "", note: x.note || "", s: x.s || "09:00", e: x.e || "18:00" })) : [];
   const onDays = DOW_ORDER.filter(x => weekly[x].on), same = !onDays.length || onDays.every(x => weekly[x].s === weekly[onDays[0]].s && weekly[x].e === weekly[onDays[0]].e);
-  schedEdit = { empId: String(target.id), name: target.name, isSelf, from: from || "", same, weekly, exceptions, nx: { date: "", mode: "Vacation Leave", text: "", note: "", s: "09:00", e: "18:00" }, busy: false };
+  schedEdit = { empId: String(target.id), name: target.name, isSelf, from: from || "", same, weekly, exceptions, nx: { date: "", to: "", mode: "Vacation Leave", text: "", note: "", s: "09:00", e: "18:00" }, busy: false };
   hrView = { mode: "mySchedule" };
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
@@ -18318,13 +18328,21 @@ function schedAddException() {
   const x = schedEdit && schedEdit.nx; if (!x) return;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(x.date)) { toast("Pick a date for the exception.", "error"); return; }
   if (x.mode === "hours" && (hmToMin(x.s) == null || hmToMin(x.e) == null || x.s === x.e)) { toast("Enter valid start and end times.", "error"); return; }
-  schedEdit.exceptions = schedEdit.exceptions.filter(e => e.date !== x.date);
   const isEtc = x.mode === "etc", isHours = x.mode === "hours";
   if (isEtc && !String(x.text || "").trim()) { toast("Type the reason for “Etc”.", "error"); return; }
+  // Optional "to" date: one entry per working day in the range (weekly days off are skipped).
+  let dates = [x.date];
+  if (x.to && x.to !== x.date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.to) || x.to < x.date) { toast("The end date must be on or after the start date.", "error"); return; }
+    dates = [];
+    for (let d = x.date, g = 0; d <= x.to && g < 62; d = ymdAdd(d, 1), g++) { const w = schedEdit.weekly[ymdDow(d)]; if (w && w.on) dates.push(d); }
+    if (!dates.length) { toast("No working days in that range.", "error"); return; }
+  }
+  schedEdit.exceptions = schedEdit.exceptions.filter(e => !dates.includes(e.date));
   const note = (x.mode === "Sick Leave" || x.mode === "Emergency Leave") ? String(x.note || "").trim().slice(0, 120) : "";
-  schedEdit.exceptions.push({ date: x.date, off: !isHours, label: isHours ? "" : (isEtc ? String(x.text).trim().slice(0, 40) : x.mode), note, s: x.s, e: x.e });
+  dates.forEach(date => schedEdit.exceptions.push({ date, off: !isHours, label: isHours ? "" : (isEtc ? String(x.text).trim().slice(0, 40) : x.mode), note, s: x.s, e: x.e }));
   schedEdit.exceptions.sort((a, b) => a.date.localeCompare(b.date));
-  schedEdit.nx.date = ""; schedEdit.nx.note = ""; renderHRModal();
+  schedEdit.nx.date = ""; schedEdit.nx.to = ""; schedEdit.nx.note = ""; renderHRModal();
 }
 function schedRemoveException(date) { if (!schedEdit) return; schedEdit.exceptions = schedEdit.exceptions.filter(e => e.date !== date); renderHRModal(); }
 function renderScheduleEditor(box) {
@@ -18356,6 +18374,8 @@ function renderScheduleEditor(box) {
         <button class="btn btn-secondary btn-sm" onclick="schedRemoveException('${escapeAttr(x.date)}')" style="padding:2px 8px;">✕</button></div>`).join("") : `<div style="font-size:12px; color:var(--text3); margin-bottom:6px;">None.</div>`}
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px;">
         <input type="date" value="${escapeAttr(d.nx.date)}" onchange="schedNx('date', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;" />
+        <span style="font-size:12px; color:var(--text3);">to</span>
+        <input type="date" value="${escapeAttr(d.nx.to || "")}" min="${escapeAttr(d.nx.date || "")}" title="Optional — for several days in a row" onchange="schedNx('to', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;" />
         <select onchange="schedNx('mode', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;">
           ${EXC_REASONS.map(r => `<option value="${r}" ${d.nx.mode === r ? "selected" : ""}>${r}</option>`).join("")}<option value="etc" ${d.nx.mode === "etc" ? "selected" : ""}>Etc</option><option value="hours" ${d.nx.mode === "hours" ? "selected" : ""}>Schedule Adjustment</option></select>
         ${d.nx.mode === "etc" ? `<input type="text" maxlength="40" placeholder="Reason (no medical details)" value="${escapeAttr(d.nx.text || "")}" oninput="schedNx('text', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px; flex:1; min-width:140px;" />` : ""}
