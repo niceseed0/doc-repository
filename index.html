@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-09-67";
+const BUILD_ID = "2026-12-09-68";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -2540,6 +2540,13 @@ function mgmtRank(e) {
   return -1;
 }
 function isMgmtRec(e) { return mgmtRank(e) >= 0; }
+// Display order inside Management: by rank, and among the Heads of Operations the listed names come first
+// (Jungho Kim reports to the Managing Director and is shown third; Gary Berba follows).
+const MGMT_NAME_ORDER = ["jungho kim", "gary berba"];
+function mgmtCmp(a, b) {
+  const ia = MGMT_NAME_ORDER.indexOf(String(a.name || "").toLowerCase()), ib = MGMT_NAME_ORDER.indexOf(String(b.name || "").toLowerCase());
+  return mgmtRank(a) - mgmtRank(b) || (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || String(a.name).localeCompare(b.name);
+}
 // Team label to SHOW for a person: Management for CEO / MD / Head of Operations, otherwise their stored team.
 function displayTeam(e) { return isMgmtRec(e) ? "Management" : ((e && e.team) || ""); }
 function displayCluster(e) { return isMgmtRec(e) ? "" : ((e && e.cluster) || ""); }
@@ -2548,7 +2555,7 @@ function employeesForTeam(team, includeFormer, cluster) {
   if (team === "HR & Admin" && !cluster) list = list.filter(e => !isMgmtRec(e));
   if (team === "Management" && !cluster) {
     list = employees.filter(e => isMgmtRec(e) && (includeFormer || e.status !== "Resigned"))
-      .sort((a, b) => mgmtRank(a) - mgmtRank(b) || a.name.localeCompare(b.name));
+      .sort(mgmtCmp);
   }
   return list;
 }
@@ -15564,7 +15571,7 @@ function renderHRModal() {
     const topOrder = n => n === "Management" ? -2 : n === ADMIN ? -1 : (() => { const i = CONFIG.teamOrder.indexOf(n); return i === -1 ? 99 : i; })();
     const list = [...groups.values()].sort((a, b) => topOrder(a.name) - topOrder(b.name) || a.name.localeCompare(b.name));
     const total = list.reduce((n, g) => n + g.count, 0);
-    const sortMembers = (arr, mg) => arr.slice().sort((a, b) => mg ? (mgmtRank(a) - mgmtRank(b) || a.name.localeCompare(b.name)) : (positionRankIndex(a.position) - positionRankIndex(b.position) || a.name.localeCompare(b.name)));
+    const sortMembers = (arr, mg) => arr.slice().sort((a, b) => mg ? mgmtCmp(a, b) : (positionRankIndex(a.position) - positionRankIndex(b.position) || a.name.localeCompare(b.name)));
     const teamOrderIn = n => { const i = CONFIG.teamOrder.indexOf(n); return i === -1 ? 99 : i; };
     box.innerHTML = `
       <div class="u-row-between">
