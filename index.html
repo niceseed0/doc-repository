@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-09-62";
+const BUILD_ID = "2026-12-09-63";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -2709,9 +2709,42 @@ function fullYearsSince(dateStr, asOf) {
   return Math.max(0, years);
 }
 
+// Leave already taken (today or earlier) that was entered in the SCHEDULE (Vacation Leave / Sick Leave) or in HR Time Off also uses up the
+// credits, so HR does not have to log it twice. Future days are not counted until they pass. A manually logged usage for the same
+// date wins (no double counting). Only Vacation and Sick are derived; Emergency / Etc / Holiday / Birthday are still logged by HR.
+function autoLeaveUsageFor(employeeId) {
+  const out = [];
+  try {
+    const id = String(employeeId), today = toLocalYMD(new Date());
+    const manual = new Set(leaveUsage.filter(u => u.employeeId === id).map(u => dateOnly(u.date)));
+    const sched = schedMap.get(id) || null, seen = new Set();
+    const add = (ymd, type, note) => { if (!ymd || ymd > today || manual.has(ymd) || seen.has(ymd)) return; seen.add(ymd); out.push({ itemId: "", auto: true, employeeId: id, type, date: ymd, days: 1, notes: note }); };
+    timeOffRows.forEach(r => {
+      if (r.empId !== id || (r.kind !== "sick" && r.kind !== "leave") || r.start > today) return;
+      const lab = String(r.label || "");
+      const type = r.kind === "sick" ? "Sick" : (!lab || /^leave$/i.test(lab) || /vacation/i.test(lab)) ? "Vacation" : "";
+      if (!type) return;
+      for (let d = r.start, g = 0; d <= r.end && d <= today && g < 400; d = ymdAdd(d, 1), g++) {
+        const works = sched ? !!schedWindow(sched, d) : (ymdDow(d) >= 1 && ymdDow(d) <= 5);
+        if (works) add(d, type, (lab || TIMEOFF_KINDS[r.kind]) + " (HR Time Off)");
+      }
+    });
+    if (sched && sched.exceptions) Object.entries(sched.exceptions).forEach(([d, x]) => {
+      if (!x || !x.off) return;
+      const lab = String(x.label || ""), type = /sick/i.test(lab) ? "Sick" : /vacation/i.test(lab) ? "Vacation" : "";
+      if (!type) return;
+      const wk = sched.weekly && sched.weekly[String(ymdDow(d))];
+      if (!wk || wk.off || hmToMin(wk.s) == null || hmToMin(wk.e) == null) return; // was not a working day anyway
+      add(d, type, lab + " (schedule)");
+    });
+  } catch (e) { /* schedule data not loaded yet */ }
+  return out;
+}
+function leaveUsageOf(employeeId) { return leaveUsage.filter(u => u.employeeId === String(employeeId)).concat(autoLeaveUsageFor(employeeId)); }
+
 function usageDaysBetween(employeeId, type, startDate, endDate) {
-  return leaveUsage
-    .filter(u => u.employeeId === String(employeeId) && normalizeUsageType(u.type) === type)
+  return leaveUsageOf(employeeId)
+    .filter(u => normalizeUsageType(u.type) === type)
     .filter(u => {
       const d = new Date(dateOnly(u.date) + "T00:00:00");
       return d >= startDate && d <= endDate;
@@ -2785,11 +2818,11 @@ function usageTypeBadge(rawType) {
 
 function leaveUsageThisYear(employeeId) {
   const year = new Date().getFullYear();
-  return leaveUsage.filter(u => u.employeeId === String(employeeId) && dateOnly(u.date).slice(0, 4) === String(year));
+  return leaveUsageOf(employeeId).filter(u => dateOnly(u.date).slice(0, 4) === String(year));
 }
 
 function leaveUsageForYear(employeeId, year) {
-  return leaveUsage.filter(u => u.employeeId === String(employeeId) && dateOnly(u.date).slice(0, 4) === String(year))
+  return leaveUsageOf(employeeId).filter(u => dateOnly(u.date).slice(0, 4) === String(year))
     .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 }
 
@@ -2835,7 +2868,7 @@ function renderPastYearsUsage(emp) {
                     <span style="color:var(--text2);">${escapeHtml(dateOnly(u.date) || "—")}</span>
                     <span>${u.days}d</span>
                     <span style="color:var(--text2); flex:1;">${escapeHtml(u.notes || "")}</span>
-                    <span onclick="deleteLeaveUsage('${u.itemId}')" title="Delete" style="cursor:pointer; color:var(--text3);">✕</span>
+                    ${u.auto ? "" : `<span onclick="deleteLeaveUsage('${u.itemId}')" title="Delete" style="cursor:pointer; color:var(--text3);">✕</span>`}
                   </div>
                 `).join("") : `<div class="u-small">No entries.</div>`}
               </div>
@@ -16180,7 +16213,7 @@ function renderEmployeeDetailHtml(emp, detail, selfView) {
               <span style="color:var(--text2);">${escapeHtml(dateOnly(u.date) || "—")}</span>
               <span>${u.days}d</span>
               <span style="color:var(--text2); flex:1;">${escapeHtml(u.notes || "")}</span>
-              ${canAccessHR ? `<span onclick="deleteLeaveUsage('${u.itemId}')" title="Delete" style="cursor:pointer; color:var(--text3);">✕</span>` : ""}
+              ${canAccessHR && !u.auto ? `<span onclick="deleteLeaveUsage('${u.itemId}')" title="Delete" style="cursor:pointer; color:var(--text3);">✕</span>` : ""}
             </div>
           `).join("")}
         </div>
