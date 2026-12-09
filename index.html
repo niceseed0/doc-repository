@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-09-63";
+const BUILD_ID = "2026-12-09-64";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -2740,6 +2740,8 @@ function autoLeaveUsageFor(employeeId) {
   } catch (e) { /* schedule data not loaded yet */ }
   return out;
 }
+// Every employee's usage (logged + taken-from-schedule/Time Off) for the company-wide HR reports.
+function leaveUsageAllRows() { return leaveUsage.concat(employees.flatMap(e => autoLeaveUsageFor(e.id))); }
 function leaveUsageOf(employeeId) { return leaveUsage.filter(u => u.employeeId === String(employeeId)).concat(autoLeaveUsageFor(employeeId)); }
 
 function usageDaysBetween(employeeId, type, startDate, endDate) {
@@ -2838,7 +2840,7 @@ function toggleLeaveYear(employeeId, year) {
 
 function renderPastYearsUsage(emp) {
   const currentYear = new Date().getFullYear();
-  const years = [...new Set(leaveUsage.filter(u => u.employeeId === String(emp.id)).map(u => Number(dateOnly(u.date).slice(0, 4))))]
+  const years = [...new Set(leaveUsageOf(emp.id).map(u => Number(dateOnly(u.date).slice(0, 4))))]
     .filter(y => y && y < currentYear)
     .sort((a, b) => b - a);
   if (!years.length) return "";
@@ -3434,7 +3436,7 @@ function inPeriod(dateValue, start, end) {
 function computeLeaveUsageSummary(start, end) {
   const empById = new Map(employees.map(e => [e.id, e]));
   const byTeam = new Map(); // team -> { totals:{Vacation,Sick,Birthday,Special,WithoutPay}, entries:[{employeeName,type,date,days}] }
-  leaveUsage.forEach(u => {
+  leaveUsageAllRows().forEach(u => {
     if (!inPeriod(u.date, start, end)) return;
     const type = normalizeUsageType(u.type);
     const emp = empById.get(u.employeeId);
@@ -3474,7 +3476,7 @@ function renderLeaveUsageSection(start, end) {
   const activeCount = activeHeadcount() || 1;
   const empById = new Map(employees.map(e => [e.id, e]));
   const distinctEmployees = new Set(
-    leaveUsage.filter(u => inPeriod(u.date, start, end) && empById.has(u.employeeId)).map(u => u.employeeId)
+    leaveUsageAllRows().filter(u => inPeriod(u.date, start, end) && empById.has(u.employeeId)).map(u => u.employeeId)
   ).size;
   const pctOfHC = Math.round((distinctEmployees / activeCount) * 1000) / 10;
   const cell = v => `<td style="padding:4px 6px;">${v || 0}</td>`;
@@ -3689,7 +3691,7 @@ function computeWatchlist(periodType) {
   });
 
   const unpaidByEmployee = new Map();
-  leaveUsage.forEach(u => {
+  leaveUsageAllRows().forEach(u => {
     if (normalizeUsageType(u.type) !== "WithoutPay") return;
     if (!inPeriod(u.date, windowStart, todayYmd)) return;
     unpaidByEmployee.set(u.employeeId, (unpaidByEmployee.get(u.employeeId) || 0) + (Number(u.days) || 0));
