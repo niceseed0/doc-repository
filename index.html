@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-09-65";
+const BUILD_ID = "2026-12-09-66";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -17987,7 +17987,7 @@ let attLog = new Map();           // `${empId}|${YYYY-MM}` -> { itemId, month, e
 let attClosed = new Map();        // 'YYYY-MM' -> { itemId, by, at }  months HR has closed (stored as a marker row in HR Attendance Log)
 let schedTimer = null, schedClock = null;
 let schedEdit = null, attForm = null;
-let attState = { month: "", empId: null, busy: false, msg: "" };
+let attState = { month: "", empId: null, busy: false, msg: "", q: "" };
 
 // ── pure helpers (unit-tested) ────────────────────────────────────────────
 function ymdAdd(ymd, n) { const d = new Date(ymd + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -18422,7 +18422,7 @@ function renderAttendance(box) {
   const [from, to] = monthBounds(attState.month), today = toLocalYMD(new Date());
   const closed = attClosed.get(attState.month);
   const rows = activeStaff().map(e => { const days = attMonthDays(e.id, from, to, today); return Object.keys(days).length ? { e, days, t: attTotals(days) } : null; })
-    .filter(Boolean).sort((a, b) => a.e.name.localeCompare(b.e.name));
+    .filter(Boolean).filter(x => { const q = String(attState.q || "").trim().toLowerCase(); return !q || (x.e.name + " " + displayTeam(x.e)).toLowerCase().includes(q); }).sort((a, b) => a.e.name.localeCompare(b.e.name));
   const num = (n, color) => `<td style="text-align:right; padding:6px 8px; ${n ? `color:${color}; font-weight:700;` : "color:var(--text3);"}">${n}</td>`;
   const sel = attState.empId ? rows.find(x => String(x.e.id) === attState.empId) : null;
   const schedInfo = sel ? schedMap.get(String(sel.e.id)) : null;
@@ -18438,6 +18438,7 @@ function renderAttendance(box) {
       <b style="font-size:14px;">${escapeHtml(attState.month)}</b>
       <button class="btn btn-secondary btn-sm" onclick="attShiftMonth(1)">&#9654;</button>
       <span style="font-size:11.5px; font-weight:700; padding:2px 9px; border-radius:999px; ${closed ? "color:var(--green); border:1px solid var(--green);" : "color:var(--yellow); border:1px solid var(--yellow);"}">${closed ? "✓ Closed" + (closed.by ? " by " + escapeHtml(closed.by) : "") : "Open"}</span>
+      <input id="attQ" type="search" placeholder="Search name or team…" value="${escapeAttr(attState.q || "")}" oninput="attSearch(this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:190px;" />
       <button class="btn btn-primary btn-sm" onclick="openAttRecord('${sel ? escapeAttr(sel.e.id) : ""}')">+ Record attendance</button>
       ${attListId ? (closed ? `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
       <span class="u-cap-11">${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
@@ -18461,6 +18462,18 @@ function renderAttendance(box) {
         return `<div style="display:grid; grid-template-columns:100px 90px 140px 1fr 32px; gap:8px; font-size:12px; align-items:center;"><span>${escapeHtml(ymd)}</span><b style="color:${col}; ${d.src === "auto" ? "opacity:.7;" : ""}">${escapeHtml(lab)}</b>
           <span style="color:var(--text2);">${shiftOf(ymd, d) ? "shift " + escapeHtml(shiftOf(ymd, d)) : ""}</span><span class="u-muted">${escapeHtml(extra)}</span>${del ? `<button class="btn btn-secondary btn-sm" style="padding:1px 6px;" title="Remove" onclick="${del}">✕</button>` : "<span></span>"}</div>`; }).join("")}
       </div></div>` : ""}`;
+}
+function attSearch(v) {
+  attState.q = v; renderHRModal();
+  const el = document.getElementById("attQ"); if (el) { el.focus(); try { el.setSelectionRange(v.length, v.length); } catch (e) {} }
+}
+// Record form: type to narrow the employee list; one match selects it.
+function attEmpFilter(v) {
+  if (!attForm) return;
+  const q = String(v || "").trim().toLowerCase(), sel = document.getElementById("attEmpSel"); if (!sel) return;
+  const list = activeStaff().slice().sort((a, b) => a.name.localeCompare(b.name)).filter(e => !q || (e.name + " " + displayTeam(e)).toLowerCase().includes(q));
+  sel.innerHTML = `<option value="">${list.length ? "Select… (" + list.length + ")" : "No match"}</option>` + list.map(e => `<option value="${escapeAttr(e.id)}">${escapeHtml(e.name)} — ${escapeHtml(displayTeam(e))}</option>`).join("");
+  if (list.length === 1) { sel.value = String(list[0].id); attForm.empId = String(list[0].id); } else if (list.some(e => String(e.id) === attForm.empId)) sel.value = attForm.empId; else attForm.empId = "";
 }
 function openAttRecord(empId) {
   if (!(canAccessHR || isPermissionAdmin)) return;
@@ -18489,7 +18502,8 @@ function renderAttRecord(box) {
       <button class="btn btn-secondary u-pad-4-10" onclick="attBack()">✕</button>
     </div>
     ${lab("Employee")}
-    <select onchange="attFormSet('empId', this.value)" style="${fld}"><option value="">Select…</option>
+    <input type="search" placeholder="Type a name to find…" oninput="attEmpFilter(this.value)" style="${fld} margin-bottom:6px;" />
+    <select id="attEmpSel" onchange="attFormSet('empId', this.value)" style="${fld}"><option value="">Select…</option>
       ${emps.map(e => `<option value="${escapeAttr(e.id)}" ${String(e.id) === f.empId ? "selected" : ""}>${escapeHtml(e.name)} — ${escapeHtml(displayTeam(e))}</option>`).join("")}</select>
     ${lab("Type")}
     <div style="display:flex; gap:6px; flex-wrap:wrap;">${types.map(([k, l]) => `<button type="button" class="btn ${f.type === k ? "btn-primary" : "btn-secondary"} btn-sm" onclick="attFormSet('type', '${k}')">${l}</button>`).join("")}</div>
