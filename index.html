@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-90";
+const BUILD_ID = "2026-12-10-91";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18084,6 +18084,11 @@ function attExtra(d) {
   if (A) return `✓ Adjusted: ${A.from || "flagged"} → ${d.k === "late" ? (Number(d.m) || 0) + " min late" : (A.kind === "absent" ? "present" : "on time")} · ${A.reason}${A.start ? " (shift start " + A.start + ")" : ""}${d.in ? " · in " + d.in : ""}${d.out ? " · out " + d.out : ""}${A.by ? " · approved by " + A.by : ""}`;
   return d.k === "late" ? `${Number(d.m) || 0} min late${d.r ? " · " + d.r : ""}${d.in ? " · in " + d.in : ""}` : d.in ? `in ${d.in}${d.out ? " · out " + d.out : ""}` : (d.r || "");
 }
+function adjOutcome(a) {
+  let k = "present", m = 0;
+  if (a.correctIn && a.shiftStart && hmToMin(a.correctIn) != null && hmToMin(a.shiftStart) != null) { let diff = hmToMin(a.correctIn) - hmToMin(a.shiftStart); if (diff < -720) diff += 1440; if (diff > 720) diff -= 1440; if (diff > 0) { k = "late"; m = diff; } }
+  return { k, m };
+}
 function attMergedDays(empId, fromYMD, toYMD) {
   const out = {};
   attLog.forEach(r => {
@@ -18120,8 +18125,7 @@ function attMergedDays(empId, fromYMD, toYMD) {
   attAdj.forEach(a => {
     if (a.type !== "Adjustment" || a.status !== "Approved" || a.empId !== String(empId) || a.date < fromYMD || a.date > toYMD) return;
     const cur = out[a.date]; if (cur && ["leave", "sick", "holiday", "rest"].includes(cur.k)) return;
-    let k = "present", m = 0;
-    if (a.correctIn && a.shiftStart && hmToMin(a.correctIn) != null && hmToMin(a.shiftStart) != null) { let diff = hmToMin(a.correctIn) - hmToMin(a.shiftStart); if (diff < -720) diff += 1440; if (diff > 720) diff -= 1440; if (diff > 0) { k = "late"; m = diff; } }
+    const { k, m } = adjOutcome(a);
     out[a.date] = { k, m, in: a.correctIn || "", out: a.correctOut || "", r: "Adjusted: " + a.reason, src: "adj", adj: { from: String(a.detected || "").split(" · ")[0], reason: a.reason, start: a.shiftStart && a.shiftStart !== (/(?:schedule|shift) (\d\d:\d\d)/.exec(a.detected || "") || [])[1] ? a.shiftStart : "", by: a.decidedBy, kind: a.kind } };
   });
   return out;
@@ -19074,6 +19078,7 @@ async function submitAttAdj() {
   if (!hm(d.correctIn) || !hm(d.correctOut) || !hm(d.shiftStart)) { toast("Use HH:MM for the times (for example 23:00).", "error"); return; }
   const startChanged = String(d.shiftStart || "").trim() !== String(d.origStart || "").trim();
   if (!d.correctIn && !d.correctOut && !startChanged && !String(d.note || "").trim()) { toast("Add the correct time or a short note.", "error"); return; }
+  if (d.reason === "Schedule change" && !startChanged && d.kind === "late" && !d.warned) { d.warned = true; toast('Schedule change: set "Shift start should be" to your new start time. Press Submit again to send as is.', "error"); return; }
   d.busy = true; renderHRModal();
   try {
     const clean = v => String(v || "").trim().replace(/^(\d):/, "0$1:");
@@ -19130,6 +19135,7 @@ function attCheckInnerHtml() {
       <div style="display:flex; justify-content:space-between; gap:10px; align-items:center;"><span><b>${escapeHtml(a.empName)}</b> · ${escapeHtml(adjDateLabel(a.date))} · <span style="${kindStyle(a.kind)}">${a.kind === "absent" ? "Absent" : "Late"}</span></span>
         <span style="display:inline-flex; gap:6px;"><button class="btn btn-primary btn-sm" style="${btn}" onclick="adjDecide('${escapeAttr(a.itemId)}', true)">Approve</button><button class="btn btn-secondary btn-sm" style="${btn}" onclick="adjDecide('${escapeAttr(a.itemId)}', false)">Reject</button></span></div>
       <div class="u-small" style="margin-top:3px;">${escapeHtml(a.detected)}</div>
+      <div style="margin-top:3px; font-weight:600; color:${adjOutcome(a).k === "late" ? "var(--yellow)" : "var(--green)"};">If approved: ${adjOutcome(a).k === "late" ? adjOutcome(a).m + " min late (still late)" : a.kind === "absent" ? "present" : "on time"}</div>
       <div style="margin-top:3px;">${escapeHtml(a.reason)}${a.correctIn || a.correctOut ? ` · correct time ${escapeHtml((a.correctIn || "?") + "–" + (a.correctOut || "?"))}` : ""}${a.note ? ` — ${escapeHtml(a.note)}` : ""}</div></div>`).join("")}</div></div>`;
   }
   return h;
