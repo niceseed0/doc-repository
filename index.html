@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-83";
+const BUILD_ID = "2026-12-10-84";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -1192,6 +1192,7 @@ const CONFIG = {
   personalEventsListDisplayName: "HR Personal Events", // personal calendar items + reminders, see SETUP_OFFICE_AND_INVENTORY.md
   meetingRoomsListDisplayName: "HR Meeting Rooms", // room bookings + weekly regular meetings
   evaluationListDisplayName: "HR Evaluations", // one row per employee per yearly evaluation cycle (HR only), see SETUP_EVALUATION.md
+  attendanceAdjustListDisplayName: "HR Attendance Adjustments", // late / absent confirmations and time-adjustment requests, see SETUP_ATTENDANCE_ADJUST.md
   attendanceLogListDisplayName: "HR Attendance Log", // late / absent per employee per month (HR only), see SETUP_ATTENDANCE_TEAMS_SYNC.md
   workScheduleListDisplayName: "HR Work Schedules", // each person's own weekly schedule + exceptions, see SETUP_ATTENDANCE
   timeOffListDisplayName: "HR Time Off", // leave / sick / holiday / rest ranges recorded by HR, see SETUP_ATTENDANCE
@@ -1835,6 +1836,8 @@ async function resolveSiteAndLists() {
   timeOffListId = toMatch ? toMatch.id : null; // optional — leave / sick recording is off if missing
   const attMatch = (lists.value || []).find(l => l.displayName === CONFIG.attendanceLogListDisplayName);
   attListId = attMatch ? attMatch.id : null;
+  const adjMatch = (lists.value || []).find(l => l.displayName === CONFIG.attendanceAdjustListDisplayName);
+  attAdjListId = adjMatch ? adjMatch.id : null; // optional — attendance check / adjustment requests stay off if missing
   const evMatch = (lists.value || []).find(l => l.displayName === CONFIG.evaluationListDisplayName);
   evalListId = evMatch ? evMatch.id : null; // optional — Performance Evaluation stays unavailable if missing
   const ceiMatch = (lists.value || []).find(l => l.displayName === CONFIG.companyEventImagesLibraryName);
@@ -15612,6 +15615,7 @@ function renderHRModal() {
   if (hrView.mode === "kpiEntry") { renderKpiEntry(box); return; }
   if (hrView.mode === "attRecord") { renderAttRecord(box); return; }
   if (hrView.mode === "shiftsTest") { renderShiftsTest(box); return; }
+  if (hrView.mode === "attAdjForm") { renderAttAdjForm(box); return; }
   if (hrView.mode === "ecForm") { renderEmergencyContactForm(box); return; }
   if (hrView.mode === "holidays") { renderHolidayManager(box); return; }
   if (hrView.mode === "holidayForm") { renderHolidayForm(box); return; }
@@ -18098,6 +18102,14 @@ function attMergedDays(empId, fromYMD, toYMD) {
     if (!wk || wk.off || hmToMin(wk.s) == null || hmToMin(wk.e) == null) return; // was not a working day anyway
     out[d] = { k: /sick/i.test(lab) ? "sick" : /holiday/i.test(lab) ? "holiday" : "leave", r: lab + (x.note ? " — " + x.note : ""), src: "sched" };
   });
+  // Approved time-adjustment requests replace a late / absent day (never a leave / sick / holiday / rest day).
+  attAdj.forEach(a => {
+    if (a.type !== "Adjustment" || a.status !== "Approved" || a.empId !== String(empId) || a.date < fromYMD || a.date > toYMD) return;
+    const cur = out[a.date]; if (cur && ["leave", "sick", "holiday", "rest"].includes(cur.k)) return;
+    let k = "present", m = 0;
+    if (a.correctIn && a.shiftStart && hmToMin(a.correctIn) != null && hmToMin(a.shiftStart) != null) { let diff = hmToMin(a.correctIn) - hmToMin(a.shiftStart); if (diff < -720) diff += 1440; if (diff > 720) diff -= 1440; if (diff > 0) { k = "late"; m = diff; } }
+    out[a.date] = { k, m, in: a.correctIn || "", out: a.correctOut || "", r: "Adjusted: " + a.reason, src: "adj" };
+  });
   return out;
 }
 // For the evaluation form later: totals for one employee over a date range (YYYY-MM-DD inclusive).
@@ -18172,6 +18184,7 @@ function startScheduleData() {
   const reload = async () => { await Promise.all([loadWorkSchedules(), loadTimeOff()]); refreshHomeStatus(); };
   reload();
   loadAttendanceLog();
+  attAdjLoading = loadAttAdjust();
   schedTimer = setInterval(reload, SCHED_REFRESH_MIN * 60000);
   schedClock = setInterval(refreshHomeStatus, 60000); // the status changes as the clock moves
 }
@@ -18489,7 +18502,7 @@ function renderAttendance(box) {
       <div style="display:flex; flex-direction:column; gap:4px; max-height:30vh; overflow-y:auto;">
       ${Object.keys(sel.days).sort().map(ymd => { const d = sel.days[ymd], [lab, col] = ATT_KIND_STYLE[d.k] || [d.k, "var(--text2)"];
         const extra = d.k === "late" ? `${Number(d.m) || 0} min late${d.r ? " · " + d.r : ""}${d.in ? " · in " + d.in : ""}` : d.in ? `in ${d.in}${d.out ? " · out " + d.out : ""}` : (d.r || "");
-        const del = d.src === "off" ? `attDeleteTimeOff('${escapeAttr(d.itemId)}')` : d.src === "auto" || d.src === "sched" ? "" : `attDeleteLogDay('${escapeAttr(sel.e.id)}', '${escapeAttr(ymd)}')`;
+        const del = d.src === "off" ? `attDeleteTimeOff('${escapeAttr(d.itemId)}')` : d.src === "auto" || d.src === "sched" || d.src === "adj" ? "" : `attDeleteLogDay('${escapeAttr(sel.e.id)}', '${escapeAttr(ymd)}')`;
         return `<div style="display:grid; grid-template-columns:100px 90px 140px 1fr 32px; gap:8px; font-size:12px; align-items:center;"><span>${escapeHtml(ymd)}</span><b style="color:${col}; ${d.src === "auto" ? "opacity:.7;" : ""}">${escapeHtml(lab)}</b>
           <span style="color:var(--text2);">${shiftOf(ymd, d) ? "shift " + escapeHtml(shiftOf(ymd, d)) : ""}</span><span class="u-muted">${escapeHtml(extra)}</span>${del ? `<button class="btn btn-secondary btn-sm" style="padding:1px 6px;" title="Remove" onclick="${del}">✕</button>` : "<span></span>"}</div>`; }).join("")}
       </div></div>` : ""}`;
@@ -18773,10 +18786,10 @@ function shPrevPick(id) { shiftsPrev.sel = shiftsPrev.sel === id ? null : id; re
 // Only the admin can change the links; HR sees them. The preview then reads only the linked Shifts teams and counts only the
 // people who belong to the linked portal team, so a person in two Shifts teams is never mixed up.
 function shiftsMapGet() { const q = recurringTaskSettings.quarterlyDeadlines || {}; return (q.shiftsmap && typeof q.shiftsmap === "object" && !Array.isArray(q.shiftsmap)) ? q.shiftsmap : {}; }
-async function shiftsMapSave(map) {
-  if (!isPermissionAdmin) { toast("Only the admin can change the Shifts team links.", "error"); return false; }
+async function shiftsSettingSave(patch) {
+  if (!isPermissionAdmin) { toast("Only the admin can change the Shifts team settings.", "error"); return false; }
   if (!recurringTaskSettingsListId) { toast("The recurring-task settings list is not available.", "error"); return false; }
-  const all = Object.assign({}, recurringTaskSettings.quarterlyDeadlines || {}); all.shiftsmap = map;
+  const all = Object.assign({}, recurringTaskSettings.quarterlyDeadlines || {}, patch);
   setSyncing(true);
   try {
     const body = JSON.stringify({ QuarterlyDeadlines: JSON.stringify(all) });
@@ -18786,9 +18799,16 @@ async function shiftsMapSave(map) {
   } catch (err) {
     setSyncing(false, false);
     const long = JSON.stringify(all).length;
-    toast(/400/.test(err.message) ? `Could not save the links (${long} characters). The QuarterlyDeadlines column in "HR Recurring Task Settings" is probably a single line of text (255 max) — change it to "Multiple lines of text" (see SETUP_SHIFTS.md).` : "Could not save: " + err.message, "error");
+    toast(/400/.test(err.message) ? `Could not save (${long} characters). The QuarterlyDeadlines column in "HR Recurring Task Settings" is probably a single line of text (255 max) — change it to "Multiple lines of text" (see SETUP_SHIFTS.md).` : "Could not save: " + err.message, "error");
     return false;
   }
+}
+async function shiftsMapSave(map) { return shiftsSettingSave({ shiftsmap: map }); }
+function shiftsNotifyGet() { const q = recurringTaskSettings.quarterlyDeadlines || {}; return (q.shiftsnotify && typeof q.shiftsnotify === "object" && !Array.isArray(q.shiftsnotify)) ? q.shiftsnotify : {}; }
+async function shiftsNotifySet(idx, on) {
+  const pt = shiftsPortalTeams()[idx]; if (!pt) return;
+  const n = Object.assign({}, shiftsNotifyGet()); if (on) n[pt] = true; else delete n[pt];
+  if (await shiftsSettingSave({ shiftsnotify: n })) { attCheck = { state: "idle", items: [], msg: "", busy: false }; renderHRModal(); }
 }
 function shiftsPortalTeams() { return [...new Set(activeStaff().map(e => displayTeam(e)).filter(Boolean))].sort((a, b) => a.localeCompare(b)); }
 async function shiftsMapAdd(idx, id) {
@@ -18814,6 +18834,7 @@ function renderShiftsMapCard() {
       return `<div style="display:grid; grid-template-columns:190px 1fr; gap:8px; align-items:center; font-size:12px; border-top:1px solid var(--border); padding-top:4px;">
         <b style="${cur.length ? "" : "color:var(--text3); font-weight:600;"}">${escapeHtml(pt)}</b>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          ${cur.length ? `<label style="font-size:11.5px; color:var(--text2); display:inline-flex; gap:4px; align-items:center;" title="Show this team's people a Home notice for late / absent days found in Shifts, with Confirm / Request adjustment"><input type="checkbox" ${shiftsNotifyGet()[pt] ? "checked" : ""} ${canEdit ? "" : "disabled"} onchange="shiftsNotifySet(${i}, this.checked)" /> Attendance notices</label>` : ""}
           ${cur.map(x => `<span style="padding:2px 8px; border-radius:999px; border:1px solid var(--accent); color:var(--accent); display:inline-flex; gap:5px; align-items:center;">${escapeHtml(x.name)}${canEdit ? `<span style="cursor:pointer;" title="Remove" onclick="shiftsMapRemove(${i}, '${escapeAttr(x.id)}')">✕</span>` : ""}</span>`).join("") || `<span style="color:var(--text3);">not linked</span>`}
           ${canEdit && teams ? `<select style="${fld}" onchange="if(this.value){shiftsMapAdd(${i}, this.value);}"><option value="">+ Add Shifts team…</option>${teams.filter(t => !cur.some(x => x.id === t.id)).map(t => `<option value="${escapeAttr(t.id)}">${escapeHtml(t.displayName)}</option>`).join("")}</select>` : ""}
         </div></div>`; }).join("")}
@@ -18875,6 +18896,214 @@ function renderShiftsPreview() {
       <button class="btn btn-primary btn-sm" ${sp.busy ? "disabled" : ""} onclick="shiftsLoadPreview()">Load month preview</button>
       <span class="u-cap-11">${escapeHtml(sp.msg || "")}</span>
     </div>${body}</div>`;
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Attendance check + time-adjustment requests (list "HR Attendance Adjustments", see SETUP_ATTENDANCE_ADJUST.md)
+//   • On Home, a person on a team with "Attendance notices" switched on sees their own late / absent days of this month found in
+//     Shifts. They can confirm ("It's correct" — the notice disappears) or request an adjustment.
+//   • GM / SGM requests go to their team manager (Product Manager → Assistant PM → most senior member); managers' requests go to the HOC
+//     of their cluster. HR / the admin can decide any request. A final approval replaces that day's late / absent record (attMergedDays).
+// ═══════════════════════════════════════════════════════════════════════════
+let attAdjListId = null, attAdj = [], attAdjLoading = null;
+let attCheck = { state: "idle", items: [], msg: "", busy: false };
+const ADJ_REASONS = ["Shifts login failed", "Network issue", "Schedule change", "Other"];
+function adjFromItem(it) {
+  const f = it.fields || {};
+  return { itemId: String(it.id), type: f["Type"] || "Adjustment", empId: String(f["EmployeeId"] || ""), empName: f["EmployeeName"] || "", team: f["Team"] || "", cluster: f["Cluster"] || "",
+    date: f["WorkDate"] || "", kind: f["Kind"] || "", detected: f["Detected"] || "", shiftStart: f["ShiftStart"] || "", reason: f["Reason"] || "", correctIn: f["CorrectIn"] || "", correctOut: f["CorrectOut"] || "",
+    note: f["Note"] || "", status: f["Status"] || "", step: f["Step"] || "", requestedAt: f["RequestedAt"] || "", decidedById: f["DecidedById"] || "", decidedBy: f["DecidedByName"] || "", decidedAt: f["DecidedAt"] || "", decisionNote: f["DecisionNote"] || "" };
+}
+async function loadAttAdjust() {
+  if (!attAdjListId) { attAdj = []; return; }
+  try { attAdj = (await pageAll(`/sites/${siteId}/lists/${attAdjListId}/items?$expand=fields&$top=2000`)).map(adjFromItem); }
+  catch (e) { console.warn("Could not load HR Attendance Adjustments:", e); }
+  refreshAttCheck();
+}
+function adjDateLabel(ymd) { try { return new Date(ymd + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }); } catch (e) { return ymd; } }
+// Manager-level people (their own requests go to the HOC): SPM / PM / APM, QA Lead, or the team's report owner.
+function adjIsManagerLevel(e) {
+  if (!e) return false;
+  if (isClusterLeadRec(e) || isMgmtRec(e)) return true;
+  return positionRankIndex(e.position) <= positionRankIndex("Assistant Product Manager") || e.position === "QA Lead" || teamReportOwners(e.team, e.cluster).some(o => String(o.id) === String(e.id));
+}
+function adjStepFor(e) { return adjIsManagerLevel(e) ? "HOC" : "Manager"; }
+function adjCanDecide(a) {
+  const me = myEmployeeRecord(); if (!me || a.status !== "Pending" || String(a.empId) === String(me.id)) return false;
+  if (canAccessHR || isPermissionAdmin) return true;
+  if (a.step === "HOC") return isClusterLeadRec(me) && (!a.cluster || myLeadCluster(me) === a.cluster || !myLeadCluster(me));
+  return teamReportOwners(a.team, a.cluster).some(o => String(o.id) === String(me.id));
+}
+function adjStepLabel(a) { return a.step === "HOC" ? "HOC" : "team manager"; }
+async function adjCreate(fields) {
+  const created = await graphFetch(`/sites/${siteId}/lists/${attAdjListId}/items`, { method: "POST", body: JSON.stringify({ fields }) });
+  const rec = adjFromItem({ id: created.id, fields }); attAdj.push(rec); return rec;
+}
+function refreshAttCheck() {
+  const el = document.getElementById("attCheckBox");
+  if (el && activeTab === "Welcome" && !hrView) el.innerHTML = attCheckInnerHtml();
+}
+function attCheckEnabled() {
+  const me = myEmployeeRecord(); if (!me || !attAdjListId) return false;
+  const team = displayTeam(me);
+  return !!shiftsNotifyGet()[team] && (shiftsMapGet()[team] || []).length > 0;
+}
+async function attCheckLoad(force) {
+  const c = attCheck; if (c.busy || (!force && c.state !== "idle") || !attCheckEnabled()) return;
+  const me = myEmployeeRecord(), team = displayTeam(me), linked = shiftsMapGet()[team] || [];
+  c.busy = true; c.state = "loading"; c.msg = ""; refreshAttCheck();
+  try {
+    if (attAdjLoading) await attAdjLoading;
+    const myId = (await graphFetch("/me?$select=id")).id;
+    const today = shYmd(new Date().toISOString()), from = today.slice(0, 7) + "-01", yest = ymdAdd(today, -1);
+    if (yest < from) { c.items = []; c.state = "ready"; c.busy = false; refreshAttCheck(); return; }
+    const lo = Date.parse(ymdAdd(from, -1) + "T00:00:00Z") - SH_TZ_MIN * 60000, hi = Date.parse(ymdAdd(today, 1) + "T00:00:00Z") - SH_TZ_MIN * 60000;
+    const fLo = new Date(lo).toISOString(), fHi = new Date(hi).toISOString(), inWin = iso => { const t = Date.parse(iso); return !isNaN(t) && t >= lo && t < hi; };
+    const shifts = [], cards = [], offs = [], errs = [];
+    for (const t of linked) {
+      try {
+        const [a, b, d] = await Promise.all([
+          shiftsGetAll(`/teams/${t.id}/schedule/shifts`, 80, `sharedShift/startDateTime ge ${fLo} and sharedShift/startDateTime lt ${fHi}`),
+          shiftsGetAll(`/teams/${t.id}/schedule/timeCards`, 80, `clockInEvent/dateTime ge ${fLo} and clockInEvent/dateTime lt ${fHi}`),
+          shiftsGetAll(`/teams/${t.id}/schedule/timesOff`, 60, `sharedTimeOff/startDateTime ge ${fLo} and sharedTimeOff/startDateTime lt ${fHi}`)
+        ]);
+        a.items.forEach(x => { const sh = x.sharedShift; if (x.userId === myId && sh && sh.startDateTime && inWin(sh.startDateTime)) shifts.push({ start: sh.startDateTime, end: sh.endDateTime || "", label: sh.displayName || sh.notes || "" }); });
+        b.items.forEach(x => { if (x.userId === myId && x.clockInEvent && x.clockInEvent.dateTime && inWin(x.clockInEvent.dateTime)) cards.push({ inAt: x.clockInEvent.dateTime }); });
+        d.items.forEach(x => { const o = x.sharedTimeOff; if (x.userId === myId && o && o.startDateTime && inWin(o.startDateTime)) offs.push({ start: o.startDateTime, end: o.endDateTime }); });
+      } catch (e) { errs.push(t.name + ": " + e.message); }
+    }
+    if (errs.length === linked.length) throw new Error(errs[0]);
+    const offDays = new Set();
+    offs.forEach(o => { const a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString()); for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) offDays.add(d); });
+    const pDays = attMergedDays(me.id, from, yest), portalOff = d => pDays[d] && ["sick", "leave", "holiday", "rest"].includes(pDays[d].k);
+    const items = [], now = Date.now(), workShifts = shifts.filter(x => !shIsRestName(x.label)).sort((a, b) => a.start.localeCompare(b.start));
+    const firstCardNear = ms => cards.map(x => Date.parse(x.inAt)).filter(t => Math.abs(t - ms) <= 12 * 3600000).sort((a, b) => a - b)[0];
+    if (!cards.length) { c.items = []; c.state = "nodata"; c.busy = false; refreshAttCheck(); return; } // no punches at all: do not guess
+    if (workShifts.length) {
+      workShifts.forEach(sh => {
+        const ymd = shYmd(sh.start); if (ymd < from || ymd > yest || offDays.has(ymd) || portalOff(ymd)) return;
+        const st = Date.parse(sh.start), en = sh.end ? Date.parse(sh.end) : st + 9 * 3600000; if (en > now) return;
+        const inMs = firstCardNear(st), s1 = shHM(sh.start), s2 = sh.end ? shHM(sh.end) : "";
+        if (inMs === undefined) items.push({ date: ymd, kind: "absent", detail: `No clock-in · shift ${s1}${s2 ? "–" + s2 : ""}`, shiftStart: s1 });
+        else { const late = Math.round((inMs - st) / 60000); if (late > 0 && late <= SH_MAX_LATE) items.push({ date: ymd, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(inMs).toISOString())}, shift ${s1}`, shiftStart: s1, inAt: shHM(new Date(inMs).toISOString()) }); }
+      });
+    } else {
+      const sched = schedMap.get(String(me.id));
+      if (!sched) { c.items = []; c.state = "nodata"; c.busy = false; refreshAttCheck(); return; }
+      for (let d = from; d <= yest; d = ymdAdd(d, 1)) {
+        const w = schedWindow(sched, d); if (!w || offDays.has(d) || portalOff(d)) continue;
+        const dayCards = cards.map(x => Date.parse(x.inAt)).filter(t => shYmd(new Date(t).toISOString()) === d).sort((a, b) => a - b);
+        if (!dayCards.length) { items.push({ date: d, kind: "absent", detail: `No clock-in · schedule ${w.s}–${w.e}`, shiftStart: w.s }); continue; }
+        const late = Math.round((dayCards[0] - (Date.parse(d + "T00:00:00Z") - SH_TZ_MIN * 60000 + hmToMin(w.s) * 60000)) / 60000);
+        if (late > 0 && late <= SH_MAX_LATE) items.push({ date: d, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(dayCards[0]).toISOString())}, schedule ${w.s}`, shiftStart: w.s, inAt: shHM(new Date(dayCards[0]).toISOString()) });
+      }
+    }
+    c.items = items.sort((a, b) => a.date.localeCompare(b.date)); c.state = "ready";
+  } catch (e) { c.state = "error"; c.msg = e.message; console.warn("Attendance check:", e); }
+  c.busy = false; refreshAttCheck();
+}
+function attCheckPending() {
+  const me = myEmployeeRecord(); if (!me) return [];
+  return attCheck.items.filter(it => !attAdj.some(a => a.empId === String(me.id) && a.date === it.date && a.kind === it.kind && a.status !== "Cancelled"));
+}
+async function attCheckConfirm(i) {
+  const it = attCheckPending()[i], me = myEmployeeRecord(); if (!it || !me) return;
+  try {
+    await adjCreate({ Title: `${me.id}|${it.date}|${it.kind}|confirm`, Type: "Confirm", EmployeeId: String(me.id), EmployeeName: me.name, Team: displayTeam(me), Cluster: me.cluster || "", WorkDate: it.date, Kind: it.kind, Detected: it.detail, ShiftStart: it.shiftStart || "", Status: "Confirmed", RequestedAt: new Date().toISOString() });
+    toast("Thanks — confirmed ✓", "success");
+  } catch (e) { toast("Could not save: " + e.message, "error"); }
+  refreshAttCheck();
+}
+function attCheckRequest(i) {
+  const it = attCheckPending()[i]; if (!it) return;
+  hrView = { mode: "attAdjForm", draft: { date: it.date, kind: it.kind, detail: it.detail, shiftStart: it.shiftStart || "", reason: "", correctIn: "", correctOut: "", note: "", busy: false } };
+  document.getElementById("hrModal").classList.add("open"); renderHRModal();
+}
+function adjSet(k, v) { if (hrView && hrView.draft) hrView.draft[k] = v; }
+function renderAttAdjForm(box) {
+  box.style.width = "min(520px, 94vw)";
+  const d = hrView.draft, me = myEmployeeRecord(), step = adjStepFor(me);
+  const fld = "padding:7px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px; width:100%; box-sizing:border-box;";
+  const lab = t => `<div style="font-size:12px; font-weight:600; color:var(--text2); margin:10px 0 4px;">${t}</div>`;
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start;"><h3 class="u-mb-2">Request attendance adjustment</h3><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
+    <div class="u-small">${escapeHtml(adjDateLabel(d.date))} · ${escapeHtml(d.detail)}</div>
+    ${lab("What happened")}
+    <select style="${fld}" onchange="adjSet('reason', this.value)"><option value="">Select…</option>${ADJ_REASONS.map(r => `<option ${d.reason === r ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}</select>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><div>${lab("Correct clock-in (HH:MM)")}<input style="${fld}" placeholder="e.g. 23:00" value="${escapeAttr(d.correctIn)}" oninput="adjSet('correctIn', this.value)" /></div><div>${lab("Correct clock-out (HH:MM)")}<input style="${fld}" placeholder="e.g. 08:00" value="${escapeAttr(d.correctOut)}" oninput="adjSet('correctOut', this.value)" /></div></div>
+    ${lab("Note")}
+    <textarea rows="3" style="${fld}" maxlength="400" placeholder="Explain briefly so your approver can decide." oninput="adjSet('note', this.value)">${escapeHtml(d.note)}</textarea>
+    <div class="u-small" style="margin-top:8px;">This goes to your ${step === "HOC" ? "HOC" : "team manager"} for approval. If approved, this day's late / absent record is replaced.</div>
+    <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="closeHRModal()">Cancel</button><button class="btn btn-primary" ${d.busy ? "disabled" : ""} onclick="submitAttAdj()">Submit request</button></div>`;
+}
+async function submitAttAdj() {
+  const d = hrView && hrView.draft, me = myEmployeeRecord(); if (!d || !me || d.busy) return;
+  const hm = v => !v || /^([01]?\d|2[0-3]):[0-5]\d$/.test(String(v).trim());
+  if (!d.reason) { toast("Choose what happened.", "error"); return; }
+  if (!hm(d.correctIn) || !hm(d.correctOut)) { toast("Use HH:MM for the times (for example 23:00).", "error"); return; }
+  if (!d.correctIn && !d.correctOut && !String(d.note || "").trim()) { toast("Add the correct time or a short note.", "error"); return; }
+  d.busy = true; renderHRModal();
+  try {
+    const clean = v => String(v || "").trim().replace(/^(\d):/, "0$1:");
+    await adjCreate({ Title: `${me.id}|${d.date}|${d.kind}|adjust`, Type: "Adjustment", EmployeeId: String(me.id), EmployeeName: me.name, Team: displayTeam(me), Cluster: me.cluster || "", WorkDate: d.date, Kind: d.kind, Detected: d.detail, ShiftStart: d.shiftStart || "",
+      Reason: d.reason, CorrectIn: clean(d.correctIn), CorrectOut: clean(d.correctOut), Note: String(d.note || "").trim(), Status: "Pending", Step: adjStepFor(me), RequestedAt: new Date().toISOString() });
+    closeHRModal(); toast("Request sent ✓", "success"); refreshAttCheck();
+  } catch (e) { d.busy = false; toast("Could not send: " + e.message, "error"); renderHRModal(); }
+}
+async function adjPatch(a, fields) {
+  await graphFetch(`/sites/${siteId}/lists/${attAdjListId}/items/${a.itemId}/fields`, { method: "PATCH", body: JSON.stringify(fields) });
+}
+async function adjDecide(id, approve) {
+  const a = attAdj.find(x => x.itemId === String(id)), me = myEmployeeRecord(); if (!a || !adjCanDecide(a)) return;
+  let note = ""; if (!approve) { note = prompt("Reason for rejecting (optional):", "") ; if (note === null) return; }
+  try {
+    const f = { Status: approve ? "Approved" : "Rejected", DecidedById: me ? String(me.id) : "", DecidedByName: me ? me.name : "", DecidedAt: new Date().toISOString(), DecisionNote: note || "" };
+    await adjPatch(a, f); a.status = f.Status; a.decidedById = f.DecidedById; a.decidedBy = f.DecidedByName; a.decidedAt = f.DecidedAt; a.decisionNote = f.DecisionNote;
+    toast(approve ? "Approved — attendance updated ✓" : "Rejected", "success");
+  } catch (e) { toast("Could not save: " + e.message, "error"); }
+  refreshAttCheck();
+}
+async function adjCancel(id) {
+  const a = attAdj.find(x => x.itemId === String(id)); if (!a || a.status !== "Pending") return;
+  if (!confirm("Cancel this request?")) return;
+  try { await adjPatch(a, { Status: "Cancelled" }); a.status = "Cancelled"; } catch (e) { toast("Could not cancel: " + e.message, "error"); }
+  refreshAttCheck();
+}
+function attCheckInnerHtml() {
+  const me = myEmployeeRecord(); if (!me || !attAdjListId) return "";
+  const pend = attCheckPending(), c = attCheck;
+  const mine = attAdj.filter(a => a.type === "Adjustment" && a.empId === String(me.id) && a.date.slice(0, 7) === toLocalYMD(new Date()).slice(0, 7) && a.status !== "Cancelled").sort((a, b) => b.date.localeCompare(a.date));
+  const toReview = attAdj.filter(a => a.type === "Adjustment" && adjCanDecide(a)).sort((a, b) => a.date.localeCompare(b.date));
+  const kindStyle = k => k === "absent" ? "color:var(--red, #ef4444);" : "color:var(--yellow);";
+  const btn = "font-size:12px;";
+  let h = "";
+  if (attCheckEnabled() && c.state === "loading") h += `<div class="u-small" style="padding:6px 2px;">Checking your attendance in Shifts…</div>`;
+  if (attCheckEnabled() && c.state === "error") h += `<div class="u-small" style="padding:6px 2px;">Attendance check couldn't read your Shifts data (${escapeHtml(c.msg)}).</div>`;
+  if (pend.length) {
+    h += `<div class="welcome-card" style="border-color:var(--yellow);"><div class="welcome-card-header"><h2>Check your attendance</h2><span class="u-small">${pend.length} item${pend.length === 1 ? "" : "s"} this month</span></div>
+      <div class="u-small" style="margin-bottom:6px;">Found in Shifts. If it's right, confirm it. If it's wrong (schedule change, Shifts login or network trouble), request an adjustment.</div>
+      <div style="display:flex; flex-direction:column;">${pend.map((it, i) => `<div style="display:grid; grid-template-columns:56px 1fr auto auto; gap:10px; align-items:center; font-size:13px; padding:7px 0; border-top:1px solid var(--border);">
+        <b>${escapeHtml(adjDateLabel(it.date))}</b><span><b style="${kindStyle(it.kind)}">${it.kind === "absent" ? "Absent" : "Late"}</b> · ${escapeHtml(it.detail.replace(/^(Late \d+ min|No clock-in) · /, ""))}</span>
+        <button class="btn btn-secondary btn-sm" style="${btn}" onclick="attCheckConfirm(${i})">It's correct</button><button class="btn btn-primary btn-sm" style="${btn}" onclick="attCheckRequest(${i})">Request adjustment</button></div>`).join("")}</div></div>`;
+  }
+  if (mine.length) {
+    h += `<div class="welcome-card"><div class="welcome-card-header"><h2>My adjustment requests</h2></div><div style="display:flex; flex-direction:column;">${mine.map(a => `<div style="display:grid; grid-template-columns:56px 1fr auto; gap:10px; align-items:center; font-size:13px; padding:6px 0; border-top:1px solid var(--border);">
+      <b>${escapeHtml(adjDateLabel(a.date))}</b><span>${escapeHtml(a.reason)}${a.correctIn || a.correctOut ? " · " + escapeHtml((a.correctIn || "?") + "–" + (a.correctOut || "?")) : ""}${a.status === "Rejected" && a.decisionNote ? ` <span class="u-small">— ${escapeHtml(a.decisionNote)}</span>` : ""}</span>
+      <span style="display:inline-flex; gap:8px; align-items:center;"><span style="font-weight:600; color:${a.status === "Approved" ? "var(--green)" : a.status === "Rejected" ? "var(--red, #ef4444)" : "var(--yellow)"};">${a.status === "Pending" ? "Waiting for " + adjStepLabel(a) : a.status}</span>${a.status === "Pending" ? `<button class="btn btn-secondary btn-sm" style="${btn}" onclick="adjCancel('${escapeAttr(a.itemId)}')">Cancel</button>` : ""}</span></div>`).join("")}</div></div>`;
+  }
+  if (toReview.length) {
+    h += `<div class="welcome-card" style="border-color:var(--accent);"><div class="welcome-card-header"><h2>Adjustment requests to review</h2><span class="u-small">${toReview.length}</span></div><div style="display:flex; flex-direction:column;">${toReview.map(a => `<div style="padding:8px 0; border-top:1px solid var(--border); font-size:13px;">
+      <div style="display:flex; justify-content:space-between; gap:10px; align-items:center;"><span><b>${escapeHtml(a.empName)}</b> · ${escapeHtml(adjDateLabel(a.date))} · <span style="${kindStyle(a.kind)}">${a.kind === "absent" ? "Absent" : "Late"}</span></span>
+        <span style="display:inline-flex; gap:6px;"><button class="btn btn-primary btn-sm" style="${btn}" onclick="adjDecide('${escapeAttr(a.itemId)}', true)">Approve</button><button class="btn btn-secondary btn-sm" style="${btn}" onclick="adjDecide('${escapeAttr(a.itemId)}', false)">Reject</button></span></div>
+      <div class="u-small" style="margin-top:3px;">${escapeHtml(a.detected)}</div>
+      <div style="margin-top:3px;">${escapeHtml(a.reason)}${a.correctIn || a.correctOut ? ` · correct time ${escapeHtml((a.correctIn || "?") + "–" + (a.correctOut || "?"))}` : ""}${a.note ? ` — ${escapeHtml(a.note)}` : ""}</div></div>`).join("")}</div></div>`;
+  }
+  return h;
+}
+function renderAttendanceCheck() {
+  if (attCheckEnabled() && attCheck.state === "idle") setTimeout(() => attCheckLoad(), 0);
+  return `<div id="attCheckBox" style="display:contents;">${attCheckInnerHtml()}</div>`;
 }
 
 function renderShiftsTest(box) {
@@ -20201,6 +20430,7 @@ function renderWelcome() {
     ${renderTodayStrip()}
     <div class="home-grid">
       <div class="home-col">
+        ${renderAttendanceCheck()}
         ${renderMySchedule()}
         ${renderMyTasksOfWeek()}
       </div>
