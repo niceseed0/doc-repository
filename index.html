@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-70";
+const BUILD_ID = "2026-12-10-71";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18560,15 +18560,16 @@ function renderAttRecord(box) {
 // ═══════════════════════════════════════════════════════════════════════════
 const SHIFTS_SCOPES = ["Schedule.Read.All", "Team.ReadBasic.All"];
 let shiftsTest = { teams: null, teamId: "", log: [], busy: false, days: 14 };
-async function getShiftsToken() {
+async function getShiftsToken(scopes) {
   const account = msalInstance.getActiveAccount();
   if (!account) throw new Error("Please sign in.");
-  try { return (await msalInstance.acquireTokenSilent({ scopes: SHIFTS_SCOPES, account })).accessToken; }
-  catch (e) { await msalInstance.acquireTokenRedirect({ scopes: SHIFTS_SCOPES, account }); throw e; }
+  const sc = scopes || SHIFTS_SCOPES;
+  try { return (await msalInstance.acquireTokenSilent({ scopes: sc, account })).accessToken; }
+  catch (e) { await msalInstance.acquireTokenRedirect({ scopes: sc, account }); throw e; }
 }
-async function shiftsGet(path) {
-  const token = await getShiftsToken();
-  const res = await fetch(GRAPH_ROOT + path, { headers: { Authorization: "Bearer " + token } });
+async function shiftsGet(path, scopes) {
+  const token = await getShiftsToken(scopes);
+  const res = await fetch(path.startsWith("http") ? path : GRAPH_ROOT + path, { headers: { Authorization: "Bearer " + token } });
   let body = null; try { body = await res.json(); } catch (e) {}
   if (!res.ok) { const m = body && body.error ? (body.error.code + ": " + body.error.message) : ("HTTP " + res.status); const err = new Error(m); err.status = res.status; throw err; }
   return body;
@@ -18608,8 +18609,152 @@ async function shiftsRunTest() {
   }
   shiftsTest.busy = false; renderHRModal();
 }
+
+// ── Shifts MONTH PREVIEW (read-only): compares what Shifts says with what the portal already has ──────────────
+// Reads every Team you belong to, matches Shifts users to portal employees by e-mail, and shows per person for one month:
+// late count / minutes (first clock-in of each shift vs its scheduled start), sick / leave days from Shifts time off, and
+// pending time-off requests — next to the portal's current numbers. Nothing is saved. Times are Philippine time (UTC+8).
+const SH_TZ_MIN = 480;
+const SH_USER_SCOPES = ["User.ReadBasic.All"];
+let shiftsPrev = { month: "", grace: 0, busy: false, msg: "", rows: null, unmatched: [], fails: [], sel: null, truncated: [] };
+function shYmd(iso) { return new Date(new Date(iso).getTime() + SH_TZ_MIN * 60000).toISOString().slice(0, 10); }
+function shHM(iso) { return new Date(new Date(iso).getTime() + SH_TZ_MIN * 60000).toISOString().slice(11, 16); }
+function shMonthShift(m, n) { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); }
+function shPrevSet(k, v) { shiftsPrev[k] = v; if (k === "month") { shiftsPrev.rows = null; shiftsPrev.sel = null; } renderHRModal(); }
+function shCategory(reason) {
+  const r = String(reason || "");
+  if (/sick/i.test(r)) return "sick";
+  if (/holiday/i.test(r)) return "holiday";
+  if (/^\s*off\s*$/i.test(r)) return "rest";
+  return "leave";
+}
+async function shiftsGetAll(path, cap) {
+  const out = []; let capped = false;
+  let url = path + (path.includes("?") ? "&" : "?") + "$top=100", first = true, pages = 0;
+  while (url) {
+    let r;
+    try { r = await shiftsGet(url); }
+    catch (e) { if (first && e.status === 400) { url = path; first = false; continue; } throw e; }
+    first = false; pages++;
+    (r.value || []).forEach(x => out.push(x));
+    url = r["@odata.nextLink"] || "";
+    if (url && pages >= cap) { capped = true; break; }
+  }
+  return { items: out, capped };
+}
+async function shiftsLoadPreview() {
+  if (!(canAccessHR || isPermissionAdmin)) return;
+  const sp = shiftsPrev; if (sp.busy) return;
+  if (!sp.month) sp.month = toLocalYMD(new Date()).slice(0, 7);
+  sp.busy = true; sp.rows = null; sp.unmatched = []; sp.fails = []; sp.truncated = []; sp.sel = null; sp.msg = "Listing teams…"; renderHRModal();
+  try {
+    if (!shiftsTest.teams) { const r = await shiftsGet("/me/joinedTeams?$select=id,displayName"); shiftsTest.teams = (r.value || []).sort((a, b) => a.displayName.localeCompare(b.displayName)); }
+    const [from, to] = monthBounds(sp.month);
+    const lo = new Date(Date.parse(ymdAdd(from, -1) + "T00:00:00Z") - SH_TZ_MIN * 60000).getTime();
+    const hi = new Date(Date.parse(ymdAdd(to, 2) + "T00:00:00Z") - SH_TZ_MIN * 60000).getTime();
+    const inWin = iso => { const t = Date.parse(iso); return !isNaN(t) && t >= lo && t < hi; };
+    const shifts = [], cards = [], offs = [], reqs = [], reasonName = new Map();
+    let ti = 0;
+    for (const t of shiftsTest.teams) {
+      ti++; sp.msg = `Reading ${t.displayName} (${ti}/${shiftsTest.teams.length})…`; renderHRModal();
+      try {
+        const sch = await shiftsGet(`/teams/${t.id}/schedule`);
+        if (!sch || sch.enabled === false) { sp.fails.push(t.displayName + ": Shifts is not enabled"); continue; }
+        const [a, b, c, d, rs] = await Promise.all([
+          shiftsGetAll(`/teams/${t.id}/schedule/shifts`, 60), shiftsGetAll(`/teams/${t.id}/schedule/timeCards`, 60),
+          shiftsGetAll(`/teams/${t.id}/schedule/timesOff`, 40), shiftsGetAll(`/teams/${t.id}/schedule/timeOffRequests`, 40),
+          shiftsGet(`/teams/${t.id}/schedule/timeOffReasons`).catch(() => ({ value: [] }))
+        ]);
+        (rs.value || []).forEach(x => reasonName.set(x.id, x.displayName));
+        a.items.forEach(x => { const sh = x.sharedShift; if (sh && sh.startDateTime && inWin(sh.startDateTime)) shifts.push({ team: t.displayName, userId: x.userId, start: sh.startDateTime }); });
+        b.items.forEach(x => { if (x.clockInEvent && x.clockInEvent.dateTime && inWin(x.clockInEvent.dateTime)) cards.push({ team: t.displayName, userId: x.userId, inAt: x.clockInEvent.dateTime, outAt: x.clockOutEvent && x.clockOutEvent.dateTime || "", state: x.state }); });
+        c.items.forEach(x => { const o = x.sharedTimeOff; if (o && o.startDateTime && inWin(o.startDateTime)) offs.push({ team: t.displayName, userId: x.userId, start: o.startDateTime, end: o.endDateTime, reasonId: o.timeOffReasonId }); });
+        d.items.forEach(x => { if (x.startDateTime && inWin(x.startDateTime)) reqs.push({ team: t.displayName, userId: x.senderUserId, state: x.state || "", start: x.startDateTime, end: x.endDateTime, reasonId: x.timeOffReasonId }); });
+        [["shifts", a], ["time cards", b], ["time off", c], ["requests", d]].forEach(([n, r]) => { if (r.capped) sp.truncated.push(t.displayName + " " + n); });
+      } catch (e) { sp.fails.push(t.displayName + ": " + e.message); }
+    }
+    // Who is who: Shifts only gives user ids → look them up (e-mail) and match portal employees.
+    const ids = [...new Set([].concat(shifts, cards, offs, reqs).map(x => x.userId).filter(Boolean))];
+    const users = new Map(); sp.msg = `Matching ${ids.length} people…`; renderHRModal();
+    for (let i = 0; i < ids.length; i += 6) {
+      await Promise.all(ids.slice(i, i + 6).map(async id => { try { users.set(id, await shiftsGet(`/users/${id}?$select=id,displayName,mail,userPrincipalName`, SH_USER_SCOPES)); } catch (e) { users.set(id, { err: e.message }); } }));
+    }
+    const userErr = [...users.values()].find(u => u.err);
+    const empOf = id => { const u = users.get(id); if (!u || u.err) return null; const em = [u.mail, u.userPrincipalName].filter(Boolean).map(x => x.toLowerCase()); return activeStaff().concat(employees.filter(e => e.status === "Resigned")).find(e => empEmails(e).some(x => em.includes(x))) || null; };
+    const per = new Map(), unmatched = new Map();
+    const slot = (id) => { const e = empOf(id); if (!e) { const u = users.get(id) || {}; unmatched.set(id, u.err ? "(lookup failed)" : ((u.displayName || id) + (u.mail ? " <" + u.mail + ">" : ""))); return null; }
+      if (!per.has(e.id)) per.set(e.id, { e, teams: new Set(), clockIns: 0, late: 0, lateMin: 0, days: [], off: { sick: 0, leave: 0, holiday: 0, rest: 0 }, offList: [], pending: [] }); return per.get(e.id); };
+    // late: first clock-in per shift/day vs its scheduled start
+    const shiftsBy = new Map(); shifts.forEach(x => { (shiftsBy.get(x.userId) || shiftsBy.set(x.userId, []).get(x.userId)).push(Date.parse(x.start)); });
+    const first = new Map();
+    cards.forEach(c => {
+      const t = Date.parse(c.inAt); const list = shiftsBy.get(c.userId) || [];
+      let best = null; list.forEach(st => { const d = Math.abs(st - t); if (d <= 12 * 3600000 && (best === null || d < Math.abs(best - t))) best = st; });
+      const key = c.userId + "|" + (best !== null ? "S" + best : "D" + shYmd(c.inAt));
+      const cur = first.get(key); if (!cur || t < Date.parse(cur.c.inAt)) first.set(key, { c, shiftStart: best });
+    });
+    first.forEach(({ c, shiftStart }) => {
+      const r = slot(c.userId); if (!r) return; r.teams.add(c.team); r.clockIns++;
+      const ymd = shiftStart !== null ? shYmd(new Date(shiftStart).toISOString()) : shYmd(c.inAt);
+      let sched = "", schedFrom = "";
+      if (shiftStart !== null) { sched = shHM(new Date(shiftStart).toISOString()); schedFrom = "Shifts"; }
+      else { const w = schedWindow(schedMap.get(String(r.e.id)), ymd); if (w) { sched = w.s; schedFrom = "Portal"; } }
+      let late = null;
+      if (sched) { const startUtc = shiftStart !== null ? shiftStart : (Date.parse(ymd + "T00:00:00Z") - SH_TZ_MIN * 60000 + hmToMin(sched) * 60000); late = Math.round((Date.parse(c.inAt) - startUtc) / 60000); }
+      if (late !== null && late > Number(sp.grace || 0)) { r.late++; r.lateMin += late; }
+      r.days.push({ ymd, sched, schedFrom, inAt: shHM(c.inAt), outAt: c.outAt ? shHM(c.outAt) : "", late, team: c.team });
+    });
+    offs.forEach(o => {
+      const r = slot(o.userId); if (!r) return; r.teams.add(o.team);
+      const cat = shCategory(reasonName.get(o.reasonId)), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
+      for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) if (d >= from && d <= to) { r.off[cat]++; r.offList.push(d + " · " + (reasonName.get(o.reasonId) || "?")); }
+    });
+    reqs.filter(q => String(q.state).toLowerCase() === "pending").forEach(q => { const r = slot(q.userId); if (!r) return; r.teams.add(q.team); r.pending.push(shYmd(q.start) + (shYmd(q.end) !== shYmd(q.start) ? "→" + shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) : "") + " · " + (reasonName.get(q.reasonId) || "?")); });
+    const rows = [...per.values()].map(r => { const pt = attTotals(attMergedDays(r.e.id, from, to)); r.portal = pt; r.days.sort((a, b) => a.ymd.localeCompare(b.ymd)); return r; }).sort((a, b) => a.e.name.localeCompare(b.e.name));
+    sp.rows = rows; sp.unmatched = [...unmatched.values()];
+    sp.msg = `Done · ${rows.length} people matched` + (userErr ? " · name lookup problem: " + userErr.err : "");
+  } catch (e) { sp.msg = "Failed: " + e.message; }
+  sp.busy = false; renderHRModal();
+}
+function shPrevPick(id) { shiftsPrev.sel = shiftsPrev.sel === id ? null : id; renderHRModal(); }
+function renderShiftsPreview() {
+  const sp = shiftsPrev; if (!sp.month) sp.month = toLocalYMD(new Date()).slice(0, 7);
+  const fld = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;";
+  const cmp = (a, b) => a === b ? `<span>${a}</span>` : `<span style="color:var(--yellow); font-weight:700;">${a}</span><span style="color:var(--text3);"> / ${b}</span>`;
+  const body = !sp.rows ? "" : `
+    <div style="overflow-x:auto; max-height:44vh; overflow-y:auto; margin-top:8px;">
+    <table style="width:100%; border-collapse:collapse; font-size:12px;">
+      <thead><tr style="color:var(--text3); text-align:right; position:sticky; top:0; background:var(--surface);"><th style="text-align:left; padding:6px 8px;">Employee</th><th style="text-align:left;">Shifts team</th><th>Clock-ins</th><th>Late<br>Shifts / Portal</th><th>Late min<br>Shifts / Portal</th><th>Sick days<br>Shifts / Portal</th><th>Leave days<br>Shifts / Portal</th><th>Pending<br>requests</th></tr></thead>
+      <tbody>${sp.rows.length ? sp.rows.map(r => `<tr onclick="shPrevPick('${escapeAttr(r.e.id)}')" style="cursor:pointer; border-top:1px solid var(--border); text-align:right; ${String(r.e.id) === String(sp.sel) ? "background:var(--surface2);" : ""}">
+        <td style="text-align:left; padding:6px 8px; font-weight:600;">${escapeHtml(r.e.name)}</td><td style="text-align:left; color:var(--text2);">${escapeHtml([...r.teams].join(", "))}</td>
+        <td>${r.clockIns}</td><td>${cmp(r.late, r.portal.late)}</td><td>${cmp(r.lateMin, r.portal.lateMin)}</td><td>${cmp(r.off.sick, r.portal.sick)}</td><td>${cmp(r.off.leave, r.portal.leave)}</td><td>${r.pending.length || ""}</td></tr>`).join("") : `<tr><td colspan="8" style="padding:12px 8px; color:var(--text3);">No Shifts activity found for this month.</td></tr>`}</tbody>
+    </table></div>
+    <div class="u-small" style="margin-top:4px;">Yellow = Shifts and the portal disagree. Click a row for the day-by-day detail.</div>
+    ${(() => { const r = sp.rows.find(x => String(x.e.id) === String(sp.sel)); if (!r) return ""; return `<div style="margin-top:8px; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
+      <div style="font-size:13px; font-weight:700; margin-bottom:6px;">${escapeHtml(r.e.name)}</div>
+      <div style="display:flex; flex-direction:column; gap:3px; max-height:24vh; overflow-y:auto; font-size:12px;">
+      ${r.days.map(d => `<div style="display:grid; grid-template-columns:96px 130px 120px 1fr; gap:8px;"><span>${d.ymd}</span><span style="color:var(--text2);">${d.sched ? "start " + d.sched + " (" + d.schedFrom + ")" : "no schedule"}</span><span>in ${d.inAt}${d.outAt ? " · out " + d.outAt : ""}</span><b style="color:${d.late !== null && d.late > Number(sp.grace || 0) ? "var(--yellow)" : "var(--text3)"};">${d.late === null ? "—" : d.late > 0 ? d.late + " min late" : "on time"}</b></div>`).join("") || `<div class="u-small">No clock-ins this month.</div>`}
+      ${r.offList.length ? `<div style="margin-top:4px; color:var(--accent);">Time off: ${escapeHtml(r.offList.join(" ; "))}</div>` : ""}
+      ${r.pending.length ? `<div style="color:var(--yellow);">Pending requests: ${escapeHtml(r.pending.join(" ; "))}</div>` : ""}
+      </div></div>`; })()}
+    ${sp.unmatched.length ? `<div class="u-small" style="margin-top:8px;"><b>${sp.unmatched.length} Shifts user(s) not matched to a portal employee</b> (e-mail differs or not in the portal): ${escapeHtml(sp.unmatched.slice(0, 25).join(" ; "))}${sp.unmatched.length > 25 ? " …" : ""}</div>` : ""}
+    ${sp.fails.length ? `<div class="u-small" style="margin-top:6px; color:var(--red, #ef4444);"><b>Teams that could not be read:</b> ${escapeHtml(sp.fails.join(" ; "))}</div>` : ""}
+    ${sp.truncated.length ? `<div class="u-small" style="margin-top:6px; color:var(--yellow);">Very long history — only the first part was read for: ${escapeHtml(sp.truncated.join(", "))}. Numbers for these may be incomplete.</div>` : ""}`;
+  return `<div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--border);">
+    <div style="font-size:14px; font-weight:700;">Month preview — all my Teams</div>
+    <div class="u-small">Reads every team you belong to for one month and compares it with the portal. Read-only; nothing is saved. Needs the User.ReadBasic.All permission to match people by e-mail.</div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px;">
+      <button class="btn btn-secondary btn-sm" ${sp.busy ? "disabled" : ""} onclick="shPrevSet('month', shMonthShift(shiftsPrev.month || toLocalYMD(new Date()).slice(0,7), -1))">&#9664;</button>
+      <b style="font-size:13px;">${escapeHtml(sp.month)}</b>
+      <button class="btn btn-secondary btn-sm" ${sp.busy ? "disabled" : ""} onclick="shPrevSet('month', shMonthShift(shiftsPrev.month || toLocalYMD(new Date()).slice(0,7), 1))">&#9654;</button>
+      <label style="font-size:12px; color:var(--text2);">Grace (min) <input type="number" min="0" max="60" value="${Number(sp.grace) || 0}" style="${fld} width:60px;" onchange="shiftsPrev.grace=Math.max(0,parseInt(this.value,10)||0)" /></label>
+      <button class="btn btn-primary btn-sm" ${sp.busy ? "disabled" : ""} onclick="shiftsLoadPreview()">Load month preview</button>
+      <span class="u-cap-11">${escapeHtml(sp.msg || "")}</span>
+    </div>${body}</div>`;
+}
+
 function renderShiftsTest(box) {
-  box.style.width = "min(760px, 96vw)";
+  box.style.width = "min(1040px, 96vw)";
   const fld = "padding:7px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;";
   const t = shiftsTest;
   box.innerHTML = `
@@ -18627,7 +18772,8 @@ function renderShiftsTest(box) {
     </div>
     <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px;">
       ${t.log.length ? t.log.map(([k, m]) => `<div style="padding:7px 10px; border-radius:8px; border:1px solid var(--border); border-left:3px solid ${k === "ok" ? "var(--green)" : "var(--red, #ef4444)"}; word-break:break-word;">${k === "ok" ? "✓ " : "✕ "}${escapeHtml(m)}</div>`).join("") : `<div class="u-small">Press "List my Teams", pick the team whose Shifts you use, then "Run test". Send me the result lines (a screenshot is fine).</div>`}
-    </div>`;
+    </div>
+    ${renderShiftsPreview()}`;
 }
 
 function attBack() { const ret = attForm && attForm.ret; attForm = null; hrView = { mode: ret === "evaluation" ? "evaluation" : "attendance" }; renderHRModal(); }
