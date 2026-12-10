@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-84";
+const BUILD_ID = "2026-12-10-85";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19080,6 +19080,8 @@ function attCheckInnerHtml() {
   let h = "";
   if (attCheckEnabled() && c.state === "loading") h += `<div class="u-small" style="padding:6px 2px;">Checking your attendance in Shifts…</div>`;
   if (attCheckEnabled() && c.state === "error") h += `<div class="u-small" style="padding:6px 2px;">Attendance check couldn't read your Shifts data (${escapeHtml(c.msg)}).</div>`;
+  if (attCheckEnabled() && c.state === "nodata") h += `<div class="u-small" style="padding:6px 2px;">Attendance check: no clock-in records found for you this month, so there is nothing to check.</div>`;
+  if (attCheckEnabled() && c.state === "ready" && !pend.length) h += `<div class="u-small" style="padding:6px 2px;">Attendance check: nothing to review this month ✓</div>`;
   if (pend.length) {
     h += `<div class="welcome-card" style="border-color:var(--yellow);"><div class="welcome-card-header"><h2>Check your attendance</h2><span class="u-small">${pend.length} item${pend.length === 1 ? "" : "s"} this month</span></div>
       <div class="u-small" style="margin-bottom:6px;">Found in Shifts. If it's right, confirm it. If it's wrong (schedule change, Shifts login or network trouble), request an adjustment.</div>
