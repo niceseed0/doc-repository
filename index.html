@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-91";
+const BUILD_ID = "2026-12-10-92";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18081,10 +18081,20 @@ function attTotals(days) {
 function attExtra(d) {
   const A = d.adj;
   if (A && A.confirm) return d.k === "absent" ? "Confirmed by employee: no clock-in" : `Confirmed by employee: ${Number(d.m) || 0} min late${d.in ? " · in " + d.in : ""}`;
+  if (A && A.offset) return `✓ Offset approved: ${A.from} excused · ${A.reason}${d.in ? " · in " + d.in : ""}${d.out ? " · out " + d.out : ""}${A.by ? " · approved by " + A.by : ""}`;
   if (A) return `✓ Adjusted: ${A.from || "flagged"} → ${d.k === "late" ? (Number(d.m) || 0) + " min late" : (A.kind === "absent" ? "present" : "on time")} · ${A.reason}${A.start ? " (shift start " + A.start + ")" : ""}${d.in ? " · in " + d.in : ""}${d.out ? " · out " + d.out : ""}${A.by ? " · approved by " + A.by : ""}`;
   return d.k === "late" ? `${Number(d.m) || 0} min late${d.r ? " · " + d.r : ""}${d.in ? " · in " + d.in : ""}` : d.in ? `in ${d.in}${d.out ? " · out " + d.out : ""}` : (d.r || "");
 }
+function adjExtraMin(shiftEnd, out) {
+  if (hmToMin(shiftEnd) == null || hmToMin(out) == null) return null;
+  let d = hmToMin(out) - hmToMin(shiftEnd); if (d < -720) d += 1440; if (d > 720) d -= 1440; return d;
+}
+function adjOffsetInfo(a) {
+  const late = Number((/Late (\d+) min/.exec(a.detected || "") || [])[1] || 0), end = (/shift end (\d\d:\d\d)/.exec(a.detected || "") || [])[1] || "";
+  const extra = adjExtraMin(end, a.correctOut); return { late, end, extra: extra == null ? null : extra };
+}
 function adjOutcome(a) {
+  if (a.type === "Offset") return { k: "present", m: 0, offset: true };
   let k = "present", m = 0;
   if (a.correctIn && a.shiftStart && hmToMin(a.correctIn) != null && hmToMin(a.shiftStart) != null) { let diff = hmToMin(a.correctIn) - hmToMin(a.shiftStart); if (diff < -720) diff += 1440; if (diff > 720) diff -= 1440; if (diff > 0) { k = "late"; m = diff; } }
   return { k, m };
@@ -18123,8 +18133,9 @@ function attMergedDays(empId, fromYMD, toYMD) {
   });
   // Approved time-adjustment requests replace a late / absent day (never a leave / sick / holiday / rest day).
   attAdj.forEach(a => {
-    if (a.type !== "Adjustment" || a.status !== "Approved" || a.empId !== String(empId) || a.date < fromYMD || a.date > toYMD) return;
+    if ((a.type !== "Adjustment" && a.type !== "Offset") || a.status !== "Approved" || a.empId !== String(empId) || a.date < fromYMD || a.date > toYMD) return;
     const cur = out[a.date]; if (cur && ["leave", "sick", "holiday", "rest"].includes(cur.k)) return;
+    if (a.type === "Offset") { const oi = adjOffsetInfo(a); out[a.date] = { k: "present", m: 0, in: (/in (\d\d:\d\d)/.exec(a.detected || "") || [])[1] || "", out: a.correctOut || "", r: "Offset: " + a.reason, src: "adj", adj: { offset: true, from: "Late " + oi.late + " min", reason: a.reason, by: a.decidedBy } }; return; }
     const { k, m } = adjOutcome(a);
     out[a.date] = { k, m, in: a.correctIn || "", out: a.correctOut || "", r: "Adjusted: " + a.reason, src: "adj", adj: { from: String(a.detected || "").split(" · ")[0], reason: a.reason, start: a.shiftStart && a.shiftStart !== (/(?:schedule|shift) (\d\d:\d\d)/.exec(a.detected || "") || [])[1] ? a.shiftStart : "", by: a.decidedBy, kind: a.kind } };
   });
@@ -19008,7 +19019,7 @@ async function attCheckLoad(force) {
         const inMs = firstCardNear(st), s1 = shHM(sh.start), s2 = sh.end ? shHM(sh.end) : "";
         c.diag.push(`${ymd}: shift ${s1}, first clock-in ${inMs === undefined ? "none" : shHM(new Date(inMs).toISOString()) + " (" + Math.round((inMs - st) / 60000) + " min)"}`);
         if (inMs === undefined) items.push({ date: ymd, kind: "absent", detail: `No clock-in · shift ${s1}${s2 ? "–" + s2 : ""}`, shiftStart: s1 });
-        else { const late = Math.round((inMs - st) / 60000); if (late > 0 && late <= SH_MAX_LATE) items.push({ date: ymd, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(inMs).toISOString())}, shift ${s1}`, shiftStart: s1, inAt: shHM(new Date(inMs).toISOString()) }); }
+        else { const late = Math.round((inMs - st) / 60000); if (late > 0 && late <= SH_MAX_LATE) items.push({ date: ymd, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(inMs).toISOString())}, shift ${s1}`, shiftStart: s1, shiftEnd: s2, inAt: shHM(new Date(inMs).toISOString()) }); }
       });
       // Days with no work shift in Shifts: use the portal schedule (late only, never "absent")
       const sched2 = schedMap.get(String(me.id)), shiftDays = new Set(workShifts.map(x => shYmd(x.start)));
@@ -19018,7 +19029,7 @@ async function attCheckLoad(force) {
         const dc = cards.map(x => Date.parse(x.inAt)).filter(t => shYmd(new Date(t).toISOString()) === d).sort((a, b) => a - b); if (!dc.length) continue;
         const late = Math.round((dc[0] - (Date.parse(d + "T00:00:00Z") - SH_TZ_MIN * 60000 + hmToMin(w.s) * 60000)) / 60000);
         c.diag.push(`${d}: no shift in Shifts, portal schedule ${w.s}, first clock-in ${shHM(new Date(dc[0]).toISOString())} (${late} min)`);
-        if (late > 0 && late <= SH_MAX_LATE) items.push({ date: d, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(dc[0]).toISOString())}, schedule ${w.s}`, shiftStart: w.s, inAt: shHM(new Date(dc[0]).toISOString()) });
+        if (late > 0 && late <= SH_MAX_LATE) items.push({ date: d, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(dc[0]).toISOString())}, schedule ${w.s}`, shiftStart: w.s, shiftEnd: w.e, inAt: shHM(new Date(dc[0]).toISOString()) });
       }
     } else {
       const sched = schedMap.get(String(me.id));
@@ -19029,7 +19040,7 @@ async function attCheckLoad(force) {
         c.diag.push(`${d}: schedule ${w.s}, first clock-in ${dayCards.length ? shHM(new Date(dayCards[0]).toISOString()) : "none"}`);
         if (!dayCards.length) { items.push({ date: d, kind: "absent", detail: `No clock-in · schedule ${w.s}–${w.e}`, shiftStart: w.s }); continue; }
         const late = Math.round((dayCards[0] - (Date.parse(d + "T00:00:00Z") - SH_TZ_MIN * 60000 + hmToMin(w.s) * 60000)) / 60000);
-        if (late > 0 && late <= SH_MAX_LATE) items.push({ date: d, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(dayCards[0]).toISOString())}, schedule ${w.s}`, shiftStart: w.s, inAt: shHM(new Date(dayCards[0]).toISOString()) });
+        if (late > 0 && late <= SH_MAX_LATE) items.push({ date: d, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(dayCards[0]).toISOString())}, schedule ${w.s}`, shiftStart: w.s, shiftEnd: w.e, inAt: shHM(new Date(dayCards[0]).toISOString()) });
       }
     }
     c.items = items.sort((a, b) => a.date.localeCompare(b.date)); c.state = "ready";
@@ -19048,15 +19059,16 @@ async function attCheckConfirm(i) {
   } catch (e) { toast("Could not save: " + e.message, "error"); }
   refreshAttCheck();
 }
-function attCheckRequest(i) {
+function attCheckRequest(i, mode) {
   const it = attCheckPending()[i]; if (!it) return;
-  hrView = { mode: "attAdjForm", draft: { date: it.date, kind: it.kind, detail: it.detail, shiftStart: it.shiftStart || "", origStart: it.shiftStart || "", inAt: it.inAt || "", reason: "", correctIn: "", correctOut: "", note: "", busy: false } };
+  hrView = { mode: "attAdjForm", draft: { date: it.date, kind: it.kind, detail: it.detail, mode: mode || "", shiftEnd: it.shiftEnd || "", shiftStart: it.shiftStart || "", origStart: it.shiftStart || "", inAt: it.inAt || "", reason: "", correctIn: "", correctOut: "", note: "", busy: false } };
   document.getElementById("hrModal").classList.add("open"); renderHRModal();
 }
 function adjSet(k, v) { if (hrView && hrView.draft) hrView.draft[k] = v; }
 function renderAttAdjForm(box) {
   box.style.width = "min(520px, 94vw)";
   const d = hrView.draft, me = myEmployeeRecord(), step = adjStepFor(me);
+  if (d.mode === "offset") { renderAttOffsetForm(box, d, step); return; }
   const fld = "padding:7px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px; width:100%; box-sizing:border-box;";
   const lab = t => `<div style="font-size:12px; font-weight:600; color:var(--text2); margin:10px 0 4px;">${t}</div>`;
   box.innerHTML = `
@@ -19071,7 +19083,43 @@ function renderAttAdjForm(box) {
     <div class="u-small" style="margin-top:8px;">This goes to your ${step === "HOC" ? "HOC" : "team manager"} for approval. If approved, this day's late / absent record is replaced.</div>
     <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="closeHRModal()">Cancel</button><button class="btn btn-primary" ${d.busy ? "disabled" : ""} onclick="submitAttAdj()">Submit request</button></div>`;
 }
+function adjOffsetHint() {
+  const d = hrView && hrView.draft, el = document.getElementById("offHint"); if (!d || !el) return;
+  const late = Number((/Late (\d+) min/.exec(d.detail) || [])[1] || 0), ex = adjExtraMin(d.shiftEnd, String(d.correctOut || "").trim().replace(/^(\d):/, "0$1:"));
+  el.textContent = ex === null ? "Enter the time you clocked out." : `You stayed ${ex} min after your shift end (${d.shiftEnd}) — late was ${late} min${ex >= late ? ": covered ✓" : ": not fully covered"}.`;
+  el.style.color = ex !== null && ex >= late ? "var(--green)" : "var(--text2)";
+}
+function renderAttOffsetForm(box, d, step) {
+  const fld = "padding:7px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px; width:100%; box-sizing:border-box;";
+  const lab = t => `<div style="font-size:12px; font-weight:600; color:var(--text2); margin:10px 0 4px;">${t}</div>`;
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start;"><h3 class="u-mb-2">Request offset</h3><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
+    <div class="u-small">${escapeHtml(adjDateLabel(d.date))} · ${escapeHtml(d.detail)}${d.shiftEnd ? " · shift ends " + escapeHtml(d.shiftEnd) : ""}</div>
+    <div class="u-small" style="margin-top:6px;">Use this when you made up the late minutes by working past your shift end. If approved, this day is no longer counted as late.</div>
+    ${lab("Clock-out time (HH:MM)")}<input style="${fld}" placeholder="e.g. 18:15" value="${escapeAttr(d.correctOut)}" oninput="adjSet('correctOut', this.value); adjOffsetHint()" />
+    <div id="offHint" class="u-small" style="margin-top:6px;">Enter the time you clocked out.</div>
+    ${lab("Note (what you worked on)")}
+    <textarea rows="3" style="${fld}" maxlength="400" placeholder="Briefly describe the extra work." oninput="adjSet('note', this.value)">${escapeHtml(d.note)}</textarea>
+    <div class="u-small" style="margin-top:8px;">This goes to your ${step === "HOC" ? "HOC" : "team manager"} for approval.</div>
+    <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="closeHRModal()">Cancel</button><button class="btn btn-primary" ${d.busy ? "disabled" : ""} onclick="submitAttAdj()">Submit offset</button></div>`;
+  adjOffsetHint();
+}
+async function submitAttOffset() {
+  const d = hrView && hrView.draft, me = myEmployeeRecord(); if (!d || !me || d.busy) return;
+  const out = String(d.correctOut || "").trim().replace(/^(\d):/, "0$1:");
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(out)) { toast("Enter your clock-out time as HH:MM (for example 18:15).", "error"); return; }
+  const ex = adjExtraMin(d.shiftEnd, out);
+  if (ex === null) { toast("This day has no shift end time on record. Use Request adjustment instead.", "error"); return; }
+  if (ex <= 0) { toast("Clock-out must be after your shift end (" + d.shiftEnd + ").", "error"); return; }
+  d.busy = true; renderHRModal();
+  try {
+    await adjCreate({ Title: `${me.id}|${d.date}|${d.kind}|offset`, Type: "Offset", EmployeeId: String(me.id), EmployeeName: me.name, Team: displayTeam(me), Cluster: me.cluster || "", WorkDate: d.date, Kind: d.kind, Detected: `${d.detail} · shift end ${d.shiftEnd}`, ShiftStart: d.shiftStart || "",
+      Reason: `Offset: stayed ${ex} min after shift end`, CorrectIn: "", CorrectOut: out, Note: String(d.note || "").trim(), Status: "Pending", Step: adjStepFor(me), RequestedAt: new Date().toISOString() });
+    closeHRModal(); toast("Offset request sent ✓", "success"); refreshAttCheck();
+  } catch (e) { d.busy = false; toast("Could not send: " + e.message, "error"); renderHRModal(); }
+}
 async function submitAttAdj() {
+  if (hrView && hrView.draft && hrView.draft.mode === "offset") return submitAttOffset();
   const d = hrView && hrView.draft, me = myEmployeeRecord(); if (!d || !me || d.busy) return;
   const hm = v => !v || /^([01]?\d|2[0-3]):[0-5]\d$/.test(String(v).trim());
   if (!d.reason) { toast("Choose what happened.", "error"); return; }
@@ -19109,8 +19157,8 @@ async function adjCancel(id) {
 function attCheckInnerHtml() {
   const me = myEmployeeRecord(); if (!me || !attAdjListId) return "";
   const pend = attCheckPending(), c = attCheck;
-  const mine = attAdj.filter(a => a.type === "Adjustment" && a.empId === String(me.id) && a.date.slice(0, 7) === toLocalYMD(new Date()).slice(0, 7) && a.status !== "Cancelled").sort((a, b) => b.date.localeCompare(a.date));
-  const toReview = attAdj.filter(a => a.type === "Adjustment" && adjCanDecide(a)).sort((a, b) => a.date.localeCompare(b.date));
+  const mine = attAdj.filter(a => a.type !== "Confirm" && a.empId === String(me.id) && a.date.slice(0, 7) === toLocalYMD(new Date()).slice(0, 7) && a.status !== "Cancelled").sort((a, b) => b.date.localeCompare(a.date));
+  const toReview = attAdj.filter(a => a.type !== "Confirm" && adjCanDecide(a)).sort((a, b) => a.date.localeCompare(b.date));
   const kindStyle = k => k === "absent" ? "color:var(--red, #ef4444);" : "color:var(--yellow);";
   const btn = "font-size:12px;";
   let h = "";
@@ -19121,13 +19169,13 @@ function attCheckInnerHtml() {
   if (pend.length) {
     h += `<div class="welcome-card" style="border-color:var(--yellow);"><div class="welcome-card-header"><h2>Check your attendance</h2><span class="u-small">${pend.length} item${pend.length === 1 ? "" : "s"} this month</span></div>
       <div class="u-small" style="margin-bottom:6px;">Found in Shifts. If it's right, confirm it. If it's wrong (schedule change, Shifts login or network trouble), request an adjustment.</div>
-      <div style="display:flex; flex-direction:column;">${pend.map((it, i) => `<div style="display:grid; grid-template-columns:56px 1fr auto auto; gap:10px; align-items:center; font-size:13px; padding:7px 0; border-top:1px solid var(--border);">
+      <div style="display:flex; flex-direction:column;">${pend.map((it, i) => `<div style="display:grid; grid-template-columns:56px 1fr auto; gap:10px; align-items:center; font-size:13px; padding:7px 0; border-top:1px solid var(--border);">
         <b>${escapeHtml(adjDateLabel(it.date))}</b><span><b style="${kindStyle(it.kind)}">${it.kind === "absent" ? "Absent" : "Late"}</b> · ${escapeHtml(it.detail.replace(/^(Late \d+ min|No clock-in) · /, ""))}</span>
-        <button class="btn btn-secondary btn-sm" style="${btn}" onclick="attCheckConfirm(${i})">It's correct</button><button class="btn btn-primary btn-sm" style="${btn}" onclick="attCheckRequest(${i})">Request adjustment</button></div>`).join("")}</div></div>`;
+        <span style="display:inline-flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;"><button class="btn btn-secondary btn-sm" style="${btn}" onclick="attCheckConfirm(${i})">It's correct</button><button class="btn btn-primary btn-sm" style="${btn}" onclick="attCheckRequest(${i})">Request adjustment</button>${it.kind === "late" ? `<button class="btn btn-secondary btn-sm" style="${btn}" title="You stayed later to make up the late minutes" onclick="attCheckRequest(${i}, 'offset')">Offset</button>` : ""}</span></div>`).join("")}</div></div>`;
   }
   if (mine.length) {
     h += `<div class="welcome-card"><div class="welcome-card-header"><h2>My adjustment requests</h2></div><div style="display:flex; flex-direction:column;">${mine.map(a => `<div style="display:grid; grid-template-columns:56px 1fr auto; gap:10px; align-items:center; font-size:13px; padding:6px 0; border-top:1px solid var(--border);">
-      <b>${escapeHtml(adjDateLabel(a.date))}</b><span>${escapeHtml(a.reason)}${a.correctIn || a.correctOut ? " · " + escapeHtml((a.correctIn || "?") + "–" + (a.correctOut || "?")) : ""}${a.status === "Rejected" && a.decisionNote ? ` <span class="u-small">— ${escapeHtml(a.decisionNote)}</span>` : ""}</span>
+      <b>${escapeHtml(adjDateLabel(a.date))}</b><span>${a.type === "Offset" ? "Offset · " : ""}${escapeHtml(a.reason)}${a.type === "Offset" ? (a.correctOut ? " · out " + escapeHtml(a.correctOut) : "") : a.correctIn || a.correctOut ? " · " + escapeHtml((a.correctIn || "?") + "–" + (a.correctOut || "?")) : ""}${a.status === "Rejected" && a.decisionNote ? ` <span class="u-small">— ${escapeHtml(a.decisionNote)}</span>` : ""}</span>
       <span style="display:inline-flex; gap:8px; align-items:center;"><span style="font-weight:600; color:${a.status === "Approved" ? "var(--green)" : a.status === "Rejected" ? "var(--red, #ef4444)" : "var(--yellow)"};">${a.status === "Pending" ? "Waiting for " + adjStepLabel(a) : a.status}</span>${a.status === "Pending" ? `<button class="btn btn-secondary btn-sm" style="${btn}" onclick="adjCancel('${escapeAttr(a.itemId)}')">Cancel</button>` : ""}</span></div>`).join("")}</div></div>`;
   }
   if (toReview.length) {
@@ -19135,8 +19183,8 @@ function attCheckInnerHtml() {
       <div style="display:flex; justify-content:space-between; gap:10px; align-items:center;"><span><b>${escapeHtml(a.empName)}</b> · ${escapeHtml(adjDateLabel(a.date))} · <span style="${kindStyle(a.kind)}">${a.kind === "absent" ? "Absent" : "Late"}</span></span>
         <span style="display:inline-flex; gap:6px;"><button class="btn btn-primary btn-sm" style="${btn}" onclick="adjDecide('${escapeAttr(a.itemId)}', true)">Approve</button><button class="btn btn-secondary btn-sm" style="${btn}" onclick="adjDecide('${escapeAttr(a.itemId)}', false)">Reject</button></span></div>
       <div class="u-small" style="margin-top:3px;">${escapeHtml(a.detected)}</div>
-      <div style="margin-top:3px; font-weight:600; color:${adjOutcome(a).k === "late" ? "var(--yellow)" : "var(--green)"};">If approved: ${adjOutcome(a).k === "late" ? adjOutcome(a).m + " min late (still late)" : a.kind === "absent" ? "present" : "on time"}</div>
-      <div style="margin-top:3px;">${escapeHtml(a.reason)}${a.correctIn || a.correctOut ? ` · correct time ${escapeHtml((a.correctIn || "?") + "–" + (a.correctOut || "?"))}` : ""}${a.note ? ` — ${escapeHtml(a.note)}` : ""}</div></div>`).join("")}</div></div>`;
+      ${a.type === "Offset" ? (() => { const oi = adjOffsetInfo(a), ok = oi.extra !== null && oi.extra >= oi.late; return `<div style="margin-top:3px; font-weight:600; color:${ok ? "var(--green)" : "var(--yellow)"};">Offset request: late ${oi.late} min, stayed ${oi.extra === null ? "?" : oi.extra} min after shift end (${escapeHtml(oi.end || "?")})${ok ? " — covers the lateness" : " — does not fully cover it"}</div><div class="u-small" style="margin-top:2px;">If approved: this day's lateness is excused.</div>`; })() : `<div style="margin-top:3px; font-weight:600; color:${adjOutcome(a).k === "late" ? "var(--yellow)" : "var(--green)"};">If approved: ${adjOutcome(a).k === "late" ? adjOutcome(a).m + " min late (still late)" : a.kind === "absent" ? "present" : "on time"}</div>`}
+      <div style="margin-top:3px;">${a.type === "Offset" ? "" : escapeHtml(a.reason)}${a.type === "Offset" ? "" : a.correctIn || a.correctOut ? ` · correct time ${escapeHtml((a.correctIn || "?") + "–" + (a.correctOut || "?"))}` : ""}${a.note ? ` — ${escapeHtml(a.note)}` : ""}</div></div>`).join("")}</div></div>`;
   }
   return h;
 }
