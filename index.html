@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-89";
+const BUILD_ID = "2026-12-10-90";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18077,6 +18077,13 @@ function attTotals(days) {
 }
 // Every recorded day for one employee in a date range: log entries (late/absent) + days covered by HR Time Off
 // (counted only on days the person was due to work: the schedule if set, else Mon–Fri). Time off wins over a log entry.
+// One readable line for a day: what it is, and (for adjusted / confirmed days) what changed and who approved it.
+function attExtra(d) {
+  const A = d.adj;
+  if (A && A.confirm) return d.k === "absent" ? "Confirmed by employee: no clock-in" : `Confirmed by employee: ${Number(d.m) || 0} min late${d.in ? " · in " + d.in : ""}`;
+  if (A) return `✓ Adjusted: ${A.from || "flagged"} → ${d.k === "late" ? (Number(d.m) || 0) + " min late" : (A.kind === "absent" ? "present" : "on time")} · ${A.reason}${A.start ? " (shift start " + A.start + ")" : ""}${d.in ? " · in " + d.in : ""}${d.out ? " · out " + d.out : ""}${A.by ? " · approved by " + A.by : ""}`;
+  return d.k === "late" ? `${Number(d.m) || 0} min late${d.r ? " · " + d.r : ""}${d.in ? " · in " + d.in : ""}` : d.in ? `in ${d.in}${d.out ? " · out " + d.out : ""}` : (d.r || "");
+}
 function attMergedDays(empId, fromYMD, toYMD) {
   const out = {};
   attLog.forEach(r => {
@@ -18106,8 +18113,8 @@ function attMergedDays(empId, fromYMD, toYMD) {
   attAdj.forEach(a => {
     if (a.type !== "Confirm" || a.status !== "Confirmed" || a.empId !== String(empId) || a.date < fromYMD || a.date > toYMD) return;
     const cur = out[a.date]; if (cur && cur.k !== "present") return;
-    if (a.kind === "late") { const m = /Late (\d+) min(?: · in (\d\d:\d\d))?/.exec(a.detected || ""); if (!m) return; out[a.date] = { k: "late", m: Number(m[1]), in: m[2] || "", r: "Confirmed from Shifts", src: "adj" }; }
-    else if (a.kind === "absent") out[a.date] = { k: "absent", r: "Confirmed from Shifts", src: "adj" };
+    if (a.kind === "late") { const m = /Late (\d+) min(?: · in (\d\d:\d\d))?/.exec(a.detected || ""); if (!m) return; out[a.date] = { k: "late", m: Number(m[1]), in: m[2] || "", r: "Confirmed from Shifts", src: "adj", adj: { confirm: true } }; }
+    else if (a.kind === "absent") out[a.date] = { k: "absent", r: "Confirmed from Shifts", src: "adj", adj: { confirm: true } };
   });
   // Approved time-adjustment requests replace a late / absent day (never a leave / sick / holiday / rest day).
   attAdj.forEach(a => {
@@ -18115,7 +18122,7 @@ function attMergedDays(empId, fromYMD, toYMD) {
     const cur = out[a.date]; if (cur && ["leave", "sick", "holiday", "rest"].includes(cur.k)) return;
     let k = "present", m = 0;
     if (a.correctIn && a.shiftStart && hmToMin(a.correctIn) != null && hmToMin(a.shiftStart) != null) { let diff = hmToMin(a.correctIn) - hmToMin(a.shiftStart); if (diff < -720) diff += 1440; if (diff > 720) diff -= 1440; if (diff > 0) { k = "late"; m = diff; } }
-    out[a.date] = { k, m, in: a.correctIn || "", out: a.correctOut || "", r: "Adjusted: " + a.reason, src: "adj" };
+    out[a.date] = { k, m, in: a.correctIn || "", out: a.correctOut || "", r: "Adjusted: " + a.reason, src: "adj", adj: { from: String(a.detected || "").split(" · ")[0], reason: a.reason, start: a.shiftStart && a.shiftStart !== (/(?:schedule|shift) (\d\d:\d\d)/.exec(a.detected || "") || [])[1] ? a.shiftStart : "", by: a.decidedBy, kind: a.kind } };
   });
   return out;
 }
@@ -18508,7 +18515,7 @@ function renderAttendance(box) {
         <button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="openMySchedule('${escapeAttr(sel.e.id)}')" title="${schedInfo ? "View or edit this person's schedule" : "No schedule set yet — click to set it"}">Schedule</button></div>
       <div style="display:flex; flex-direction:column; gap:4px; max-height:30vh; overflow-y:auto;">
       ${Object.keys(sel.days).sort().map(ymd => { const d = sel.days[ymd], [lab, col] = ATT_KIND_STYLE[d.k] || [d.k, "var(--text2)"];
-        const extra = d.k === "late" ? `${Number(d.m) || 0} min late${d.r ? " · " + d.r : ""}${d.in ? " · in " + d.in : ""}` : d.in ? `in ${d.in}${d.out ? " · out " + d.out : ""}` : (d.r || "");
+        const extra = attExtra(d);
         const del = d.src === "off" ? `attDeleteTimeOff('${escapeAttr(d.itemId)}')` : d.src === "auto" || d.src === "sched" || d.src === "adj" ? "" : `attDeleteLogDay('${escapeAttr(sel.e.id)}', '${escapeAttr(ymd)}')`;
         return `<div style="display:grid; grid-template-columns:100px 90px 140px 1fr 32px; gap:8px; font-size:12px; align-items:center;"><span>${escapeHtml(ymd)}</span><b style="color:${col}; ${d.src === "auto" ? "opacity:.7;" : ""}">${escapeHtml(lab)}</b>
           <span style="color:var(--text2);">${shiftOf(ymd, d) ? "shift " + escapeHtml(shiftOf(ymd, d)) : ""}</span><span class="u-muted">${escapeHtml(extra)}</span>${del ? `<button class="btn btn-secondary btn-sm" style="padding:1px 6px;" title="Remove" onclick="${del}">✕</button>` : "<span></span>"}</div>`; }).join("")}
@@ -19231,7 +19238,7 @@ function attExportMonth() {
   people.forEach(({ e, days, sched }) => Object.keys(days).sort().forEach(ymd => {
     const d = days[ymd], lab = (ATT_KIND_STYLE[d.k] || [d.k])[0];
     const w = d.ss ? { s: d.ss, e: d.se } : schedWindow(sched, ymd);
-    const extra = d.k === "late" ? `${Number(d.m) || 0} min late${d.r ? " · " + d.r : ""}${d.in ? " · in " + d.in : ""}` : d.in ? `in ${d.in}${d.out ? " · out " + d.out : ""}` : (d.r || "");
+    const extra = attExtra(d);
     dailyRows.push([e.name, displayTeam(e), ymd, lab, w ? `${w.s}–${w.e}` : "", d.k === "late" ? (Number(d.m) || 0) : "", extra]);
   }));
   const daily = { name: "Daily", headerRow: 1, widths: [30, 22, 12, 12, 14, 10, 48], rows: [["Employee", "Team", "Date", "Status", "Shift", "Late min", "Detail"].map(H), ...dailyRows] };
