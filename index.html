@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-77";
+const BUILD_ID = "2026-12-10-78";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18706,6 +18706,11 @@ async function shiftsLoadPreview() {
       const keep = r => { const e = empOf(r.userId); return !e || (shiftsToPortal.get(r.tid) || new Set()).has(displayTeam(e)); };
       [shifts, cards, offs, reqs].forEach(arr => { const k = arr.filter(keep); arr.length = 0; k.forEach(x => arr.push(x)); });
     }
+    // Some teams enter their weekly rest day as a SHIFT named "Rest Day" instead of as time off. That is not work: it must
+    // not be used as the start time for lateness, and it counts as a rest day.
+    const allShifts = shifts.slice(), isRestShift = x => /rest\s*day|day\s*off|^\s*off\s*$/i.test(x.label || "");
+    const restShifts = shifts.filter(isRestShift), workShifts = shifts.filter(x => !isRestShift(x));
+    shifts.length = 0; workShifts.forEach(x => shifts.push(x));
     const per = new Map(), unmatched = new Map();
     const slot = (id) => { const e = empOf(id); if (!e) { const u = users.get(id) || {}; unmatched.set(id, u.err ? "(lookup failed)" : ((u.displayName || id) + (u.mail ? " <" + u.mail + ">" : ""))); return null; }
       if (!per.has(e.id)) per.set(e.id, { e, teams: new Set(), clockIns: 0, late: 0, lateMin: 0, check: 0, days: [], off: { sick: 0, leave: 0, holiday: 0, rest: 0 }, offMap: new Map(), offList: [], pending: [] }); return per.get(e.id); };
@@ -18741,8 +18746,9 @@ async function shiftsLoadPreview() {
       for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) if (d >= from && d <= to && !r.offMap.has(d)) r.offMap.set(d, { cat, reason: reasonName.get(o.reasonId) || "?" }); // one entry per person per day, even if two Shifts teams list it
     });
     reqs.filter(q => String(q.state).toLowerCase() === "pending").forEach(q => { const r = slot(q.userId); if (!r) return; r.teams.add(q.team); r.pending.push(shYmd(q.start) + (shYmd(q.end) !== shYmd(q.start) ? "→" + shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) : "") + " · " + (reasonName.get(q.reasonId) || "?")); });
+    restShifts.forEach(x => { const e = empOf(x.userId), r = e && per.get(e.id); if (!r) return; const d = shYmd(x.start); if (d >= from && d <= to && !r.offMap.has(d)) r.offMap.set(d, { cat: "rest", reason: "Rest Day (shift)" }); });
     per.forEach(r => { [...r.offMap.keys()].sort().forEach(d => { const x = r.offMap.get(d); r.off[x.cat]++; r.offList.push(d + " · " + x.reason); }); });
-    shifts.forEach(x => { const e = empOf(x.userId), r = e && per.get(e.id); if (!r) return; const ymd = shYmd(x.start); if (ymd >= from && ymd <= to) (r.shifts || (r.shifts = [])).push({ ymd, s: shHM(x.start), e: x.end ? shHM(x.end) : "", label: x.label, team: x.team }); });
+    allShifts.forEach(x => { const e = empOf(x.userId), r = e && per.get(e.id); if (!r) return; const ymd = shYmd(x.start); if (ymd >= from && ymd <= to) (r.shifts || (r.shifts = [])).push({ ymd, s: shHM(x.start), e: x.end ? shHM(x.end) : "", label: x.label, team: x.team, rest: isRestShift(x) }); });
     const rows = [...per.values()].map(r => { const pt = attTotals(attMergedDays(r.e.id, from, to)); r.portal = pt; r.days.sort((a, b) => a.ymd.localeCompare(b.ymd)); return r; }).sort((a, b) => a.e.name.localeCompare(b.e.name));
     sp.rows = rows; sp.unmatched = [...unmatched.values()];
     sp.msg = `Done · ${rows.length} people matched` + (userErr ? " · name lookup problem: " + userErr.err : "");
@@ -18821,7 +18827,7 @@ function renderShiftsPreview() {
       <div style="font-size:13px; font-weight:700; margin-bottom:6px;">${escapeHtml(r.e.name)}</div>
       <div style="display:flex; flex-direction:column; gap:3px; max-height:24vh; overflow-y:auto; font-size:12px;">
       ${r.days.map(d => `<div style="display:grid; grid-template-columns:96px 130px 120px 1fr; gap:8px;"><span>${d.ymd}</span><span style="color:var(--text2);">${d.sched ? "start " + d.sched + " (" + d.schedFrom + ")" : "no schedule"}</span><span>in ${d.inAt}${d.outAt ? " · out " + d.outAt : ""}</span><b style="color:${d.odd ? "var(--red, #ef4444)" : d.late !== null && d.late > Number(sp.grace || 0) ? "var(--yellow)" : "var(--text3)"};">${d.late === null ? "—" : d.odd ? "⚠ " + d.late + " min after start — not counted" : d.late > 0 ? d.late + " min late" : "on time"}</b></div>`).join("") || `<div class="u-small">No clock-ins this month.</div>`}
-      ${(r.shifts || []).length ? `<div style="margin-top:6px; color:var(--text2);"><b>Scheduled shifts in Shifts</b> (${r.shifts.length}):</div>${r.shifts.slice().sort((a, b) => a.ymd.localeCompare(b.ymd) || a.s.localeCompare(b.s)).map(x => `<div style="display:grid; grid-template-columns:96px 130px 1fr; gap:8px; color:var(--text2);"><span>${x.ymd}</span><span>${x.s}–${x.e || "?"}</span><span>${escapeHtml(x.team + (x.label ? " · " + x.label : ""))}${r.days.some(d => d.ymd === x.ymd) ? "" : ` <b style="color:var(--red, #ef4444);">no clock-in</b>`}</span></div>`).join("")}` : ""}
+      ${(r.shifts || []).length ? `<div style="margin-top:6px; color:var(--text2);"><b>Scheduled shifts in Shifts</b> (${r.shifts.length}):</div>${r.shifts.slice().sort((a, b) => a.ymd.localeCompare(b.ymd) || a.s.localeCompare(b.s)).map(x => `<div style="display:grid; grid-template-columns:96px 130px 1fr; gap:8px; color:var(--text2);"><span>${x.ymd}</span><span>${x.s}–${x.e || "?"}</span><span>${escapeHtml(x.team + (x.label ? " · " + x.label : ""))}${x.rest ? (r.days.some(d => d.ymd === x.ymd) ? ` <b style="color:var(--yellow);">clocked in on a rest day</b>` : "") : (r.days.some(d => d.ymd === x.ymd) ? "" : ` <b style="color:var(--red, #ef4444);">no clock-in</b>`)}</span></div>`).join("")}` : ""}
       ${r.offList.length ? `<div style="margin-top:4px; color:var(--accent);">Time off: ${escapeHtml(r.offList.join(" ; "))}</div>` : ""}
       ${r.pending.length ? `<div style="color:var(--yellow);">Pending requests: ${escapeHtml(r.pending.join(" ; "))}</div>` : ""}
       </div></div>`; })()}
