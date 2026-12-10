@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-85";
+const BUILD_ID = "2026-12-10-86";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18808,7 +18808,7 @@ function shiftsNotifyGet() { const q = recurringTaskSettings.quarterlyDeadlines 
 async function shiftsNotifySet(idx, on) {
   const pt = shiftsPortalTeams()[idx]; if (!pt) return;
   const n = Object.assign({}, shiftsNotifyGet()); if (on) n[pt] = true; else delete n[pt];
-  if (await shiftsSettingSave({ shiftsnotify: n })) { attCheck = { state: "idle", items: [], msg: "", busy: false }; renderHRModal(); }
+  if (await shiftsSettingSave({ shiftsnotify: n })) { attCheck = { state: "idle", items: [], msg: "", busy: false, diag: [] }; renderHRModal(); }
 }
 function shiftsPortalTeams() { return [...new Set(activeStaff().map(e => displayTeam(e)).filter(Boolean))].sort((a, b) => a.localeCompare(b)); }
 async function shiftsMapAdd(idx, id) {
@@ -18907,7 +18907,7 @@ function renderShiftsPreview() {
 //     of their cluster. HR / the admin can decide any request. A final approval replaces that day's late / absent record (attMergedDays).
 // ═══════════════════════════════════════════════════════════════════════════
 let attAdjListId = null, attAdj = [], attAdjLoading = null;
-let attCheck = { state: "idle", items: [], msg: "", busy: false };
+let attCheck = { state: "idle", items: [], msg: "", busy: false, diag: [] };
 const ADJ_REASONS = ["Shifts login failed", "Network issue", "Schedule change", "Other"];
 function adjFromItem(it) {
   const f = it.fields || {};
@@ -18952,7 +18952,7 @@ function attCheckEnabled() {
 async function attCheckLoad(force) {
   const c = attCheck; if (c.busy || (!force && c.state !== "idle") || !attCheckEnabled()) return;
   const me = myEmployeeRecord(), team = displayTeam(me), linked = shiftsMapGet()[team] || [];
-  c.busy = true; c.state = "loading"; c.msg = ""; refreshAttCheck();
+  c.busy = true; c.state = "loading"; c.msg = ""; c.diag = []; refreshAttCheck();
   try {
     if (attAdjLoading) await attAdjLoading;
     const myId = (await graphFetch("/me?$select=id")).id;
@@ -18979,12 +18979,16 @@ async function attCheckLoad(force) {
     const pDays = attMergedDays(me.id, from, yest), portalOff = d => pDays[d] && ["sick", "leave", "holiday", "rest"].includes(pDays[d].k);
     const items = [], now = Date.now(), workShifts = shifts.filter(x => !shIsRestName(x.label)).sort((a, b) => a.start.localeCompare(b.start));
     const firstCardNear = ms => cards.map(x => Date.parse(x.inAt)).filter(t => Math.abs(t - ms) <= 12 * 3600000).sort((a, b) => a - b)[0];
+    c.diag.push(`Read from Shifts (${linked.map(t => t.name).join(", ")}): ${shifts.length} shifts, ${cards.length} clock-ins, ${offs.length} time-off entries; period ${from} to ${yest}.`);
     if (!cards.length) { c.items = []; c.state = "nodata"; c.busy = false; refreshAttCheck(); return; } // no punches at all: do not guess
+    c.diag.push(workShifts.length ? "Start times taken from: Shifts schedule." : "Start times taken from: portal schedule (no work shifts found in Shifts for you this month).");
     if (workShifts.length) {
       workShifts.forEach(sh => {
-        const ymd = shYmd(sh.start); if (ymd < from || ymd > yest || offDays.has(ymd) || portalOff(ymd)) return;
+        const ymd = shYmd(sh.start); if (ymd < from || ymd > yest) return;
+        if (offDays.has(ymd) || portalOff(ymd)) { c.diag.push(`${ymd}: skipped (time off / leave / rest day)`); return; }
         const st = Date.parse(sh.start), en = sh.end ? Date.parse(sh.end) : st + 9 * 3600000; if (en > now) return;
         const inMs = firstCardNear(st), s1 = shHM(sh.start), s2 = sh.end ? shHM(sh.end) : "";
+        c.diag.push(`${ymd}: shift ${s1}, first clock-in ${inMs === undefined ? "none" : shHM(new Date(inMs).toISOString()) + " (" + Math.round((inMs - st) / 60000) + " min)"}`);
         if (inMs === undefined) items.push({ date: ymd, kind: "absent", detail: `No clock-in · shift ${s1}${s2 ? "–" + s2 : ""}`, shiftStart: s1 });
         else { const late = Math.round((inMs - st) / 60000); if (late > 0 && late <= SH_MAX_LATE) items.push({ date: ymd, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(inMs).toISOString())}, shift ${s1}`, shiftStart: s1, inAt: shHM(new Date(inMs).toISOString()) }); }
       });
@@ -18994,6 +18998,7 @@ async function attCheckLoad(force) {
       for (let d = from; d <= yest; d = ymdAdd(d, 1)) {
         const w = schedWindow(sched, d); if (!w || offDays.has(d) || portalOff(d)) continue;
         const dayCards = cards.map(x => Date.parse(x.inAt)).filter(t => shYmd(new Date(t).toISOString()) === d).sort((a, b) => a - b);
+        c.diag.push(`${d}: schedule ${w.s}, first clock-in ${dayCards.length ? shHM(new Date(dayCards[0]).toISOString()) : "none"}`);
         if (!dayCards.length) { items.push({ date: d, kind: "absent", detail: `No clock-in · schedule ${w.s}–${w.e}`, shiftStart: w.s }); continue; }
         const late = Math.round((dayCards[0] - (Date.parse(d + "T00:00:00Z") - SH_TZ_MIN * 60000 + hmToMin(w.s) * 60000)) / 60000);
         if (late > 0 && late <= SH_MAX_LATE) items.push({ date: d, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(dayCards[0]).toISOString())}, schedule ${w.s}`, shiftStart: w.s, inAt: shHM(new Date(dayCards[0]).toISOString()) });
@@ -19081,7 +19086,7 @@ function attCheckInnerHtml() {
   if (attCheckEnabled() && c.state === "loading") h += `<div class="u-small" style="padding:6px 2px;">Checking your attendance in Shifts…</div>`;
   if (attCheckEnabled() && c.state === "error") h += `<div class="u-small" style="padding:6px 2px;">Attendance check couldn't read your Shifts data (${escapeHtml(c.msg)}).</div>`;
   if (attCheckEnabled() && c.state === "nodata") h += `<div class="u-small" style="padding:6px 2px;">Attendance check: no clock-in records found for you this month, so there is nothing to check.</div>`;
-  if (attCheckEnabled() && c.state === "ready" && !pend.length) h += `<div class="u-small" style="padding:6px 2px;">Attendance check: nothing to review this month ✓</div>`;
+  if (attCheckEnabled() && c.state === "ready" && !pend.length) h += `<div class="u-small" style="padding:6px 2px;">Attendance check: nothing to review this month ✓</div><details class="u-small" style="padding:0 2px 6px;"><summary style="cursor:pointer;">How this was checked</summary><div style="margin-top:4px; line-height:1.5;">${c.diag.map(escapeHtml).join("<br>")}<br>Note: only Shifts clock-ins are checked here, not records from other sources.</div></details>`;
   if (pend.length) {
     h += `<div class="welcome-card" style="border-color:var(--yellow);"><div class="welcome-card-header"><h2>Check your attendance</h2><span class="u-small">${pend.length} item${pend.length === 1 ? "" : "s"} this month</span></div>
       <div class="u-small" style="margin-bottom:6px;">Found in Shifts. If it's right, confirm it. If it's wrong (schedule change, Shifts login or network trouble), request an adjustment.</div>
