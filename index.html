@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-75";
+const BUILD_ID = "2026-12-10-76";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18766,7 +18766,12 @@ async function shiftsMapSave(map) {
     if (recurringTaskSettings.itemId) await graphFetch(`/sites/${siteId}/lists/${recurringTaskSettingsListId}/items/${recurringTaskSettings.itemId}/fields`, { method: "PATCH", body });
     else { const created = await graphFetch(`/sites/${siteId}/lists/${recurringTaskSettingsListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: "Global", QuarterlyDeadlines: JSON.stringify(all) } }) }); recurringTaskSettings.itemId = created.id; }
     recurringTaskSettings.quarterlyDeadlines = all; setSyncing(false, true); return true;
-  } catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); return false; }
+  } catch (err) {
+    setSyncing(false, false);
+    const long = JSON.stringify(all).length;
+    toast(/400/.test(err.message) ? `Could not save the links (${long} characters). The QuarterlyDeadlines column in "HR Recurring Task Settings" is probably a single line of text (255 max) — change it to "Multiple lines of text" (see SETUP_SHIFTS.md).` : "Could not save: " + err.message, "error");
+    return false;
+  }
 }
 function shiftsPortalTeams() { return [...new Set(activeStaff().map(e => displayTeam(e)).filter(Boolean))].sort((a, b) => a.localeCompare(b)); }
 async function shiftsMapAdd(idx, id) {
