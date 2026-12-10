@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-86";
+const BUILD_ID = "2026-12-10-87";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18992,6 +18992,16 @@ async function attCheckLoad(force) {
         if (inMs === undefined) items.push({ date: ymd, kind: "absent", detail: `No clock-in · shift ${s1}${s2 ? "–" + s2 : ""}`, shiftStart: s1 });
         else { const late = Math.round((inMs - st) / 60000); if (late > 0 && late <= SH_MAX_LATE) items.push({ date: ymd, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(inMs).toISOString())}, shift ${s1}`, shiftStart: s1, inAt: shHM(new Date(inMs).toISOString()) }); }
       });
+      // Days with no work shift in Shifts: use the portal schedule (late only, never "absent")
+      const sched2 = schedMap.get(String(me.id)), shiftDays = new Set(workShifts.map(x => shYmd(x.start)));
+      if (sched2) for (let d = from; d <= yest; d = ymdAdd(d, 1)) {
+        if (shiftDays.has(d) || offDays.has(d) || portalOff(d)) continue;
+        const w = schedWindow(sched2, d); if (!w) continue;
+        const dc = cards.map(x => Date.parse(x.inAt)).filter(t => shYmd(new Date(t).toISOString()) === d).sort((a, b) => a - b); if (!dc.length) continue;
+        const late = Math.round((dc[0] - (Date.parse(d + "T00:00:00Z") - SH_TZ_MIN * 60000 + hmToMin(w.s) * 60000)) / 60000);
+        c.diag.push(`${d}: no shift in Shifts, portal schedule ${w.s}, first clock-in ${shHM(new Date(dc[0]).toISOString())} (${late} min)`);
+        if (late > 0 && late <= SH_MAX_LATE) items.push({ date: d, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(dc[0]).toISOString())}, schedule ${w.s}`, shiftStart: w.s, inAt: shHM(new Date(dc[0]).toISOString()) });
+      }
     } else {
       const sched = schedMap.get(String(me.id));
       if (!sched) { c.items = []; c.state = "nodata"; c.busy = false; refreshAttCheck(); return; }
