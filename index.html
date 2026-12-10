@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-78";
+const BUILD_ID = "2026-12-10-80";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18723,6 +18723,11 @@ async function shiftsLoadPreview() {
       const key = c.userId + "|" + (best !== null ? "S" + best : "D" + shYmd(c.inAt));
       const cur = first.get(key); if (!cur || t < Date.parse(cur.c.inAt)) first.set(key, { c, shiftStart: best });
     });
+    offs.forEach(o => {
+      const r = slot(o.userId); if (!r) return; r.teams.add(o.team);
+      const cat = shCategory(reasonName.get(o.reasonId)), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
+      for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) if (d >= from && d <= to && !r.offMap.has(d)) r.offMap.set(d, { cat, reason: reasonName.get(o.reasonId) || "?" }); // one entry per person per day, even if two Shifts teams list it
+    });
     first.forEach(({ c, shiftStart }) => {
       const r = slot(c.userId); if (!r) return;
       const ymd = shiftStart !== null ? shYmd(new Date(shiftStart).toISOString()) : shYmd(c.inAt);
@@ -18731,6 +18736,9 @@ async function shiftsLoadPreview() {
       let sched = "", schedFrom = "";
       if (shiftStart !== null) { sched = shHM(new Date(shiftStart).toISOString()); schedFrom = "Shifts"; }
       else { const w = schedWindow(schedMap.get(String(r.e.id)), ymd); if (w) { sched = w.s; schedFrom = "Portal"; } }
+      // A punch on a day the person has time off (leave, sick, rest…) or an in/out in the same minute is not a late arrival.
+      const onOff = r.offMap.get(ymd), zero = c.outAt && Math.abs(Date.parse(c.outAt) - Date.parse(c.inAt)) < 60000;
+      if (onOff || zero) { r.days.push({ ymd, sched, schedFrom, inAt: shHM(c.inAt), outAt: c.outAt ? shHM(c.outAt) : "", late: null, skip: onOff ? "on " + onOff.reason + " — not counted" : "in/out in the same minute — ignored", team: c.team }); return; }
       let late = null;
       if (sched) { const startUtc = shiftStart !== null ? shiftStart : (Date.parse(ymd + "T00:00:00Z") - SH_TZ_MIN * 60000 + hmToMin(sched) * 60000); late = Math.round((Date.parse(c.inAt) - startUtc) / 60000); }
       // A "lateness" over 4 hours almost always means the clock-in belongs to another shift (or the Shifts schedule differs
@@ -18739,11 +18747,6 @@ async function shiftsLoadPreview() {
       if (odd) r.check++;
       else if (late !== null && late > Number(sp.grace || 0)) { r.late++; r.lateMin += late; }
       r.days.push({ ymd, sched, schedFrom, inAt: shHM(c.inAt), outAt: c.outAt ? shHM(c.outAt) : "", late, odd, team: c.team });
-    });
-    offs.forEach(o => {
-      const r = slot(o.userId); if (!r) return; r.teams.add(o.team);
-      const cat = shCategory(reasonName.get(o.reasonId)), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
-      for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) if (d >= from && d <= to && !r.offMap.has(d)) r.offMap.set(d, { cat, reason: reasonName.get(o.reasonId) || "?" }); // one entry per person per day, even if two Shifts teams list it
     });
     reqs.filter(q => String(q.state).toLowerCase() === "pending").forEach(q => { const r = slot(q.userId); if (!r) return; r.teams.add(q.team); r.pending.push(shYmd(q.start) + (shYmd(q.end) !== shYmd(q.start) ? "→" + shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) : "") + " · " + (reasonName.get(q.reasonId) || "?")); });
     restShifts.forEach(x => { const e = empOf(x.userId), r = e && per.get(e.id); if (!r) return; const d = shYmd(x.start); if (d >= from && d <= to && !r.offMap.has(d)) r.offMap.set(d, { cat: "rest", reason: "Rest Day (shift)" }); });
@@ -18826,9 +18829,9 @@ function renderShiftsPreview() {
     ${(() => { const r = sp.rows.find(x => String(x.e.id) === String(sp.sel)); if (!r) return ""; return `<div style="margin-top:8px; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
       <div style="font-size:13px; font-weight:700; margin-bottom:6px;">${escapeHtml(r.e.name)}</div>
       <div style="display:flex; flex-direction:column; gap:3px; max-height:24vh; overflow-y:auto; font-size:12px;">
-      ${r.days.map(d => `<div style="display:grid; grid-template-columns:96px 130px 120px 1fr; gap:8px;"><span>${d.ymd}</span><span style="color:var(--text2);">${d.sched ? "start " + d.sched + " (" + d.schedFrom + ")" : "no schedule"}</span><span>in ${d.inAt}${d.outAt ? " · out " + d.outAt : ""}</span><b style="color:${d.odd ? "var(--red, #ef4444)" : d.late !== null && d.late > Number(sp.grace || 0) ? "var(--yellow)" : "var(--text3)"};">${d.late === null ? "—" : d.odd ? "⚠ " + d.late + " min after start — not counted" : d.late > 0 ? d.late + " min late" : "on time"}</b></div>`).join("") || `<div class="u-small">No clock-ins this month.</div>`}
+      ${r.days.map(d => `<div style="display:grid; grid-template-columns:96px 130px 120px 1fr; gap:8px;"><span>${d.ymd}</span><span style="color:var(--text2);">${d.sched ? "start " + d.sched + " (" + d.schedFrom + ")" : "no schedule"}</span><span>in ${d.inAt}${d.outAt ? " · out " + d.outAt : ""}</span><b style="color:${d.odd ? "var(--red, #ef4444)" : d.late !== null && d.late > Number(sp.grace || 0) ? "var(--yellow)" : "var(--text3)"};">${d.skip ? escapeHtml(d.skip) : d.late === null ? "—" : d.odd ? "⚠ " + d.late + " min after start — not counted" : d.late > 0 ? d.late + " min late" : "on time"}</b></div>`).join("") || `<div class="u-small">No clock-ins this month.</div>`}
+      ${r.offMap.size ? `<div style="margin-top:6px; color:var(--accent);"><b>Time off from Shifts</b> (${r.offMap.size} day${r.offMap.size === 1 ? "" : "s"}):</div>${[...r.offMap.keys()].sort().map(d => { const x = r.offMap.get(d); return `<div style="display:grid; grid-template-columns:96px 1fr; gap:8px; color:var(--accent);"><span>${d}</span><span>${escapeHtml(x.reason)} <span style="color:var(--text3);">→ counted as ${x.cat === "rest" ? "rest day" : x.cat === "holiday" ? "holiday" : x.cat === "sick" ? "sick" : "leave"}</span></span></div>`; }).join("")}` : ""}
       ${(r.shifts || []).length ? `<div style="margin-top:6px; color:var(--text2);"><b>Scheduled shifts in Shifts</b> (${r.shifts.length}):</div>${r.shifts.slice().sort((a, b) => a.ymd.localeCompare(b.ymd) || a.s.localeCompare(b.s)).map(x => `<div style="display:grid; grid-template-columns:96px 130px 1fr; gap:8px; color:var(--text2);"><span>${x.ymd}</span><span>${x.s}–${x.e || "?"}</span><span>${escapeHtml(x.team + (x.label ? " · " + x.label : ""))}${x.rest ? (r.days.some(d => d.ymd === x.ymd) ? ` <b style="color:var(--yellow);">clocked in on a rest day</b>` : "") : (r.days.some(d => d.ymd === x.ymd) ? "" : ` <b style="color:var(--red, #ef4444);">no clock-in</b>`)}</span></div>`).join("")}` : ""}
-      ${r.offList.length ? `<div style="margin-top:4px; color:var(--accent);">Time off: ${escapeHtml(r.offList.join(" ; "))}</div>` : ""}
       ${r.pending.length ? `<div style="color:var(--yellow);">Pending requests: ${escapeHtml(r.pending.join(" ; "))}</div>` : ""}
       </div></div>`; })()}
     ${sp.unmatched.length ? `<div class="u-small" style="margin-top:8px;"><b>${sp.unmatched.length} Shifts user(s) not matched to a portal employee</b> (e-mail differs or not in the portal): ${escapeHtml(sp.unmatched.slice(0, 25).join(" ; "))}${sp.unmatched.length > 25 ? " …" : ""}</div>` : ""}
