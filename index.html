@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-88";
+const BUILD_ID = "2026-12-10-89";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18102,6 +18102,13 @@ function attMergedDays(empId, fromYMD, toYMD) {
     if (!wk || wk.off || hmToMin(wk.s) == null || hmToMin(wk.e) == null) return; // was not a working day anyway
     out[d] = { k: /sick/i.test(lab) ? "sick" : /holiday/i.test(lab) ? "holiday" : "leave", r: lab + (x.note ? " — " + x.note : ""), src: "sched" };
   });
+  // Late / absent days the employee confirmed ("It's correct" on Home) are recorded, unless the portal already has a record for that day.
+  attAdj.forEach(a => {
+    if (a.type !== "Confirm" || a.status !== "Confirmed" || a.empId !== String(empId) || a.date < fromYMD || a.date > toYMD) return;
+    const cur = out[a.date]; if (cur && cur.k !== "present") return;
+    if (a.kind === "late") { const m = /Late (\d+) min(?: · in (\d\d:\d\d))?/.exec(a.detected || ""); if (!m) return; out[a.date] = { k: "late", m: Number(m[1]), in: m[2] || "", r: "Confirmed from Shifts", src: "adj" }; }
+    else if (a.kind === "absent") out[a.date] = { k: "absent", r: "Confirmed from Shifts", src: "adj" };
+  });
   // Approved time-adjustment requests replace a late / absent day (never a leave / sick / holiday / rest day).
   attAdj.forEach(a => {
     if (a.type !== "Adjustment" || a.status !== "Approved" || a.empId !== String(empId) || a.date < fromYMD || a.date > toYMD) return;
@@ -19032,7 +19039,7 @@ async function attCheckConfirm(i) {
 }
 function attCheckRequest(i) {
   const it = attCheckPending()[i]; if (!it) return;
-  hrView = { mode: "attAdjForm", draft: { date: it.date, kind: it.kind, detail: it.detail, shiftStart: it.shiftStart || "", reason: "", correctIn: "", correctOut: "", note: "", busy: false } };
+  hrView = { mode: "attAdjForm", draft: { date: it.date, kind: it.kind, detail: it.detail, shiftStart: it.shiftStart || "", origStart: it.shiftStart || "", inAt: it.inAt || "", reason: "", correctIn: "", correctOut: "", note: "", busy: false } };
   document.getElementById("hrModal").classList.add("open"); renderHRModal();
 }
 function adjSet(k, v) { if (hrView && hrView.draft) hrView.draft[k] = v; }
@@ -19046,7 +19053,8 @@ function renderAttAdjForm(box) {
     <div class="u-small">${escapeHtml(adjDateLabel(d.date))} · ${escapeHtml(d.detail)}</div>
     ${lab("What happened")}
     <select style="${fld}" onchange="adjSet('reason', this.value)"><option value="">Select…</option>${ADJ_REASONS.map(r => `<option ${d.reason === r ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}</select>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"><div>${lab("Correct clock-in (HH:MM)")}<input style="${fld}" placeholder="e.g. 23:00" value="${escapeAttr(d.correctIn)}" oninput="adjSet('correctIn', this.value)" /></div><div>${lab("Correct clock-out (HH:MM)")}<input style="${fld}" placeholder="e.g. 08:00" value="${escapeAttr(d.correctOut)}" oninput="adjSet('correctOut', this.value)" /></div></div>
+    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;"><div>${lab("Shift start should be")}<input style="${fld}" placeholder="e.g. 16:00" value="${escapeAttr(d.shiftStart)}" oninput="adjSet('shiftStart', this.value)" /></div><div>${lab("Clock-in should be")}<input style="${fld}" placeholder="${escapeAttr(d.inAt || "e.g. 23:00")}" value="${escapeAttr(d.correctIn)}" oninput="adjSet('correctIn', this.value)" /></div><div>${lab("Clock-out should be")}<input style="${fld}" placeholder="e.g. 08:00" value="${escapeAttr(d.correctOut)}" oninput="adjSet('correctOut', this.value)" /></div></div>
+    <div class="u-small" style="margin-top:6px;">Times as HH:MM. Change only what is wrong: if only the schedule changed, change "Shift start" and leave clock-in empty to keep your recorded clock-in${d.inAt ? " (" + escapeHtml(d.inAt) + ")" : ""}.</div>
     ${lab("Note")}
     <textarea rows="3" style="${fld}" maxlength="400" placeholder="Explain briefly so your approver can decide." oninput="adjSet('note', this.value)">${escapeHtml(d.note)}</textarea>
     <div class="u-small" style="margin-top:8px;">This goes to your ${step === "HOC" ? "HOC" : "team manager"} for approval. If approved, this day's late / absent record is replaced.</div>
@@ -19056,13 +19064,14 @@ async function submitAttAdj() {
   const d = hrView && hrView.draft, me = myEmployeeRecord(); if (!d || !me || d.busy) return;
   const hm = v => !v || /^([01]?\d|2[0-3]):[0-5]\d$/.test(String(v).trim());
   if (!d.reason) { toast("Choose what happened.", "error"); return; }
-  if (!hm(d.correctIn) || !hm(d.correctOut)) { toast("Use HH:MM for the times (for example 23:00).", "error"); return; }
-  if (!d.correctIn && !d.correctOut && !String(d.note || "").trim()) { toast("Add the correct time or a short note.", "error"); return; }
+  if (!hm(d.correctIn) || !hm(d.correctOut) || !hm(d.shiftStart)) { toast("Use HH:MM for the times (for example 23:00).", "error"); return; }
+  const startChanged = String(d.shiftStart || "").trim() !== String(d.origStart || "").trim();
+  if (!d.correctIn && !d.correctOut && !startChanged && !String(d.note || "").trim()) { toast("Add the correct time or a short note.", "error"); return; }
   d.busy = true; renderHRModal();
   try {
     const clean = v => String(v || "").trim().replace(/^(\d):/, "0$1:");
-    await adjCreate({ Title: `${me.id}|${d.date}|${d.kind}|adjust`, Type: "Adjustment", EmployeeId: String(me.id), EmployeeName: me.name, Team: displayTeam(me), Cluster: me.cluster || "", WorkDate: d.date, Kind: d.kind, Detected: d.detail, ShiftStart: d.shiftStart || "",
-      Reason: d.reason, CorrectIn: clean(d.correctIn), CorrectOut: clean(d.correctOut), Note: String(d.note || "").trim(), Status: "Pending", Step: adjStepFor(me), RequestedAt: new Date().toISOString() });
+    await adjCreate({ Title: `${me.id}|${d.date}|${d.kind}|adjust`, Type: "Adjustment", EmployeeId: String(me.id), EmployeeName: me.name, Team: displayTeam(me), Cluster: me.cluster || "", WorkDate: d.date, Kind: d.kind, Detected: d.detail, ShiftStart: clean(d.shiftStart),
+      Reason: d.reason, CorrectIn: clean(d.correctIn) || (d.inAt || ""), CorrectOut: clean(d.correctOut), Note: String(d.note || "").trim(), Status: "Pending", Step: adjStepFor(me), RequestedAt: new Date().toISOString() });
     closeHRModal(); toast("Request sent ✓", "success"); refreshAttCheck();
   } catch (e) { d.busy = false; toast("Could not send: " + e.message, "error"); renderHRModal(); }
 }
