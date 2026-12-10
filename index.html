@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-73";
+const BUILD_ID = "2026-12-10-74";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18626,7 +18626,7 @@ function shCategory(reason) {
   const r = String(reason || "");
   if (/sick/i.test(r)) return "sick";
   if (/holiday/i.test(r)) return "holiday";
-  if (/^\s*off\s*$/i.test(r)) return "rest";
+  if (/rest\s*day|day\s*off|^\s*off\s*$/i.test(r)) return "rest";
   return "leave";
 }
 async function shiftsGetAll(path, cap, filter) {
@@ -18695,7 +18695,7 @@ async function shiftsLoadPreview() {
     const empOf = id => { const u = users.get(id); if (!u || u.err) return null; const em = [u.mail, u.userPrincipalName].filter(Boolean).map(x => x.toLowerCase()); return activeStaff().concat(employees.filter(e => e.status === "Resigned")).find(e => empEmails(e).some(x => em.includes(x))) || null; };
     const per = new Map(), unmatched = new Map();
     const slot = (id) => { const e = empOf(id); if (!e) { const u = users.get(id) || {}; unmatched.set(id, u.err ? "(lookup failed)" : ((u.displayName || id) + (u.mail ? " <" + u.mail + ">" : ""))); return null; }
-      if (!per.has(e.id)) per.set(e.id, { e, teams: new Set(), clockIns: 0, late: 0, lateMin: 0, check: 0, days: [], off: { sick: 0, leave: 0, holiday: 0, rest: 0 }, offList: [], pending: [] }); return per.get(e.id); };
+      if (!per.has(e.id)) per.set(e.id, { e, teams: new Set(), clockIns: 0, late: 0, lateMin: 0, check: 0, days: [], off: { sick: 0, leave: 0, holiday: 0, rest: 0 }, offMap: new Map(), offList: [], pending: [] }); return per.get(e.id); };
     // late: first clock-in per shift/day vs its scheduled start
     const shiftsBy = new Map(); shifts.forEach(x => { (shiftsBy.get(x.userId) || shiftsBy.set(x.userId, []).get(x.userId)).push(Date.parse(x.start)); });
     const first = new Map();
@@ -18706,8 +18706,10 @@ async function shiftsLoadPreview() {
       const cur = first.get(key); if (!cur || t < Date.parse(cur.c.inAt)) first.set(key, { c, shiftStart: best });
     });
     first.forEach(({ c, shiftStart }) => {
-      const r = slot(c.userId); if (!r) return; r.teams.add(c.team); r.clockIns++;
+      const r = slot(c.userId); if (!r) return;
       const ymd = shiftStart !== null ? shYmd(new Date(shiftStart).toISOString()) : shYmd(c.inAt);
+      if (ymd < from || ymd > to) return; // the read window is padded by a day on each side — only this month counts
+      r.teams.add(c.team); r.clockIns++;
       let sched = "", schedFrom = "";
       if (shiftStart !== null) { sched = shHM(new Date(shiftStart).toISOString()); schedFrom = "Shifts"; }
       else { const w = schedWindow(schedMap.get(String(r.e.id)), ymd); if (w) { sched = w.s; schedFrom = "Portal"; } }
@@ -18723,9 +18725,10 @@ async function shiftsLoadPreview() {
     offs.forEach(o => {
       const r = slot(o.userId); if (!r) return; r.teams.add(o.team);
       const cat = shCategory(reasonName.get(o.reasonId)), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
-      for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) if (d >= from && d <= to) { r.off[cat]++; r.offList.push(d + " · " + (reasonName.get(o.reasonId) || "?")); }
+      for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) if (d >= from && d <= to && !r.offMap.has(d)) r.offMap.set(d, { cat, reason: reasonName.get(o.reasonId) || "?" }); // one entry per person per day, even if two Shifts teams list it
     });
     reqs.filter(q => String(q.state).toLowerCase() === "pending").forEach(q => { const r = slot(q.userId); if (!r) return; r.teams.add(q.team); r.pending.push(shYmd(q.start) + (shYmd(q.end) !== shYmd(q.start) ? "→" + shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) : "") + " · " + (reasonName.get(q.reasonId) || "?")); });
+    per.forEach(r => { [...r.offMap.keys()].sort().forEach(d => { const x = r.offMap.get(d); r.off[x.cat]++; r.offList.push(d + " · " + x.reason); }); });
     const rows = [...per.values()].map(r => { const pt = attTotals(attMergedDays(r.e.id, from, to)); r.portal = pt; r.days.sort((a, b) => a.ymd.localeCompare(b.ymd)); return r; }).sort((a, b) => a.e.name.localeCompare(b.e.name));
     sp.rows = rows; sp.unmatched = [...unmatched.values()];
     sp.msg = `Done · ${rows.length} people matched` + (userErr ? " · name lookup problem: " + userErr.err : "");
