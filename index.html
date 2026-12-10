@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-71";
+const BUILD_ID = "2026-12-10-72";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18471,7 +18471,7 @@ function renderAttendance(box) {
       <input id="attQ" type="search" placeholder="Search name or team…" value="${escapeAttr(attState.q || "")}" oninput="attSearch(this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:190px;" />
       <button class="btn btn-primary btn-sm" onclick="openAttRecord('${sel ? escapeAttr(sel.e.id) : ""}')">+ Record attendance</button>
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openShiftsTest()" title="Check that the Shifts app data can be read (setup test)">Shifts test</button>` : ""}
-      ${attListId ? (closed ? `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
+      ${attListId ? (closed ? `<button class="btn btn-primary btn-sm" onclick="attExportMonth()" title="Download everyone's attendance for this month (summary + daily detail)">Export Excel</button><button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()" title="Unlock this month so records can be changed again">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
       <span class="u-cap-11">${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
     </div>
     <div style="overflow-x:auto; max-height:52vh; overflow-y:auto;">
@@ -18822,6 +18822,43 @@ async function attCloseMonth() {
     attState.msg = `✓ ${month} closed`;
   } catch (err) { attState.msg = "✗ " + err.message; toast("Could not close the month: " + err.message, "error"); }
   attState.busy = false; if (hrView && hrView.mode === "attendance") renderHRModal();
+}
+
+// Closed month → Excel (.xlsx): "Summary" = one row per person, "Daily" = every recorded day. Built with the same
+// library-free writer as the quarterly raw-data export. Includes everyone, regardless of the name search in the table.
+function attExportMonth() {
+  if (!(canAccessHR || isPermissionAdmin)) return;
+  const month = attState.month, [from, to] = monthBounds(month), today = toLocalYMD(new Date());
+  const closed = attClosed.get(month);
+  const H = t => ({ v: t, s: 1 });
+  const people = activeStaff().slice().sort((a, b) => a.name.localeCompare(b.name))
+    .map(e => ({ e, days: attMonthDays(e.id, from, to, today), sched: schedMap.get(String(e.id)) }))
+    .filter(x => Object.keys(x.days).length);
+  const tot = { worked: 0, late: 0, lateMin: 0, absent: 0, leave: 0, sick: 0, holiday: 0 };
+  const sumRows = people.map(({ e, days }) => {
+    const t = attTotals(days); Object.keys(tot).forEach(k => tot[k] += t[k]);
+    return [e.name, displayTeam(e), displayCluster(e), t.worked, t.late, t.lateMin, t.absent, t.leave, t.sick, t.holiday];
+  });
+  const summary = { name: "Summary", headerRow: 4, widths: [30, 22, 18, 10, 10, 11, 10, 10, 10, 10], rows: [
+    [{ v: `Attendance — ${month}`, s: 3 }],
+    [`${closed ? "Closed" + (closed.by ? " by " + closed.by : "") + (closed.at ? " on " + String(closed.at).slice(0, 10) : "") : "Not closed (projected)"} · exported ${today}`],
+    [],
+    ["Employee", "Team", "Cluster", "Worked", "Late", "Late min", "Absent", "Leave", "Sick", "Holiday / Rest"].map(H),
+    ...sumRows,
+    [{ v: "Total", s: 5 }, { v: "", s: 5 }, { v: "", s: 5 }, ...[tot.worked, tot.late, tot.lateMin, tot.absent, tot.leave, tot.sick, tot.holiday].map(n => ({ v: n, s: 5 }))]
+  ] };
+  const dailyRows = [];
+  people.forEach(({ e, days, sched }) => Object.keys(days).sort().forEach(ymd => {
+    const d = days[ymd], lab = (ATT_KIND_STYLE[d.k] || [d.k])[0];
+    const w = d.ss ? { s: d.ss, e: d.se } : schedWindow(sched, ymd);
+    const extra = d.k === "late" ? `${Number(d.m) || 0} min late${d.r ? " · " + d.r : ""}${d.in ? " · in " + d.in : ""}` : d.in ? `in ${d.in}${d.out ? " · out " + d.out : ""}` : (d.r || "");
+    dailyRows.push([e.name, displayTeam(e), ymd, lab, w ? `${w.s}–${w.e}` : "", d.k === "late" ? (Number(d.m) || 0) : "", extra]);
+  }));
+  const daily = { name: "Daily", headerRow: 1, widths: [30, 22, 12, 12, 14, 10, 48], rows: [["Employee", "Team", "Date", "Status", "Shift", "Late min", "Detail"].map(H), ...dailyRows] };
+  const blob = QF_XLSX.build([summary, daily]);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Attendance_${month}.xlsx`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast(`Exported ${people.length} people · ${dailyRows.length} days ✓`, "success");
 }
 async function attReopenMonth() {
   const c = attClosed.get(attState.month); if (!c || attState.busy) return;
