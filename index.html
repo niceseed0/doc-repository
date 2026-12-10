@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-09-68";
+const BUILD_ID = "2026-12-10-69";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -16053,10 +16053,12 @@ function renderTeamOrgChart(members) {
   // Chart-only levels for Admin-side titles (these are deliberately not in CONFIG.positionRank, so this changes
   // no permission or seniority rule): titles in the same inner list share one line, lists go top to bottom.
   const ADMIN_CHART_LEVELS = [["CEO"], ["Head of Operations"], ["HR/Admin Manager", "CXQA Manager", "IT Lead"], ["HR Associate", "IT Associate", "Nurse"]];
+  const CHART_SAME_LEVEL = { "QA Lead": "Product Manager" };
   const byLevel = new Map(); // level label -> { sort, members, positions }
   members.forEach(m => {
     const pos = m.position || "—";
-    const ri = CONFIG.positionRank.indexOf(pos), ai = ADMIN_CHART_LEVELS.findIndex(l => l.includes(pos));
+    // QA Lead sits on the Product Manager level of the chart (chart placement only; no permission or rank change).
+    const ri = CONFIG.positionRank.indexOf(CHART_SAME_LEVEL[pos] || pos), ai = ADMIN_CHART_LEVELS.findIndex(l => l.includes(pos));
     const key = ri !== -1 ? "r" + ri : ai !== -1 ? "a" + ai : "u" + pos;
     const sort = ri !== -1 ? ri : ai !== -1 ? 100 + ai : 1000;
     if (!byLevel.has(key)) byLevel.set(key, { sort, name: pos, members: [], positions: new Set() });
