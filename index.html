@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-81";
+const BUILD_ID = "2026-12-10-83";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18622,11 +18622,13 @@ function shYmd(iso) { return new Date(new Date(iso).getTime() + SH_TZ_MIN * 6000
 function shHM(iso) { return new Date(new Date(iso).getTime() + SH_TZ_MIN * 60000).toISOString().slice(11, 16); }
 function shMonthShift(m, n) { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); }
 function shPrevSet(k, v) { shiftsPrev[k] = v; if (k === "month") { shiftsPrev.rows = null; shiftsPrev.sel = null; } renderHRModal(); }
+// Team wording differs ("Rest Day", "Day Off", "OFF", "RD", "Weekly Off"…), so match loosely. Holiday wording is checked first.
+function shIsRestName(n) { const t = String(n || ""); return !/holiday/i.test(t) && /\brest\b|day\s*off|dayoff|weekly\s*off|^\s*(off|rd)\s*$/i.test(t); }
 function shCategory(reason) {
   const r = String(reason || "");
-  if (/sick/i.test(r)) return "sick";
-  if (/holiday/i.test(r)) return "holiday";
-  if (/rest\s*day|day\s*off|^\s*off\s*$/i.test(r)) return "rest";
+  if (/sick|\bsl\b|medical/i.test(r)) return "sick";
+  if (/holiday|\bph\b/i.test(r)) return "holiday";
+  if (shIsRestName(r)) return "rest";
   return "leave";
 }
 async function shiftsGetAll(path, cap, filter) {
@@ -18708,7 +18710,7 @@ async function shiftsLoadPreview() {
     }
     // Some teams enter their weekly rest day as a SHIFT named "Rest Day" instead of as time off. That is not work: it must
     // not be used as the start time for lateness, and it counts as a rest day.
-    const allShifts = shifts.slice(), isRestShift = x => /rest\s*day|day\s*off|^\s*off\s*$/i.test(x.label || "");
+    const allShifts = shifts.slice(), isRestShift = x => shIsRestName(x.label);
     const restShifts = shifts.filter(isRestShift), workShifts = shifts.filter(x => !isRestShift(x));
     shifts.length = 0; workShifts.forEach(x => shifts.push(x));
     const per = new Map(), unmatched = new Map();
@@ -18818,6 +18820,23 @@ function renderShiftsMapCard() {
     </div></div>`;
 }
 
+
+// Days of the month with neither a clock-in, time off nor a scheduled shift for one person (up to today). Rest days are INFERRED, never
+// recorded: weekends (or the portal's weekly pattern) when the person has no Shifts schedule; "no shift" when Shifts schedules them
+// but that day is empty; "no clock-in" when a working day (portal schedule / weekday) has no punch at all.
+function shDayGaps(r, from, to) {
+  const today = toLocalYMD(new Date()), last = to < today ? to : today, out = { rest: [], noShift: [], missing: [] };
+  const worked = new Set(r.days.map(d => d.ymd)), shifted = new Set((r.shifts || []).filter(x => !x.rest).map(x => x.ymd)), sched = schedMap.get(String(r.e.id));
+  const hasShifts = (r.shifts || []).some(x => !x.rest);
+  for (let d = from; d <= last; d = ymdAdd(d, 1)) {
+    if (worked.has(d) || r.offMap.has(d) || shifted.has(d)) continue;
+    if (hasShifts) { out.noShift.push(d); continue; }
+    const w = schedWindow(sched, d), dow = ymdDow(d);
+    if (sched ? !w : (dow === 0 || dow === 6)) out.rest.push(d); else out.missing.push(d);
+  }
+  return out;
+}
+
 function renderShiftsPreview() {
   const sp = shiftsPrev; if (!sp.month) sp.month = toLocalYMD(new Date()).slice(0, 7);
   const fld = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;";
@@ -18835,6 +18854,8 @@ function renderShiftsPreview() {
       <div style="font-size:13px; font-weight:700; margin-bottom:6px;">${escapeHtml(r.e.name)}</div>
       <div style="display:flex; flex-direction:column; gap:3px; max-height:24vh; overflow-y:auto; font-size:12px;">
       ${r.days.map(d => `<div style="display:grid; grid-template-columns:96px 130px 120px 1fr; gap:8px;"><span>${d.ymd}</span><span style="color:var(--text2);">${d.sched ? "start " + d.sched + " (" + d.schedFrom + ")" : "no schedule"}</span><span>in ${d.inAt}${d.outAt ? " · out " + d.outAt : ""}</span><b style="color:${d.odd ? "var(--red, #ef4444)" : d.late !== null && d.late > Number(sp.grace || 0) ? "var(--yellow)" : "var(--text3)"};">${d.skip ? escapeHtml(d.skip) : d.late === null ? "—" : d.odd ? "⚠ " + d.late + " min after start — not counted" : d.late > 0 ? d.late + " min late" : "on time"}</b></div>`).join("") || `<div class="u-small">No clock-ins this month.</div>`}
+      ${!(r.shifts || []).length && !r.offMap.size ? `<div class="u-small" style="margin-top:6px;">Nothing scheduled in Shifts for this person this month (no shifts, no time off) — only the clock-in/out records are used, and the expected start time comes from the portal schedule. Rest days follow the portal's weekly pattern.</div>` : ""}
+      ${(() => { const [f, t] = monthBounds(sp.month), g = shDayGaps(r, f, t), md = l => l.map(x => x.slice(5)).join(", "), row = (c, h, l) => l.length ? `<div style="margin-top:4px; color:${c};"><b>${h}</b> (${l.length}): ${md(l)}</div>` : ""; return row("var(--text2)", "Rest days (inferred — no shift, no punch, " + (schedMap.has(String(r.e.id)) ? "off in portal schedule" : "weekend") + ")", g.rest) + row("var(--text2)", "No shift scheduled in Shifts", g.noShift) + row("var(--yellow)", "Working day with no clock-in", g.missing); })()}
       ${r.offMap.size ? `<div style="margin-top:6px; color:var(--accent);"><b>Time off from Shifts</b> (${r.offMap.size} day${r.offMap.size === 1 ? "" : "s"}):</div>${[...r.offMap.keys()].sort().map(d => { const x = r.offMap.get(d); return `<div style="display:grid; grid-template-columns:96px 1fr; gap:8px; color:var(--accent);"><span>${d}</span><span>${escapeHtml(x.reason)} <span style="color:var(--text3);">→ counted as ${x.cat === "rest" ? "rest day" : x.cat === "holiday" ? "holiday" : x.cat === "sick" ? "sick" : "leave"}</span></span></div>`; }).join("")}` : ""}
       ${(r.shifts || []).length ? `<div style="margin-top:6px; color:var(--text2);"><b>Scheduled shifts in Shifts</b> (${r.shifts.length}):</div>${r.shifts.slice().sort((a, b) => a.ymd.localeCompare(b.ymd) || a.s.localeCompare(b.s)).map(x => `<div style="display:grid; grid-template-columns:96px 130px 1fr; gap:8px; color:var(--text2);"><span>${x.ymd}</span><span>${x.s}–${x.e || "?"}</span><span>${escapeHtml(x.team + (x.label ? " · " + x.label : ""))}${x.rest ? (r.days.some(d => d.ymd === x.ymd) ? ` <b style="color:var(--yellow);">clocked in on a rest day</b>` : "") : (r.days.some(d => d.ymd === x.ymd) ? "" : ` <b style="color:var(--red, #ef4444);">no clock-in</b>`)}</span></div>`).join("")}` : ""}
       ${r.pending.length ? `<div style="color:var(--yellow);">Pending requests: ${escapeHtml(r.pending.join(" ; "))}</div>` : ""}
