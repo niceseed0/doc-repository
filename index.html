@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-69";
+const BUILD_ID = "2026-12-10-70";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -15611,6 +15611,7 @@ function renderHRModal() {
   if (hrView.mode === "evaluation") { renderEvaluation(box); return; }
   if (hrView.mode === "kpiEntry") { renderKpiEntry(box); return; }
   if (hrView.mode === "attRecord") { renderAttRecord(box); return; }
+  if (hrView.mode === "shiftsTest") { renderShiftsTest(box); return; }
   if (hrView.mode === "ecForm") { renderEmergencyContactForm(box); return; }
   if (hrView.mode === "holidays") { renderHolidayManager(box); return; }
   if (hrView.mode === "holidayForm") { renderHolidayForm(box); return; }
@@ -18469,6 +18470,7 @@ function renderAttendance(box) {
       <span style="font-size:11.5px; font-weight:700; padding:2px 9px; border-radius:999px; ${closed ? "color:var(--green); border:1px solid var(--green);" : "color:var(--yellow); border:1px solid var(--yellow);"}">${closed ? "✓ Closed" + (closed.by ? " by " + escapeHtml(closed.by) : "") : "Open"}</span>
       <input id="attQ" type="search" placeholder="Search name or team…" value="${escapeAttr(attState.q || "")}" oninput="attSearch(this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:190px;" />
       <button class="btn btn-primary btn-sm" onclick="openAttRecord('${sel ? escapeAttr(sel.e.id) : ""}')">+ Record attendance</button>
+      ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openShiftsTest()" title="Check that the Shifts app data can be read (setup test)">Shifts test</button>` : ""}
       ${attListId ? (closed ? `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
       <span class="u-cap-11">${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
     </div>
@@ -18549,6 +18551,85 @@ function renderAttRecord(box) {
       <button class="btn btn-primary" ${f.busy ? "disabled" : ""} onclick="saveAttRecord()">${f.busy ? "Saving…" : "Save"}</button>
     </div>`;
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Shifts connection TEST (read-only). Reads the Teams Shifts schedule of one team through Microsoft Graph and shows
+// what comes back (shifts, time cards = clock in/out, time off, time-off requests) so we can confirm the permission
+// and the data before any of it feeds attendance. Nothing is written anywhere. The Shifts scope is requested only
+// when this screen is used, so the normal sign-in is unaffected. See SETUP_SHIFTS.md.
+// ═══════════════════════════════════════════════════════════════════════════
+const SHIFTS_SCOPES = ["Schedule.Read.All", "Team.ReadBasic.All"];
+let shiftsTest = { teams: null, teamId: "", log: [], busy: false, days: 14 };
+async function getShiftsToken() {
+  const account = msalInstance.getActiveAccount();
+  if (!account) throw new Error("Please sign in.");
+  try { return (await msalInstance.acquireTokenSilent({ scopes: SHIFTS_SCOPES, account })).accessToken; }
+  catch (e) { await msalInstance.acquireTokenRedirect({ scopes: SHIFTS_SCOPES, account }); throw e; }
+}
+async function shiftsGet(path) {
+  const token = await getShiftsToken();
+  const res = await fetch(GRAPH_ROOT + path, { headers: { Authorization: "Bearer " + token } });
+  let body = null; try { body = await res.json(); } catch (e) {}
+  if (!res.ok) { const m = body && body.error ? (body.error.code + ": " + body.error.message) : ("HTTP " + res.status); const err = new Error(m); err.status = res.status; throw err; }
+  return body;
+}
+function openShiftsTest() {
+  if (!(canAccessHR || isPermissionAdmin)) return;
+  hrView = { mode: "shiftsTest" };
+  document.getElementById("hrModal").classList.add("open");
+  renderHRModal();
+}
+function shiftsBack() { hrView = { mode: "attendance" }; renderHRModal(); }
+async function shiftsLoadTeams() {
+  shiftsTest.busy = true; shiftsTest.log = []; renderHRModal();
+  try {
+    const r = await shiftsGet("/me/joinedTeams?$select=id,displayName");
+    shiftsTest.teams = (r.value || []).sort((a, b) => a.displayName.localeCompare(b.displayName));
+    shiftsTest.log.push(["ok", "Teams you belong to: " + shiftsTest.teams.length]);
+  } catch (e) { shiftsTest.log.push(["err", "Could not list teams — " + e.message]); }
+  shiftsTest.busy = false; renderHRModal();
+}
+async function shiftsRunTest() {
+  const id = shiftsTest.teamId.trim(); if (!id) return;
+  shiftsTest.busy = true; shiftsTest.log = []; renderHRModal();
+  const L = (k, t) => shiftsTest.log.push([k, t]);
+  const since = new Date(Date.now() - shiftsTest.days * 864e5).toISOString();
+  const calls = [
+    ["Schedule", `/teams/${id}/schedule`, r => `enabled=${r.enabled}, timeZone=${r.timeZone || "?"}, timeClockEnabled=${r.timeClockEnabled}, timeOffRequestsEnabled=${r.timeOffRequestsEnabled}`],
+    ["Shifts", `/teams/${id}/schedule/shifts?$top=5`, r => `${(r.value || []).length} returned (first page)` + (r.value && r.value[0] ? ` · e.g. user ${r.value[0].userId} ${((r.value[0].sharedShift || r.value[0].draftShift || {}).startDateTime || "")}` : "")],
+    ["Time cards (clock in/out)", `/teams/${id}/schedule/timeCards?$top=5`, r => `${(r.value || []).length} returned` + (r.value && r.value[0] ? ` · e.g. user ${r.value[0].userId} in ${(r.value[0].clockInEvent || {}).dateTime || ""} out ${(r.value[0].clockOutEvent || {}).dateTime || "—"} state=${r.value[0].state}` : "")],
+    ["Time off", `/teams/${id}/schedule/timesOff?$top=5`, r => `${(r.value || []).length} returned` + (r.value && r.value[0] ? ` · e.g. user ${r.value[0].userId} ${((r.value[0].sharedTimeOff || r.value[0].draftTimeOff || {}).startDateTime || "")}` : "")],
+    ["Time-off requests", `/teams/${id}/schedule/timeOffRequests?$top=5`, r => `${(r.value || []).length} returned` + (r.value && r.value[0] ? ` · e.g. user ${r.value[0].senderUserId} state=${r.value[0].state || r.value[0].assignedTo} ${r.value[0].startDateTime || ""}` : "")],
+    ["Time-off reasons", `/teams/${id}/schedule/timeOffReasons`, r => (r.value || []).map(x => x.displayName).join(", ") || "none"]
+  ];
+  for (const [name, path, fmt] of calls) {
+    try { const r = await shiftsGet(path); L("ok", name + ": " + fmt(r)); }
+    catch (e) { L("err", name + ": " + e.message + (e.status === 403 ? "  → permission / admin consent / not a Shifts owner of this team" : e.status === 404 ? "  → not found (Shifts not set up for this team?)" : "")); }
+  }
+  shiftsTest.busy = false; renderHRModal();
+}
+function renderShiftsTest(box) {
+  box.style.width = "min(760px, 96vw)";
+  const fld = "padding:7px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;";
+  const t = shiftsTest;
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
+      <div><h3 class="u-mb-2">Shifts connection test</h3>
+        <div class="u-small">Read-only. Checks that this portal can read a team's Shifts schedule, clock-in records and time off. Nothing is saved. Requires the Schedule.Read.All permission (see SETUP_SHIFTS.md).</div></div>
+      <button class="btn btn-secondary u-pad-4-10" onclick="shiftsBack()">✕</button>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0;">
+      <button class="btn btn-secondary btn-sm" ${t.busy ? "disabled" : ""} onclick="shiftsLoadTeams()">1. List my Teams</button>
+      ${t.teams ? `<select style="${fld} max-width:300px;" onchange="shiftsTest.teamId=this.value; renderHRModal()"><option value="">Select a team…</option>${t.teams.map(x => `<option value="${escapeAttr(x.id)}" ${x.id === t.teamId ? "selected" : ""}>${escapeHtml(x.displayName)}</option>`).join("")}</select>` : ""}
+      <input style="${fld} width:290px;" placeholder="…or paste a Team ID" value="${escapeAttr(t.teamId)}" oninput="shiftsTest.teamId=this.value" />
+      <button class="btn btn-primary btn-sm" ${t.busy ? "disabled" : ""} onclick="shiftsRunTest()">2. Run test</button>
+      ${t.busy ? `<span class="u-cap-11">Working…</span>` : ""}
+    </div>
+    <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px;">
+      ${t.log.length ? t.log.map(([k, m]) => `<div style="padding:7px 10px; border-radius:8px; border:1px solid var(--border); border-left:3px solid ${k === "ok" ? "var(--green)" : "var(--red, #ef4444)"}; word-break:break-word;">${k === "ok" ? "✓ " : "✕ "}${escapeHtml(m)}</div>`).join("") : `<div class="u-small">Press "List my Teams", pick the team whose Shifts you use, then "Run test". Send me the result lines (a screenshot is fine).</div>`}
+    </div>`;
+}
+
 function attBack() { const ret = attForm && attForm.ret; attForm = null; hrView = { mode: ret === "evaluation" ? "evaluation" : "attendance" }; renderHRModal(); }
 async function attWriteDays(empId, month, changes) { // changes = { dd: rec | null } — one read + one write for the whole month row
   const key = `${empId}|${month}`;
