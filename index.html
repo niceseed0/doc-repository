@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-74";
+const BUILD_ID = "2026-12-10-75";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18617,7 +18617,7 @@ async function shiftsRunTest() {
 const SH_TZ_MIN = 480;
 const SH_USER_SCOPES = ["User.ReadBasic.All"];
 const SH_MAX_LATE = 240;
-let shiftsPrev = { month: "", grace: 0, busy: false, msg: "", rows: null, unmatched: [], fails: [], sel: null, truncated: [] };
+let shiftsPrev = { month: "", team: "", grace: 0, busy: false, msg: "", rows: null, unmatched: [], fails: [], sel: null, truncated: [] };
 function shYmd(iso) { return new Date(new Date(iso).getTime() + SH_TZ_MIN * 60000).toISOString().slice(0, 10); }
 function shHM(iso) { return new Date(new Date(iso).getTime() + SH_TZ_MIN * 60000).toISOString().slice(11, 16); }
 function shMonthShift(m, n) { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); }
@@ -18663,9 +18663,18 @@ async function shiftsLoadPreview() {
     const hi = new Date(Date.parse(ymdAdd(to, 2) + "T00:00:00Z") - SH_TZ_MIN * 60000).getTime();
     const inWin = iso => { const t = Date.parse(iso); return !isNaN(t) && t >= lo && t < hi; };
     const shifts = [], cards = [], offs = [], reqs = [], reasonName = new Map();
+    // Which Shifts teams to read, and which portal team each one stands for.
+    const map = shiftsMapGet(), sel = sp.team || (Object.keys(map).length ? "__mapped__" : "__all__");
+    let readTeams = shiftsTest.teams, filterOn = false; const shiftsToPortal = new Map();
+    if (sel !== "__all__") {
+      const byId = new Map();
+      (sel === "__mapped__" ? Object.keys(map) : [sel]).forEach(pt => (map[pt] || []).forEach(x => { byId.set(x.id, x.name); if (!shiftsToPortal.has(x.id)) shiftsToPortal.set(x.id, new Set()); shiftsToPortal.get(x.id).add(pt); }));
+      readTeams = [...byId].map(([id, name]) => ({ id, displayName: name })); filterOn = true;
+      if (!readTeams.length) throw new Error("No Shifts team is linked yet — link teams in “Team connections” first.");
+    }
     let ti = 0;
-    for (const t of shiftsTest.teams) {
-      ti++; sp.msg = `Reading ${t.displayName} (${ti}/${shiftsTest.teams.length})…`; renderHRModal();
+    for (const t of readTeams) {
+      ti++; sp.msg = `Reading ${t.displayName} (${ti}/${readTeams.length})…`; renderHRModal();
       try {
         const sch = await shiftsGet(`/teams/${t.id}/schedule`);
         if (!sch || sch.enabled === false) { sp.fails.push(t.displayName + ": Shifts is not enabled"); continue; }
@@ -18678,10 +18687,10 @@ async function shiftsLoadPreview() {
           shiftsGet(`/teams/${t.id}/schedule/timeOffReasons`).catch(() => ({ value: [] }))
         ]);
         (rs.value || []).forEach(x => reasonName.set(x.id, x.displayName));
-        a.items.forEach(x => { const sh = x.sharedShift; if (sh && sh.startDateTime && inWin(sh.startDateTime)) shifts.push({ team: t.displayName, userId: x.userId, start: sh.startDateTime }); });
-        b.items.forEach(x => { if (x.clockInEvent && x.clockInEvent.dateTime && inWin(x.clockInEvent.dateTime)) cards.push({ team: t.displayName, userId: x.userId, inAt: x.clockInEvent.dateTime, outAt: x.clockOutEvent && x.clockOutEvent.dateTime || "", state: x.state }); });
-        c.items.forEach(x => { const o = x.sharedTimeOff; if (o && o.startDateTime && inWin(o.startDateTime)) offs.push({ team: t.displayName, userId: x.userId, start: o.startDateTime, end: o.endDateTime, reasonId: o.timeOffReasonId }); });
-        d.items.forEach(x => { if (x.startDateTime && inWin(x.startDateTime)) reqs.push({ team: t.displayName, userId: x.senderUserId, state: x.state || "", start: x.startDateTime, end: x.endDateTime, reasonId: x.timeOffReasonId }); });
+        a.items.forEach(x => { const sh = x.sharedShift; if (sh && sh.startDateTime && inWin(sh.startDateTime)) shifts.push({ team: t.displayName, tid: t.id, userId: x.userId, start: sh.startDateTime }); });
+        b.items.forEach(x => { if (x.clockInEvent && x.clockInEvent.dateTime && inWin(x.clockInEvent.dateTime)) cards.push({ team: t.displayName, tid: t.id, userId: x.userId, inAt: x.clockInEvent.dateTime, outAt: x.clockOutEvent && x.clockOutEvent.dateTime || "", state: x.state }); });
+        c.items.forEach(x => { const o = x.sharedTimeOff; if (o && o.startDateTime && inWin(o.startDateTime)) offs.push({ team: t.displayName, tid: t.id, userId: x.userId, start: o.startDateTime, end: o.endDateTime, reasonId: o.timeOffReasonId }); });
+        d.items.forEach(x => { if (x.startDateTime && inWin(x.startDateTime)) reqs.push({ team: t.displayName, tid: t.id, userId: x.senderUserId, state: x.state || "", start: x.startDateTime, end: x.endDateTime, reasonId: x.timeOffReasonId }); });
         [["shifts", a], ["time cards", b], ["time off", c], ["requests", d]].forEach(([n, r]) => { if (r.capped) sp.truncated.push(t.displayName + " " + n); });
       } catch (e) { sp.fails.push(t.displayName + ": " + e.message); }
     }
@@ -18693,6 +18702,10 @@ async function shiftsLoadPreview() {
     }
     const userErr = [...users.values()].find(u => u.err);
     const empOf = id => { const u = users.get(id); if (!u || u.err) return null; const em = [u.mail, u.userPrincipalName].filter(Boolean).map(x => x.toLowerCase()); return activeStaff().concat(employees.filter(e => e.status === "Resigned")).find(e => empEmails(e).some(x => em.includes(x))) || null; };
+    if (filterOn) { // keep a record only when its person belongs to the portal team linked to that Shifts team
+      const keep = r => { const e = empOf(r.userId); return !e || (shiftsToPortal.get(r.tid) || new Set()).has(displayTeam(e)); };
+      [shifts, cards, offs, reqs].forEach(arr => { const k = arr.filter(keep); arr.length = 0; k.forEach(x => arr.push(x)); });
+    }
     const per = new Map(), unmatched = new Map();
     const slot = (id) => { const e = empOf(id); if (!e) { const u = users.get(id) || {}; unmatched.set(id, u.err ? "(lookup failed)" : ((u.displayName || id) + (u.mail ? " <" + u.mail + ">" : ""))); return null; }
       if (!per.has(e.id)) per.set(e.id, { e, teams: new Set(), clockIns: 0, late: 0, lateMin: 0, check: 0, days: [], off: { sick: 0, leave: 0, holiday: 0, rest: 0 }, offMap: new Map(), offList: [], pending: [] }); return per.get(e.id); };
@@ -18736,6 +18749,55 @@ async function shiftsLoadPreview() {
   sp.busy = false; renderHRModal();
 }
 function shPrevPick(id) { shiftsPrev.sel = shiftsPrev.sel === id ? null : id; renderHRModal(); }
+
+// ── Portal team ⇄ Shifts team connections ───────────────────────────────────────────────────────────────────
+// One portal team can be linked to one or more Shifts teams (Shifts schedules belong to a Teams team). Stored with the other
+// recurring-task settings (HR Recurring Task Settings → QuarterlyDeadlines JSON, key "shiftsmap"): { "<portal team>": [{id, name}] }.
+// Only the admin can change the links; HR sees them. The preview then reads only the linked Shifts teams and counts only the
+// people who belong to the linked portal team, so a person in two Shifts teams is never mixed up.
+function shiftsMapGet() { const q = recurringTaskSettings.quarterlyDeadlines || {}; return (q.shiftsmap && typeof q.shiftsmap === "object" && !Array.isArray(q.shiftsmap)) ? q.shiftsmap : {}; }
+async function shiftsMapSave(map) {
+  if (!isPermissionAdmin) { toast("Only the admin can change the Shifts team links.", "error"); return false; }
+  if (!recurringTaskSettingsListId) { toast("The recurring-task settings list is not available.", "error"); return false; }
+  const all = Object.assign({}, recurringTaskSettings.quarterlyDeadlines || {}); all.shiftsmap = map;
+  setSyncing(true);
+  try {
+    const body = JSON.stringify({ QuarterlyDeadlines: JSON.stringify(all) });
+    if (recurringTaskSettings.itemId) await graphFetch(`/sites/${siteId}/lists/${recurringTaskSettingsListId}/items/${recurringTaskSettings.itemId}/fields`, { method: "PATCH", body });
+    else { const created = await graphFetch(`/sites/${siteId}/lists/${recurringTaskSettingsListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: "Global", QuarterlyDeadlines: JSON.stringify(all) } }) }); recurringTaskSettings.itemId = created.id; }
+    recurringTaskSettings.quarterlyDeadlines = all; setSyncing(false, true); return true;
+  } catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); return false; }
+}
+function shiftsPortalTeams() { return [...new Set(activeStaff().map(e => displayTeam(e)).filter(Boolean))].sort((a, b) => a.localeCompare(b)); }
+async function shiftsMapAdd(idx, id) {
+  const pt = shiftsPortalTeams()[idx], t = (shiftsTest.teams || []).find(x => x.id === id); if (!pt || !t) return;
+  const map = JSON.parse(JSON.stringify(shiftsMapGet())); map[pt] = (map[pt] || []).filter(x => x.id !== id).concat([{ id, name: t.displayName }]);
+  if (await shiftsMapSave(map)) renderHRModal();
+}
+async function shiftsMapRemove(idx, id) {
+  const pt = shiftsPortalTeams()[idx]; if (!pt) return;
+  const map = JSON.parse(JSON.stringify(shiftsMapGet())); map[pt] = (map[pt] || []).filter(x => x.id !== id); if (!map[pt].length) delete map[pt];
+  if (await shiftsMapSave(map)) renderHRModal();
+}
+function renderShiftsMapCard() {
+  const map = shiftsMapGet(), teams = shiftsTest.teams, pts = shiftsPortalTeams(), canEdit = isPermissionAdmin;
+  const fld = "padding:4px 7px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12px; max-width:230px;";
+  const linked = Object.keys(map).length;
+  return `<div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--border);">
+    <div style="font-size:14px; font-weight:700;">Team connections <span style="font-weight:500; color:var(--text3); font-size:12px;">· ${linked} of ${pts.length} portal teams linked</span></div>
+    <div class="u-small">Link each portal team to the Shifts team(s) it uses. The month preview then reads only those Shifts teams and counts only that portal team's people.${canEdit ? "" : " (Only the admin can change the links.)"}</div>
+    ${teams ? "" : `<div style="margin:8px 0;"><button class="btn btn-secondary btn-sm" ${shiftsTest.busy ? "disabled" : ""} onclick="shiftsLoadTeams()">List my Teams to start linking</button></div>`}
+    <div style="max-height:30vh; overflow-y:auto; margin-top:8px; display:flex; flex-direction:column; gap:4px;">
+    ${pts.map((pt, i) => { const cur = map[pt] || [];
+      return `<div style="display:grid; grid-template-columns:190px 1fr; gap:8px; align-items:center; font-size:12px; border-top:1px solid var(--border); padding-top:4px;">
+        <b style="${cur.length ? "" : "color:var(--text3); font-weight:600;"}">${escapeHtml(pt)}</b>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          ${cur.map(x => `<span style="padding:2px 8px; border-radius:999px; border:1px solid var(--accent); color:var(--accent); display:inline-flex; gap:5px; align-items:center;">${escapeHtml(x.name)}${canEdit ? `<span style="cursor:pointer;" title="Remove" onclick="shiftsMapRemove(${i}, '${escapeAttr(x.id)}')">✕</span>` : ""}</span>`).join("") || `<span style="color:var(--text3);">not linked</span>`}
+          ${canEdit && teams ? `<select style="${fld}" onchange="if(this.value){shiftsMapAdd(${i}, this.value);}"><option value="">+ Add Shifts team…</option>${teams.filter(t => !cur.some(x => x.id === t.id)).map(t => `<option value="${escapeAttr(t.id)}">${escapeHtml(t.displayName)}</option>`).join("")}</select>` : ""}
+        </div></div>`; }).join("")}
+    </div></div>`;
+}
+
 function renderShiftsPreview() {
   const sp = shiftsPrev; if (!sp.month) sp.month = toLocalYMD(new Date()).slice(0, 7);
   const fld = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;";
@@ -18760,9 +18822,10 @@ function renderShiftsPreview() {
     ${sp.fails.length ? `<div class="u-small" style="margin-top:6px; color:var(--red, #ef4444);"><b>Teams that could not be read:</b> ${escapeHtml(sp.fails.join(" ; "))}</div>` : ""}
     ${sp.truncated.length ? `<div class="u-small" style="margin-top:6px; color:var(--yellow);">Very long history — only the first part was read for: ${escapeHtml(sp.truncated.join(", "))}. Numbers for these may be incomplete.</div>` : ""}`;
   return `<div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--border);">
-    <div style="font-size:14px; font-weight:700;">Month preview — all my Teams</div>
-    <div class="u-small">Reads every team you belong to for one month and compares it with the portal. Read-only; nothing is saved. Needs the User.ReadBasic.All permission to match people by e-mail.</div>
+    <div style="font-size:14px; font-weight:700;">Month preview</div>
+    <div class="u-small">Reads the linked Shifts teams (or every team you belong to) for one month and compares it with the portal. Read-only; nothing is saved. Needs the User.ReadBasic.All permission to match people by e-mail.</div>
     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px;">
+      <select style="${fld}" ${sp.busy ? "disabled" : ""} onchange="shPrevSet('team', this.value)">${(() => { const m = shiftsMapGet(), cur = sp.team || (Object.keys(m).length ? "__mapped__" : "__all__"); return [["__mapped__", "All linked teams"], ...Object.keys(m).sort().map(k => [k, k]), ["__all__", "Every Shifts team I belong to (check)"]].map(([v, l]) => `<option value="${escapeAttr(v)}" ${v === cur ? "selected" : ""}>${escapeHtml(l)}</option>`).join(""); })()}</select>
       <button class="btn btn-secondary btn-sm" ${sp.busy ? "disabled" : ""} onclick="shPrevSet('month', shMonthShift(shiftsPrev.month || toLocalYMD(new Date()).slice(0,7), -1))">&#9664;</button>
       <b style="font-size:13px;">${escapeHtml(sp.month)}</b>
       <button class="btn btn-secondary btn-sm" ${sp.busy ? "disabled" : ""} onclick="shPrevSet('month', shMonthShift(shiftsPrev.month || toLocalYMD(new Date()).slice(0,7), 1))">&#9654;</button>
@@ -18792,6 +18855,7 @@ function renderShiftsTest(box) {
     <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px;">
       ${t.log.length ? t.log.map(([k, m]) => `<div style="padding:7px 10px; border-radius:8px; border:1px solid var(--border); border-left:3px solid ${k === "ok" ? "var(--green)" : "var(--red, #ef4444)"}; word-break:break-word;">${k === "ok" ? "✓ " : "✕ "}${escapeHtml(m)}</div>`).join("") : `<div class="u-small">Press "List my Teams", pick the team whose Shifts you use, then "Run test". Send me the result lines (a screenshot is fine).</div>`}
     </div>
+    ${renderShiftsMapCard()}
     ${renderShiftsPreview()}`;
 }
 
