@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-72";
+const BUILD_ID = "2026-12-10-73";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18616,6 +18616,7 @@ async function shiftsRunTest() {
 // pending time-off requests — next to the portal's current numbers. Nothing is saved. Times are Philippine time (UTC+8).
 const SH_TZ_MIN = 480;
 const SH_USER_SCOPES = ["User.ReadBasic.All"];
+const SH_MAX_LATE = 240;
 let shiftsPrev = { month: "", grace: 0, busy: false, msg: "", rows: null, unmatched: [], fails: [], sel: null, truncated: [] };
 function shYmd(iso) { return new Date(new Date(iso).getTime() + SH_TZ_MIN * 60000).toISOString().slice(0, 10); }
 function shHM(iso) { return new Date(new Date(iso).getTime() + SH_TZ_MIN * 60000).toISOString().slice(11, 16); }
@@ -18628,19 +18629,27 @@ function shCategory(reason) {
   if (/^\s*off\s*$/i.test(r)) return "rest";
   return "leave";
 }
-async function shiftsGetAll(path, cap) {
-  const out = []; let capped = false;
-  let url = path + (path.includes("?") ? "&" : "?") + "$top=100", first = true, pages = 0;
-  while (url) {
-    let r;
-    try { r = await shiftsGet(url); }
-    catch (e) { if (first && e.status === 400) { url = path; first = false; continue; } throw e; }
-    first = false; pages++;
-    (r.value || []).forEach(x => out.push(x));
-    url = r["@odata.nextLink"] || "";
-    if (url && pages >= cap) { capped = true; break; }
+async function shiftsGetAll(path, cap, filter) {
+  // Try the server-side date filter first (fast, and not limited by a long history); if Graph refuses it, read page by page.
+  for (const useFilter of filter ? [true, false] : [false]) {
+    const out = []; let capped = false, pages = 0, ok = true;
+    let url = path + (path.includes("?") ? "&" : "?") + "$top=100" + (useFilter ? "&$filter=" + encodeURIComponent(filter) : ""), first = true;
+    while (url) {
+      let r;
+      try { r = await shiftsGet(url); }
+      catch (e) {
+        if (first && !useFilter && e.status === 400) { url = path; first = false; continue; }
+        if (useFilter) { ok = false; break; }
+        throw e;
+      }
+      first = false; pages++;
+      (r.value || []).forEach(x => out.push(x));
+      url = r["@odata.nextLink"] || "";
+      if (url && pages >= cap) { capped = true; break; }
+    }
+    if (ok) return { items: out, capped, filtered: useFilter };
   }
-  return { items: out, capped };
+  return { items: [], capped: false, filtered: false };
 }
 async function shiftsLoadPreview() {
   if (!(canAccessHR || isPermissionAdmin)) return;
@@ -18660,9 +18669,12 @@ async function shiftsLoadPreview() {
       try {
         const sch = await shiftsGet(`/teams/${t.id}/schedule`);
         if (!sch || sch.enabled === false) { sp.fails.push(t.displayName + ": Shifts is not enabled"); continue; }
+        const fLo = new Date(lo).toISOString(), fHi = new Date(hi).toISOString();
         const [a, b, c, d, rs] = await Promise.all([
-          shiftsGetAll(`/teams/${t.id}/schedule/shifts`, 60), shiftsGetAll(`/teams/${t.id}/schedule/timeCards`, 60),
-          shiftsGetAll(`/teams/${t.id}/schedule/timesOff`, 40), shiftsGetAll(`/teams/${t.id}/schedule/timeOffRequests`, 40),
+          shiftsGetAll(`/teams/${t.id}/schedule/shifts`, 250, `sharedShift/startDateTime ge ${fLo} and sharedShift/startDateTime lt ${fHi}`),
+          shiftsGetAll(`/teams/${t.id}/schedule/timeCards`, 250, `clockInEvent/dateTime ge ${fLo} and clockInEvent/dateTime lt ${fHi}`),
+          shiftsGetAll(`/teams/${t.id}/schedule/timesOff`, 150, `sharedTimeOff/startDateTime ge ${fLo} and sharedTimeOff/startDateTime lt ${fHi}`),
+          shiftsGetAll(`/teams/${t.id}/schedule/timeOffRequests`, 150),
           shiftsGet(`/teams/${t.id}/schedule/timeOffReasons`).catch(() => ({ value: [] }))
         ]);
         (rs.value || []).forEach(x => reasonName.set(x.id, x.displayName));
@@ -18683,7 +18695,7 @@ async function shiftsLoadPreview() {
     const empOf = id => { const u = users.get(id); if (!u || u.err) return null; const em = [u.mail, u.userPrincipalName].filter(Boolean).map(x => x.toLowerCase()); return activeStaff().concat(employees.filter(e => e.status === "Resigned")).find(e => empEmails(e).some(x => em.includes(x))) || null; };
     const per = new Map(), unmatched = new Map();
     const slot = (id) => { const e = empOf(id); if (!e) { const u = users.get(id) || {}; unmatched.set(id, u.err ? "(lookup failed)" : ((u.displayName || id) + (u.mail ? " <" + u.mail + ">" : ""))); return null; }
-      if (!per.has(e.id)) per.set(e.id, { e, teams: new Set(), clockIns: 0, late: 0, lateMin: 0, days: [], off: { sick: 0, leave: 0, holiday: 0, rest: 0 }, offList: [], pending: [] }); return per.get(e.id); };
+      if (!per.has(e.id)) per.set(e.id, { e, teams: new Set(), clockIns: 0, late: 0, lateMin: 0, check: 0, days: [], off: { sick: 0, leave: 0, holiday: 0, rest: 0 }, offList: [], pending: [] }); return per.get(e.id); };
     // late: first clock-in per shift/day vs its scheduled start
     const shiftsBy = new Map(); shifts.forEach(x => { (shiftsBy.get(x.userId) || shiftsBy.set(x.userId, []).get(x.userId)).push(Date.parse(x.start)); });
     const first = new Map();
@@ -18701,8 +18713,12 @@ async function shiftsLoadPreview() {
       else { const w = schedWindow(schedMap.get(String(r.e.id)), ymd); if (w) { sched = w.s; schedFrom = "Portal"; } }
       let late = null;
       if (sched) { const startUtc = shiftStart !== null ? shiftStart : (Date.parse(ymd + "T00:00:00Z") - SH_TZ_MIN * 60000 + hmToMin(sched) * 60000); late = Math.round((Date.parse(c.inAt) - startUtc) / 60000); }
-      if (late !== null && late > Number(sp.grace || 0)) { r.late++; r.lateMin += late; }
-      r.days.push({ ymd, sched, schedFrom, inAt: shHM(c.inAt), outAt: c.outAt ? shHM(c.outAt) : "", late, team: c.team });
+      // A "lateness" over 4 hours almost always means the clock-in belongs to another shift (or the Shifts schedule differs
+      // from the real hours), so it is not counted — it is flagged for HR to check.
+      const odd = late !== null && late > SH_MAX_LATE;
+      if (odd) r.check++;
+      else if (late !== null && late > Number(sp.grace || 0)) { r.late++; r.lateMin += late; }
+      r.days.push({ ymd, sched, schedFrom, inAt: shHM(c.inAt), outAt: c.outAt ? shHM(c.outAt) : "", late, odd, team: c.team });
     });
     offs.forEach(o => {
       const r = slot(o.userId); if (!r) return; r.teams.add(o.team);
@@ -18727,13 +18743,13 @@ function renderShiftsPreview() {
       <thead><tr style="color:var(--text3); text-align:right; position:sticky; top:0; background:var(--surface);"><th style="text-align:left; padding:6px 8px;">Employee</th><th style="text-align:left;">Shifts team</th><th>Clock-ins</th><th>Late<br>Shifts / Portal</th><th>Late min<br>Shifts / Portal</th><th>Sick days<br>Shifts / Portal</th><th>Leave days<br>Shifts / Portal</th><th>Pending<br>requests</th></tr></thead>
       <tbody>${sp.rows.length ? sp.rows.map(r => `<tr onclick="shPrevPick('${escapeAttr(r.e.id)}')" style="cursor:pointer; border-top:1px solid var(--border); text-align:right; ${String(r.e.id) === String(sp.sel) ? "background:var(--surface2);" : ""}">
         <td style="text-align:left; padding:6px 8px; font-weight:600;">${escapeHtml(r.e.name)}</td><td style="text-align:left; color:var(--text2);">${escapeHtml([...r.teams].join(", "))}</td>
-        <td>${r.clockIns}</td><td>${cmp(r.late, r.portal.late)}</td><td>${cmp(r.lateMin, r.portal.lateMin)}</td><td>${cmp(r.off.sick, r.portal.sick)}</td><td>${cmp(r.off.leave, r.portal.leave)}</td><td>${r.pending.length || ""}</td></tr>`).join("") : `<tr><td colspan="8" style="padding:12px 8px; color:var(--text3);">No Shifts activity found for this month.</td></tr>`}</tbody>
+        <td>${r.clockIns}</td><td>${cmp(r.late, r.portal.late)}${r.check ? ` <span title="${r.check} clock-in(s) more than 4 h after the scheduled start — not counted, please check" style="color:var(--red, #ef4444); font-weight:700;">⚠${r.check}</span>` : ""}</td><td>${cmp(r.lateMin, r.portal.lateMin)}</td><td>${cmp(r.off.sick, r.portal.sick)}</td><td>${cmp(r.off.leave, r.portal.leave)}</td><td>${r.pending.length || ""}</td></tr>`).join("") : `<tr><td colspan="8" style="padding:12px 8px; color:var(--text3);">No Shifts activity found for this month.</td></tr>`}</tbody>
     </table></div>
-    <div class="u-small" style="margin-top:4px;">Yellow = Shifts and the portal disagree. Click a row for the day-by-day detail.</div>
+    <div class="u-small" style="margin-top:4px;">Yellow = Shifts and the portal disagree. ⚠ = a clock-in more than 4 h after its scheduled start (not counted). Click a row for the day-by-day detail.</div>
     ${(() => { const r = sp.rows.find(x => String(x.e.id) === String(sp.sel)); if (!r) return ""; return `<div style="margin-top:8px; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
       <div style="font-size:13px; font-weight:700; margin-bottom:6px;">${escapeHtml(r.e.name)}</div>
       <div style="display:flex; flex-direction:column; gap:3px; max-height:24vh; overflow-y:auto; font-size:12px;">
-      ${r.days.map(d => `<div style="display:grid; grid-template-columns:96px 130px 120px 1fr; gap:8px;"><span>${d.ymd}</span><span style="color:var(--text2);">${d.sched ? "start " + d.sched + " (" + d.schedFrom + ")" : "no schedule"}</span><span>in ${d.inAt}${d.outAt ? " · out " + d.outAt : ""}</span><b style="color:${d.late !== null && d.late > Number(sp.grace || 0) ? "var(--yellow)" : "var(--text3)"};">${d.late === null ? "—" : d.late > 0 ? d.late + " min late" : "on time"}</b></div>`).join("") || `<div class="u-small">No clock-ins this month.</div>`}
+      ${r.days.map(d => `<div style="display:grid; grid-template-columns:96px 130px 120px 1fr; gap:8px;"><span>${d.ymd}</span><span style="color:var(--text2);">${d.sched ? "start " + d.sched + " (" + d.schedFrom + ")" : "no schedule"}</span><span>in ${d.inAt}${d.outAt ? " · out " + d.outAt : ""}</span><b style="color:${d.odd ? "var(--red, #ef4444)" : d.late !== null && d.late > Number(sp.grace || 0) ? "var(--yellow)" : "var(--text3)"};">${d.late === null ? "—" : d.odd ? "⚠ " + d.late + " min after start — not counted" : d.late > 0 ? d.late + " min late" : "on time"}</b></div>`).join("") || `<div class="u-small">No clock-ins this month.</div>`}
       ${r.offList.length ? `<div style="margin-top:4px; color:var(--accent);">Time off: ${escapeHtml(r.offList.join(" ; "))}</div>` : ""}
       ${r.pending.length ? `<div style="color:var(--yellow);">Pending requests: ${escapeHtml(r.pending.join(" ; "))}</div>` : ""}
       </div></div>`; })()}
