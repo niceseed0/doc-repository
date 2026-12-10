@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-76";
+const BUILD_ID = "2026-12-10-77";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18687,7 +18687,7 @@ async function shiftsLoadPreview() {
           shiftsGet(`/teams/${t.id}/schedule/timeOffReasons`).catch(() => ({ value: [] }))
         ]);
         (rs.value || []).forEach(x => reasonName.set(x.id, x.displayName));
-        a.items.forEach(x => { const sh = x.sharedShift; if (sh && sh.startDateTime && inWin(sh.startDateTime)) shifts.push({ team: t.displayName, tid: t.id, userId: x.userId, start: sh.startDateTime }); });
+        a.items.forEach(x => { const sh = x.sharedShift; if (sh && sh.startDateTime && inWin(sh.startDateTime)) shifts.push({ team: t.displayName, tid: t.id, userId: x.userId, start: sh.startDateTime, end: sh.endDateTime || "", label: sh.displayName || sh.notes || "" }); });
         b.items.forEach(x => { if (x.clockInEvent && x.clockInEvent.dateTime && inWin(x.clockInEvent.dateTime)) cards.push({ team: t.displayName, tid: t.id, userId: x.userId, inAt: x.clockInEvent.dateTime, outAt: x.clockOutEvent && x.clockOutEvent.dateTime || "", state: x.state }); });
         c.items.forEach(x => { const o = x.sharedTimeOff; if (o && o.startDateTime && inWin(o.startDateTime)) offs.push({ team: t.displayName, tid: t.id, userId: x.userId, start: o.startDateTime, end: o.endDateTime, reasonId: o.timeOffReasonId }); });
         d.items.forEach(x => { if (x.startDateTime && inWin(x.startDateTime)) reqs.push({ team: t.displayName, tid: t.id, userId: x.senderUserId, state: x.state || "", start: x.startDateTime, end: x.endDateTime, reasonId: x.timeOffReasonId }); });
@@ -18742,6 +18742,7 @@ async function shiftsLoadPreview() {
     });
     reqs.filter(q => String(q.state).toLowerCase() === "pending").forEach(q => { const r = slot(q.userId); if (!r) return; r.teams.add(q.team); r.pending.push(shYmd(q.start) + (shYmd(q.end) !== shYmd(q.start) ? "→" + shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) : "") + " · " + (reasonName.get(q.reasonId) || "?")); });
     per.forEach(r => { [...r.offMap.keys()].sort().forEach(d => { const x = r.offMap.get(d); r.off[x.cat]++; r.offList.push(d + " · " + x.reason); }); });
+    shifts.forEach(x => { const e = empOf(x.userId), r = e && per.get(e.id); if (!r) return; const ymd = shYmd(x.start); if (ymd >= from && ymd <= to) (r.shifts || (r.shifts = [])).push({ ymd, s: shHM(x.start), e: x.end ? shHM(x.end) : "", label: x.label, team: x.team }); });
     const rows = [...per.values()].map(r => { const pt = attTotals(attMergedDays(r.e.id, from, to)); r.portal = pt; r.days.sort((a, b) => a.ymd.localeCompare(b.ymd)); return r; }).sort((a, b) => a.e.name.localeCompare(b.e.name));
     sp.rows = rows; sp.unmatched = [...unmatched.values()];
     sp.msg = `Done · ${rows.length} people matched` + (userErr ? " · name lookup problem: " + userErr.err : "");
@@ -18820,6 +18821,7 @@ function renderShiftsPreview() {
       <div style="font-size:13px; font-weight:700; margin-bottom:6px;">${escapeHtml(r.e.name)}</div>
       <div style="display:flex; flex-direction:column; gap:3px; max-height:24vh; overflow-y:auto; font-size:12px;">
       ${r.days.map(d => `<div style="display:grid; grid-template-columns:96px 130px 120px 1fr; gap:8px;"><span>${d.ymd}</span><span style="color:var(--text2);">${d.sched ? "start " + d.sched + " (" + d.schedFrom + ")" : "no schedule"}</span><span>in ${d.inAt}${d.outAt ? " · out " + d.outAt : ""}</span><b style="color:${d.odd ? "var(--red, #ef4444)" : d.late !== null && d.late > Number(sp.grace || 0) ? "var(--yellow)" : "var(--text3)"};">${d.late === null ? "—" : d.odd ? "⚠ " + d.late + " min after start — not counted" : d.late > 0 ? d.late + " min late" : "on time"}</b></div>`).join("") || `<div class="u-small">No clock-ins this month.</div>`}
+      ${(r.shifts || []).length ? `<div style="margin-top:6px; color:var(--text2);"><b>Scheduled shifts in Shifts</b> (${r.shifts.length}):</div>${r.shifts.slice().sort((a, b) => a.ymd.localeCompare(b.ymd) || a.s.localeCompare(b.s)).map(x => `<div style="display:grid; grid-template-columns:96px 130px 1fr; gap:8px; color:var(--text2);"><span>${x.ymd}</span><span>${x.s}–${x.e || "?"}</span><span>${escapeHtml(x.team + (x.label ? " · " + x.label : ""))}${r.days.some(d => d.ymd === x.ymd) ? "" : ` <b style="color:var(--red, #ef4444);">no clock-in</b>`}</span></div>`).join("")}` : ""}
       ${r.offList.length ? `<div style="margin-top:4px; color:var(--accent);">Time off: ${escapeHtml(r.offList.join(" ; "))}</div>` : ""}
       ${r.pending.length ? `<div style="color:var(--yellow);">Pending requests: ${escapeHtml(r.pending.join(" ; "))}</div>` : ""}
       </div></div>`; })()}
