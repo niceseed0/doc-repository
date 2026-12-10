@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-80";
+const BUILD_ID = "2026-12-10-81";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18737,8 +18737,13 @@ async function shiftsLoadPreview() {
       if (shiftStart !== null) { sched = shHM(new Date(shiftStart).toISOString()); schedFrom = "Shifts"; }
       else { const w = schedWindow(schedMap.get(String(r.e.id)), ymd); if (w) { sched = w.s; schedFrom = "Portal"; } }
       // A punch on a day the person has time off (leave, sick, rest…) or an in/out in the same minute is not a late arrival.
-      const onOff = r.offMap.get(ymd), zero = c.outAt && Math.abs(Date.parse(c.outAt) - Date.parse(c.inAt)) < 60000;
-      if (onOff || zero) { r.days.push({ ymd, sched, schedFrom, inAt: shHM(c.inAt), outAt: c.outAt ? shHM(c.outAt) : "", late: null, skip: onOff ? "on " + onOff.reason + " — not counted" : "in/out in the same minute — ignored", team: c.team }); return; }
+      // Not a late arrival: the person has time off that day in Shifts OR in the portal (HR-recorded sick / leave / holiday / rest),
+      // the in/out are in the same minute, or the card stayed open for more than 14 hours (a stray punch / forgotten clock-out).
+      const pd = (r.pDays || (r.pDays = attMergedDays(r.e.id, from, to)))[ymd], pOff = pd && ["sick", "leave", "holiday", "rest"].includes(pd.k) ? pd : null;
+      const onOff = r.offMap.get(ymd) || (pOff ? { reason: ((ATT_KIND_STYLE[pOff.k] || [pOff.k])[0]) + " (portal)" } : null);
+      const dur = c.outAt ? Date.parse(c.outAt) - Date.parse(c.inAt) : 0;
+      const zero = c.outAt && Math.abs(dur) < 60000, longOpen = dur > 14 * 3600000;
+      if (onOff || zero || longOpen) { r.days.push({ ymd, sched, schedFrom, inAt: shHM(c.inAt), outAt: c.outAt ? shHM(c.outAt) : "", late: null, skip: onOff ? "on " + onOff.reason + " — not counted" : zero ? "in/out in the same minute — ignored" : "card open " + Math.round(dur / 3600000) + " h — stray punch / forgotten clock-out, ignored", team: c.team }); return; }
       let late = null;
       if (sched) { const startUtc = shiftStart !== null ? shiftStart : (Date.parse(ymd + "T00:00:00Z") - SH_TZ_MIN * 60000 + hmToMin(sched) * 60000); late = Math.round((Date.parse(c.inAt) - startUtc) / 60000); }
       // A "lateness" over 4 hours almost always means the clock-in belongs to another shift (or the Shifts schedule differs
