@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-106";
+const BUILD_ID = "2026-12-11-107";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18495,7 +18495,13 @@ function attShiftMonth(delta) {
   const d = new Date(y, m - 1 + delta, 1);
   attState.month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; attState.empId = null; renderHRModal();
 }
-function attPick(id) { attState.empId = attState.empId === String(id) ? null : String(id); renderHRModal(); }
+// Picking a person re-draws the modal; keep the list (and the modal) where they were so the list does not jump back to the top.
+function attPick(id) {
+  const ids = ["attListBox", "hrModalInner", "hrModal"], saved = ids.map(x => { const el = document.getElementById(x); return el ? el.scrollTop : 0; });
+  attState.empId = attState.empId === String(id) ? null : String(id);
+  renderHRModal();
+  ids.forEach((x, k) => { const el = document.getElementById(x); if (el) el.scrollTop = saved[k]; });
+}
 function monthBounds(month) { const [y, m] = month.split("-").map(Number); const last = new Date(y, m, 0).getDate(); return [`${month}-01`, `${month}-${String(last).padStart(2, "0")}`]; }
 const ATT_KIND_STYLE = { present: ["Present", "var(--green)"], late: ["Late", "var(--yellow)"], absent: ["Absent", "var(--red, #ef4444)"], leave: ["Leave", "var(--accent)"], sick: ["Sick", "#b197fc"], holiday: ["Holiday", "var(--text2)"], rest: ["Rest day", "var(--text3)"] };
 function renderAttendance(box) {
@@ -18528,7 +18534,7 @@ function renderAttendance(box) {
       ${attListId ? (closed ? `<button class="btn btn-primary btn-sm" onclick="attExportMonth()" title="Download everyone's attendance for this month (summary + daily detail)">Export Excel</button><button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()" title="Unlock this month so records can be changed again">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
       <span class="u-cap-11">${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
     </div>
-    <div style="overflow-x:auto; max-height:52vh; overflow-y:auto;">
+    <div id="attListBox" style="overflow-x:auto; max-height:52vh; overflow-y:auto;">
     <table style="width:100%; border-collapse:collapse; font-size:12px;">
       <thead><tr style="color:var(--text3); text-align:right; position:sticky; top:0; background:var(--surface);"><th style="text-align:left; padding:6px 8px;">Employee</th><th style="text-align:left;">Team</th><th>Worked</th><th>Late</th><th>Late min</th><th>Absent</th><th>Leave</th><th>Sick</th><th>Holiday</th></tr></thead>
       <tbody>${rows.length ? rows.map(({ e, t }) => `<tr onclick="attPick('${escapeAttr(e.id)}')" style="cursor:pointer; border-top:1px solid var(--border); ${String(e.id) === attState.empId ? "background:var(--surface2);" : ""}">
