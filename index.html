@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-113";
+const BUILD_ID = "2026-12-11-114";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -16240,7 +16240,7 @@ function renderEmployeeDetailHtml(emp, detail, selfView) {
         const pend = canAccessHR ? shLeaveTodo().filter(x => String(x.empId) === String(emp.id)) : [];
         return `
         <div style="margin-top:12px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><div onclick="toggleLeaveHist('${escapeAttr(emp.id)}')" style="font-size:11px; color:var(--text2); cursor:pointer; user-select:none;" title="${open ? "Hide" : "Show"} the list">${open ? "▾" : "▸"} ${new Date().getFullYear()} leave history <span style="color:var(--text3);">· ${usageThisYear.length} day${usageThisYear.length === 1 ? "" : "s"}${upcoming ? `, ${upcoming} upcoming` : ""}</span></div>${canAccessHR && leaveUsageListId ? `<span onclick="shiftsLeaveSync('${escapeAttr(emp.id)}')" title="Read this person's leave from Shifts and record it here" style="font-size:11px; color:var(--accent); cursor:pointer;">Sync this person from Shifts</span>` : ""}</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><div onclick="toggleLeaveHist('${escapeAttr(emp.id)}')" style="font-size:11px; color:var(--text2); cursor:pointer; user-select:none;" title="${open ? "Hide" : "Show"} the list">${open ? "▾" : "▸"} ${new Date().getFullYear()} leave history <span style="color:var(--text3);">· ${usageThisYear.length} day${usageThisYear.length === 1 ? "" : "s"}${upcoming ? `, ${upcoming} upcoming` : ""}</span></div>${canAccessHR && leaveUsageListId ? `<span style="white-space:nowrap;"><span onclick="shiftsLeaveSync('${escapeAttr(emp.id)}')" title="Read this person's leave from Shifts and record it here" style="font-size:11px; color:var(--accent); cursor:pointer;">Sync this person from Shifts</span> <span style="font-size:11px; color:var(--text3);">·</span> <span onclick="shiftsLeaveRebuild('${escapeAttr(emp.id)}')" title="Compare this person's records from Shifts with Shifts now and fix the wrong ones" style="font-size:11px; color:var(--accent); cursor:pointer;">Rebuild</span></span>` : ""}</div>
           ${pend.map(p => `<div style="padding:5px 0; border-top:1px solid var(--border); font-size:12px;"><span style="color:var(--text2);">${escapeHtml(p.date)}</span> · ${escapeHtml(p.name)} <span style="color:var(--yellow);">· HR decision needed</span>${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ` <span class="u-small" style="opacity:.6;">— memo not available here (entered by a manager in Shifts; check the Shifts schedule)</span>`}<div style="margin-top:4px;">${shLeaveDecideButtons(p.key)}</div></div>`).join("")}
           ${open ? usageThisYear.map(u => { const sh = shLeaveParse(u.notes), noteTxt = sh ? (sh.reason + (canMemo && sh.memo ? " — " + sh.memo : "")) : (u.notes || ""); return `
             <div style="display:flex; align-items:center; gap:8px; padding:5px 0; border-top:1px solid var(--border); font-size:12px;">
@@ -19349,13 +19349,23 @@ function shLeaveCovered(empId) {
   return cov;
 }
 // "Offset" is stored as a no-deduction (Special) day whose reason starts with "Offset", so it shows as its own kind without a new list value.
-async function shLeaveCreateRow(empId, empName, date, type, reason, memo) {
+function shLeaveBuild(type, reason, memo) { // what a Shifts day looks like once recorded: { type, notes }
   if (type === "Offset") { type = "Special"; reason = /^\s*offset\s*$/i.test(reason) ? "Offset" : "Offset (" + reason + ")"; }
-  const notes = (SHL_PREFIX + reason + (memo ? " · " + String(memo).replace(/\s+/g, " ").trim() : "")).slice(0, 240);
+  return { type, notes: (SHL_PREFIX + reason + (memo ? " · " + String(memo).replace(/\s+/g, " ").trim() : "")).slice(0, 240) };
+}
+async function shLeaveCreateRow(empId, empName, date, type, reason, memo) {
+  const b = shLeaveBuild(type, reason, memo); type = b.type; const notes = b.notes;
   const created = await graphFetch(`/sites/${siteId}/lists/${leaveUsageListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: empName, EmployeeId: String(empId), UsageType: type, Date: date, Days: 1, Notes: notes } }) });
   leaveUsage.push({ itemId: created.id, employeeId: String(empId), type, date, days: 1, notes });
 }
-async function shiftsLeaveSync(onlyId) {
+// Rebuild: compare every record that came from Shifts with what Shifts says now; remove the wrong / outdated ones (they are re-created by the normal sync that follows).
+// Kept: Emergency Leave decisions made by HR, rows entered by hand (no "[Shifts]" mark), and anything we could not verify.
+function shiftsLeaveRebuild(onlyId) {
+  const who = onlyId ? ((employees.find(e => String(e.id) === String(onlyId)) || {}).name || "this person") : "everyone";
+  if (!confirm(`Rebuild this year's leave records from Shifts for ${who}?\n\nRecords marked “Shifts” are compared with Shifts now. Wrong or outdated ones are removed and recorded again correctly.\nKept as they are: your Emergency Leave decisions and anything entered by hand.`)) return;
+  shiftsLeaveSync(onlyId, true);
+}
+async function shiftsLeaveSync(onlyId, rebuild) {
   if (!(canAccessHR || isPermissionAdmin)) return;
   const only = onlyId ? employees.find(x => String(x.id) === String(onlyId)) : null;
   if (!leaveUsageListId) { toast("The HR Leave Usage list was not found.", "error"); return; }
@@ -19401,7 +19411,33 @@ async function shiftsLeaveSync(onlyId) {
     }
     const everyone = activeStaff().concat(employees.filter(e => e.status === "Resigned"));
     const empOf = only ? (id => id === onlyUid ? only : null) : id => { const u = users.get(id); if (!u || u.err) return null; const em = [u.mail, u.userPrincipalName].filter(Boolean).map(x => x.toLowerCase()); return everyone.find(e => empEmails(e).some(x => em.includes(x))) || null; };
-    const seen = new Set(), todo = [], res = { created: 0, skipped: 0, people: new Set(), unmatched: 0 }, covCache = new Map();
+    const seen = new Set(), todo = [], res = { created: 0, skipped: 0, people: new Set(), unmatched: 0, removed: rebuild ? 0 : null }, covCache = new Map();
+    if (rebuild) {
+      const want = new Map(), matched = new Set(only ? [String(only.id)] : []); // "empId|date" -> what Shifts says
+      offs.forEach(o => {
+        const e = empOf(o.userId); if (!e || !(toPortal.get(o.tid) || new Set()).has(displayTeam(e))) return;
+        matched.add(String(e.id));
+        const name = reasonName.get(o.tid + "|" + o.reasonId) || "?", type = shLeaveType(name), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
+        const rq = reqs.find(q => q.userId === o.userId && shYmd(q.start) <= z && shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) >= a), memo = o.note || (rq ? rq.msg : "");
+        for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) { if (d.slice(0, 4) !== String(year)) continue; const k = e.id + "|" + d; if (!want.has(k)) want.set(k, { type, name, memo }); }
+      });
+      if (S.fails.length) S.fails.push("Rebuild: some teams could not be read, so nothing was removed. Fix the problem above and try again.");
+      else {
+        const linked = new Set(Object.keys(map));
+        const stale = leaveUsage.filter(u => String(u.notes || "").startsWith(SHL_PREFIX) && String(u.date || "").slice(0, 4) === String(year) && (!only || String(u.employeeId) === String(only.id))).filter(u => {
+          const e = employees.find(x => String(x.id) === String(u.employeeId)); if (!e || !linked.has(displayTeam(e)) || !matched.has(String(e.id))) return false;
+          const w = want.get(u.employeeId + "|" + u.date); if (!w) return true;
+          if (w.type === "PENDING" || w.type === "CHECK") return false;
+          if (w.type === "SKIP") return true;
+          const b = shLeaveBuild(w.type, w.name, w.memo); return normalizeUsageType(u.type) !== normalizeUsageType(b.type) || u.notes !== b.notes;
+        });
+        for (let k = 0; k < stale.length; k++) {
+          S.msg = `Removing outdated records ${k + 1}/${stale.length}…`; renderHRModal();
+          try { await graphFetch(`/sites/${siteId}/lists/${leaveUsageListId}/items/${stale[k].itemId}`, { method: "DELETE" }); leaveUsage = leaveUsage.filter(u => u.itemId !== stale[k].itemId); res.removed++; }
+          catch (e) { S.fails.push("Could not remove " + stale[k].date + ": " + e.message); }
+        }
+      }
+    }
     offs.forEach(o => {
       const e = empOf(o.userId); if (!e) { res.unmatched++; return; }
       if (!(toPortal.get(o.tid) || new Set()).has(displayTeam(e))) return;
@@ -19428,7 +19464,7 @@ async function shiftsLeaveSync(onlyId) {
     S.msg = "Saving to-do items…"; renderHRModal(); await shLeaveSaveTodo(only);
     S.pending.sort((x, y) => x.date.localeCompare(y.date)); res.people = res.people.size; S.result = res; S.msg = "";
     if (only && !S.fails.length && !shLeaveTodo().some(p => String(p.empId) === String(only.id)) && !S.check.some(c => String(c.empId) === String(only.id))) { // nothing to decide: go straight back to the profile
-      S.busy = false; shLeaveClose(); toast(res.created ? `${only.name}: ${res.created} new leave day${res.created === 1 ? "" : "s"} recorded ✓` : `${only.name}: already up to date ✓`, "success"); return;
+      S.busy = false; shLeaveClose(); toast(rebuild ? `${only.name}: rebuilt from Shifts — ${res.removed} removed, ${res.created} recorded ✓` : res.created ? `${only.name}: ${res.created} new leave day${res.created === 1 ? "" : "s"} recorded ✓` : `${only.name}: already up to date ✓`, "success"); return;
     }
   } catch (e) { S.fails.push(e.message); S.msg = ""; }
   S.busy = false; renderHRModal();
@@ -19560,11 +19596,11 @@ function renderLeaveSync(box) {
     </div>
     ${S.busy ? `<div class="u-small" style="padding:10px 0;">${escapeHtml(S.msg || "Working…")}</div>` : ""}
     ${r ? `<div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0;">
-      ${[["New days saved", r.created], ["People", r.people], ["Already recorded", r.skipped], ["Need HR decision", todo.length], ["Unrecognized", chk.length]].map(([l, n]) => `<div style="background:var(--surface2); border-radius:8px; padding:8px 12px; min-width:96px;"><div class="u-small">${l}</div><div style="font-size:20px; font-weight:700;">${n}</div></div>`).join("")}</div>` : ""}
+      ${[["New days saved", r.created], ["People", r.people], ...(r.removed != null ? [["Removed (outdated)", r.removed]] : []), ["Already recorded", r.skipped], ["Need HR decision", todo.length], ["Unrecognized", chk.length]].map(([l, n]) => `<div style="background:var(--surface2); border-radius:8px; padding:8px 12px; min-width:96px;"><div class="u-small">${l}</div><div style="font-size:20px; font-weight:700;">${n}</div></div>`).join("")}</div>` : ""}
     ${todo.length ? `<div style="margin-top:8px; font-weight:600; color:var(--yellow);">Emergency Leave: HR decision needed</div><div style="max-height:30vh; overflow:auto;">${todo.map(p => `<div style="padding:7px 0; border-top:1px solid var(--border); font-size:12.5px;"><b>${escapeHtml(p.empName)}</b> · ${escapeHtml(p.date)}${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ` <span class="u-small" style="opacity:.6;">— memo not available here (entered by a manager in Shifts; check the Shifts schedule)</span>`}<div style="margin-top:4px;">${shLeaveDecideButtons(p.key)}</div></div>`).join("")}</div>` : ""}
     ${chk.length ? `<div style="margin-top:10px; font-weight:600; color:var(--yellow);">Reason names to match (not recorded yet)</div><div class="u-small">Choose how to count these names in HR to do. Your choice is applied to these days right away and remembered. <button class="btn btn-primary btn-sm" style="font-size:11px; margin-left:6px;" onclick="openHrTodo('attendance')">Match names</button></div>${chk.slice(0, 30).map(c => `<div style="font-size:12.5px; padding:3px 0;">${escapeHtml(c.empName)} · ${escapeHtml(c.date)} · “${escapeHtml(c.name)}”</div>`).join("")}${chk.length > 30 ? `<div class="u-small">…and ${chk.length - 30} more</div>` : ""}` : ""}
     ${S.fails.length ? `<div style="margin-top:10px; font-size:12px; color:var(--text2);"><b>Could not read / save:</b> ${escapeHtml(S.fails.join(" ; "))}</div>` : ""}
-    <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="shLeaveClose()">Close</button></div>`;
+    <div class="modal-actions" style="margin-top:12px;">${!S.busy && !S.onlyId ? `<button class="btn btn-secondary" onclick="shiftsLeaveRebuild()" title="Compare every record that came from Shifts with Shifts now and fix the wrong ones">Rebuild all from Shifts…</button>` : ""}<button class="btn btn-secondary" onclick="shLeaveClose()">Close</button></div>`;
 }
 function shLeaveOverflow(rows, leaveSt) {
   const flagged = new Set(), asc = (a, b) => (a.date || "").localeCompare(b.date || "");
