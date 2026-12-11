@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-108";
+const BUILD_ID = "2026-12-11-109";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19459,7 +19459,12 @@ async function shLeaveSaveTodo(only) {
   const have = new Set(attAdj.filter(a => a.type === "LeaveDecision").map(a => a.empId + "|" + a.date));
   const keep = [];
   for (const p of S.pending) {
-    if (have.has(String(p.empId) + "|" + p.date)) continue;
+    if (have.has(String(p.empId) + "|" + p.date)) {
+      // Item saved by an earlier sync: fill in the memo if it was empty then (Shifts memo added later, or older build).
+      const old = attAdj.find(a => a.type === "LeaveDecision" && String(a.empId) === String(p.empId) && a.date === p.date && a.status === "Pending");
+      if (old && !old.note && p.memo) { try { await adjPatch(old, { Note: String(p.memo).slice(0, 240) }); old.note = String(p.memo).slice(0, 240); } catch (e) { /* shown next sync */ } }
+      continue;
+    }
     try { const e = empRec(p.empId); await adjCreate({ Title: `${p.empId}|${p.date}|emergency|decision`, Type: "LeaveDecision", EmployeeId: String(p.empId), EmployeeName: p.empName, Team: displayTeam(e) || "", Cluster: e.cluster || "", WorkDate: p.date, Kind: "emergency", Detected: p.name, Note: p.memo || "", Status: "Pending", RequestedAt: now }); }
     catch (err) { keep.push(p); S.fails.push("Could not save the decision item for " + p.empName + " " + p.date + ": " + err.message); }
   }
