@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-99";
+const BUILD_ID = "2026-12-11-100";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19267,7 +19267,8 @@ function adjLogExport() {
 function renderAdjLog(box) {
   box.style.width = "min(1100px, 96vw)";
   const st = adjLogState, all = attAdj.filter(a => a.date), thisMonth = all.filter(a => a.date.slice(0, 7) === st.month && a.type !== "Confirm");
-  const months = [...new Set([...all.map(a => a.date.slice(0, 7)), toLocalYMD(new Date()).slice(0, 7), st.month])].sort().reverse();
+  const nowM = toLocalYMD(new Date()).slice(0, 7), back = Array.from({ length: 12 }, (_, i) => { const d = new Date(Number(nowM.slice(0, 4)), Number(nowM.slice(5, 7)) - 1 - i, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); });
+  const months = [...new Set([...all.map(a => a.date.slice(0, 7)), ...back, st.month])].sort().reverse();
   const rows = adjLogRows(), cnt = k => thisMonth.filter(a => a.status === k).length;
   const sel = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:auto; max-width:170px; flex:0 0 auto;";
   const opts = (list, cur, any) => `<option value="">${any}</option>` + list.map(v => `<option ${v === cur ? "selected" : ""}>${escapeHtml(v)}</option>`).join("");
@@ -19299,7 +19300,7 @@ function renderAdjLog(box) {
         <span><b>${escapeHtml(r.name)}</b><br><span class="u-small">${escapeHtml(r.team)}</span></span>
         <span>${escapeHtml(r.before)} → <b>${escapeHtml(r.after)}</b>${r.detail ? `<br><span class="u-small">${escapeHtml(r.detail)}</span>` : ""}</span>
         <span>${escapeHtml(r.reason)}<br><span class="u-small">${escapeHtml(r.type)}${r.note ? " · “" + escapeHtml(r.note) + "”" : ""}</span></span>
-        <span style="color:${stCol(r.status)}; font-weight:600;">${escapeHtml(r.status)}<br><span class="u-small" style="font-weight:400;">${escapeHtml(r.who)}${r.decisionNote ? " · “" + escapeHtml(r.decisionNote) + "”" : ""}</span></span></div>`).join("") : `<div class="u-small" style="padding:14px 0;">No requests match for ${escapeHtml(st.month)}.</div>`}
+        <span style="color:${stCol(r.status)}; font-weight:600;">${escapeHtml(r.status)}<br><span class="u-small" style="font-weight:400;">${escapeHtml(r.who)}${r.decisionNote ? " · “" + escapeHtml(r.decisionNote) + "”" : ""}</span></span></div>`).join("") : `<div class="u-small" style="padding:14px 0;">No requests for ${escapeHtml(st.month)}. (Adjustment requests started in December 2026, so earlier months are empty.)</div>`}
     </div>`;
 }
 
