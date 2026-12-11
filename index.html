@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-101";
+const BUILD_ID = "2026-12-11-102";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19312,8 +19312,9 @@ function renderAdjLog(box) {
 // ── Leave taken in Shifts → HR Leave Usage (credits + profile history) ──
 const SHL_PREFIX = "[Shifts] ";
 let shLeave = { busy: false, msg: "", result: null, pending: [], check: [], fails: [], back: null };
+function shLeaveMapGet() { const m = {}; attAdj.filter(a => a.type === "LeaveMap" && a.status === "Active").forEach(a => { m[a.detected.trim().toLowerCase()] = a.reason; }); return m; }
 function shLeaveType(name) {
-  const r = String(name || "");
+  const r = String(name || ""), mapped = shLeaveMapGet()[r.trim().toLowerCase()]; if (mapped) return mapped;
   if (/without\s*pay|w\/o\s*pay|unpaid/i.test(r)) return "WithoutPay";
   if (/sick|\bsl\b|medical/i.test(r)) return "Sick";
   if (/birthday/i.test(r)) return "Birthday";
@@ -19406,7 +19407,7 @@ async function shiftsLeaveSync(onlyId) {
         const works = sched ? !!schedWindow(sched, d) : (ymdDow(d) >= 1 && ymdDow(d) <= 5);
         const key = e.id + "|" + d; if (!works || seen.has(key)) continue; seen.add(key);
         if (cov.has(d)) { res.skipped++; continue; }
-        if (type === "CHECK") { S.check.push({ empId: e.id, empName: e.name, date: d, name }); continue; }
+        if (type === "CHECK") { S.check.push({ empId: e.id, empName: e.name, date: d, name, memo }); continue; }
         if (type === "PENDING") { S.pending.push({ empId: e.id, empName: e.name, date: d, name, memo }); continue; }
         todo.push({ e, d, type, name, memo });
       }
@@ -19457,13 +19458,45 @@ async function shLeaveSaveTodo(only) {
   const ck = c => String(c.empId) + "|" + c.date + "|" + c.name, now2 = new Set(S.check.map(ck));
   const open = attAdj.filter(a => a.type === "LeaveCheck" && a.status === "Pending" && (!only || String(a.empId) === String(only.id)));
   const had = new Set(open.map(a => a.empId + "|" + a.date + "|" + a.detected));
-  for (const c of S.check) { if (had.has(ck(c))) continue; try { const e = empRec(c.empId); await adjCreate({ Title: `${c.empId}|${c.date}|check`, Type: "LeaveCheck", EmployeeId: String(c.empId), EmployeeName: c.empName, Team: displayTeam(e) || "", Cluster: e.cluster || "", WorkDate: c.date, Kind: "check", Detected: c.name, Status: "Pending", RequestedAt: now }); } catch (err) { S.fails.push("Could not save the check item for " + c.empName + ": " + err.message); } }
+  for (const c of S.check) { if (had.has(ck(c))) continue; try { const e = empRec(c.empId); await adjCreate({ Title: `${c.empId}|${c.date}|check`, Type: "LeaveCheck", EmployeeId: String(c.empId), EmployeeName: c.empName, Team: displayTeam(e) || "", Cluster: e.cluster || "", WorkDate: c.date, Kind: "check", Detected: c.name, Note: c.memo || "", Status: "Pending", RequestedAt: now }); } catch (err) { S.fails.push("Could not save the check item for " + c.empName + ": " + err.message); } }
   for (const a of open) { if (now2.has(a.empId + "|" + a.date + "|" + a.detected)) continue; try { await adjPatch(a, { Status: "Resolved", DecidedAt: now }); a.status = "Resolved"; } catch (err) { /* stays open; next sync retries */ } }
 }
 function hrTodoData() {
   const stale = attAdj.filter(a => adjIsReq(a) && a.status === "Pending" && a.requestedAt && Date.now() - Date.parse(a.requestedAt) > 3 * 864e5);
   const emerg = shLeaveTodo(), check = attAdj.filter(a => a.type === "LeaveCheck" && a.status === "Pending");
-  return { stale, emerg, check, total: stale.length + emerg.length + check.length };
+  return { stale, emerg, check, total: stale.length + emerg.length + new Set(check.map(x => x.detected)).size };
+}
+const SHL_MAP_CHOICES = [["Vacation", "Vacation Leave (deducts Vacation)"], ["Sick", "Sick Leave (deducts Sick)"], ["Birthday", "Birthday Leave"], ["Special", "Special leave (no deduction)"], ["WithoutPay", "Leave Without Pay"], ["PENDING", "Emergency (HR decides each day)"], ["SKIP", "Not leave (ignore)"]];
+let hrTodoMapChoice = {}, hrTodoMapBusy = false;
+function hrTodoMapPick(enc, v) { hrTodoMapChoice[enc] = v; }
+async function hrTodoMapApply(enc) {
+  const name = decodeURIComponent(enc), type = hrTodoMapChoice[enc];
+  if (!type) { toast("Choose how to count this reason first.", "error"); return; }
+  if (hrTodoMapBusy) return; hrTodoMapBusy = true; renderHRModal();
+  const now = new Date().toISOString(), key = name.trim().toLowerCase();
+  try {
+    const old = attAdj.find(a => a.type === "LeaveMap" && a.status === "Active" && a.detected.trim().toLowerCase() === key);
+    if (old) { await adjPatch(old, { Reason: type }); old.reason = type; }
+    else await adjCreate({ Title: "map|" + key, Type: "LeaveMap", EmployeeId: "", EmployeeName: "", Team: "", Cluster: "", WorkDate: "", Kind: "map", Detected: name, Reason: type, Status: "Active", RequestedAt: now });
+    const items = attAdj.filter(a => a.type === "LeaveCheck" && a.status === "Pending" && a.detected === name), covCache = new Map(); let made = 0;
+    for (const a of items) {
+      const e = employees.find(x => String(x.id) === String(a.empId));
+      if (type !== "SKIP" && type !== "PENDING" && e) {
+        if (!covCache.has(a.empId)) covCache.set(a.empId, shLeaveCovered(a.empId));
+        if (!covCache.get(a.empId).has(a.date)) { await shLeaveCreateRow(a.empId, a.empName, a.date, type, name, a.note || ""); covCache.get(a.empId).add(a.date); made++; }
+      }
+      if (type === "PENDING" && e) await adjCreate({ Title: `${a.empId}|${a.date}|emergency|decision`, Type: "LeaveDecision", EmployeeId: String(a.empId), EmployeeName: a.empName, Team: a.team || "", Cluster: a.cluster || "", WorkDate: a.date, Kind: "emergency", Detected: name, Note: a.note || "", Status: "Pending", RequestedAt: now });
+      await adjPatch(a, { Status: "Resolved", DecidedAt: now }); a.status = "Resolved";
+    }
+    delete hrTodoMapChoice[enc];
+    toast(type === "SKIP" ? `“${name}” will be ignored from now on ✓` : `“${name}” saved — ${made} leave day${made === 1 ? "" : "s"} recorded ✓`, "success");
+  } catch (e) { toast("Could not save: " + e.message, "error"); }
+  hrTodoMapBusy = false; renderHRModal();
+}
+async function hrTodoMapRemove(itemId) {
+  const a = attAdj.find(x => x.itemId === itemId); if (!a || !confirm(`Stop treating “${a.detected}” as a known reason? Days already recorded stay.`)) return;
+  try { await adjPatch(a, { Status: "Removed" }); a.status = "Removed"; } catch (e) { toast("Could not remove: " + e.message, "error"); }
+  renderHRModal();
 }
 let hrTodoFrom = "attendance";
 function openHrTodo(from) {
@@ -19476,7 +19509,7 @@ function hrTodoCardHtml() {
   if (!(canAccessHR || isPermissionAdmin) || !attAdjListId) return "";
   const t = hrTodoData(); if (!t.total) return "";
   const row = (n, text) => n ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:13px; padding:7px 0; border-top:1px solid var(--border);"><span><b>${n}</b> ${text}</span><button class="btn btn-primary btn-sm" style="font-size:12px;" onclick="openHrTodo('home')">Open</button></div>` : "";
-  return `<div class="welcome-card" style="border-color:var(--yellow);"><div class="welcome-card-header"><h2>HR to do</h2><span class="u-small">${t.total}</span></div>${row(t.emerg.length, "Emergency Leave day" + (t.emerg.length === 1 ? "" : "s") + " to decide")}${row(t.check.length, "leave with an unrecognized reason name")}${row(t.stale.length, "adjustment request" + (t.stale.length === 1 ? "" : "s") + " waiting over 3 days")}</div>`;
+  return `<div class="welcome-card" style="border-color:var(--yellow);"><div class="welcome-card-header"><h2>HR to do</h2><span class="u-small">${t.total}</span></div>${row(t.emerg.length, "Emergency Leave day" + (t.emerg.length === 1 ? "" : "s") + " to decide")}${row(new Set(t.check.map(a => a.detected)).size, "leave reason name" + (new Set(t.check.map(a => a.detected)).size === 1 ? "" : "s") + " to match")}${row(t.stale.length, "adjustment request" + (t.stale.length === 1 ? "" : "s") + " waiting over 3 days")}</div>`;
 }
 function renderHrTodo(box) {
   box.style.width = "min(760px, 96vw)";
@@ -19486,8 +19519,9 @@ function renderHrTodo(box) {
     <div style="display:flex; justify-content:space-between; align-items:flex-start;"><div><h3 class="u-mb-2">HR to do · ${t.total}</h3><div class="u-small">Items from Shifts leave sync and from adjustment requests that need an HR action.</div></div><button class="btn btn-secondary u-pad-4-10" onclick="hrTodoClose()">✕</button></div>
     ${t.total ? "" : `<div class="u-small" style="padding:16px 0;">Nothing waiting. New Emergency Leave and unrecognized reason names appear here after you run “Sync leave”.</div>`}
     ${t.emerg.length ? sec("Emergency Leave: decide how to count", t.emerg.length) + t.emerg.map(p => `<div style="padding:8px 0; border-top:1px solid var(--border); font-size:12.5px;"><b>${escapeHtml(p.empName)}</b> · ${escapeHtml(p.date)}${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:5px;">${shLeaveDecideButtons(p.key)}</div></div>`).join("") : ""}
-    ${t.check.length ? sec("Unrecognized leave reason", t.check.length) + `<div class="u-small">Rename the reason in Shifts to a standard name (SETUP_SHIFTS_TERMS.md), then run Sync leave again. It clears automatically.</div>` + t.check.map(a => `<div style="padding:7px 0; border-top:1px solid var(--border); font-size:12.5px; display:flex; justify-content:space-between; gap:10px; align-items:center;"><span><b>${escapeHtml(a.empName)}</b> · ${escapeHtml(a.date)} · “${escapeHtml(a.detected)}”</span><button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="openEmployeeDetail('${escapeAttr(a.empId)}')">Open profile</button></div>`).join("") : ""}
+    ${t.check.length ? sec("Reason names to match", new Set(t.check.map(a => a.detected)).size) + `<div class="u-small">Choose how each name should be counted. Your choice is remembered, applied to the days below right away, and used in every later sync.</div>` + (() => { const g = new Map(); t.check.forEach(a => { (g.get(a.detected) || g.set(a.detected, []).get(a.detected)).push(a); }); return [...g].map(([name, list]) => { const enc = encodeURIComponent(name), cur = hrTodoMapChoice[enc] || ""; return `<div style="padding:9px 0; border-top:1px solid var(--border); font-size:12.5px;"><div><b>“${escapeHtml(name)}”</b> <span class="u-small">· ${list.length} day${list.length === 1 ? "" : "s"}</span></div><div class="u-small" style="margin:2px 0 6px;">${escapeHtml(list.slice(0, 4).map(a => a.empName + " " + a.date.slice(5)).join(", "))}${list.length > 4 ? ` … +${list.length - 4} more` : ""}</div><div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"><select style="padding:4px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12px; width:auto; max-width:260px;" onchange="hrTodoMapPick('${enc}', this.value)"><option value="">Count as…</option>${SHL_MAP_CHOICES.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${escapeHtml(l)}</option>`).join("")}</select><button class="btn btn-primary btn-sm" style="font-size:11px;" ${hrTodoMapBusy ? "disabled" : ""} onclick="hrTodoMapApply('${enc}')">${hrTodoMapBusy ? "Working…" : "Apply"}</button></div></div>`; }).join(""); })() : ""}
     ${t.stale.length ? sec("Adjustment requests waiting over 3 days", t.stale.length) + t.stale.map(a => `<div style="padding:7px 0; border-top:1px solid var(--border); font-size:12.5px; display:flex; justify-content:space-between; gap:10px; align-items:center;"><span><b>${escapeHtml(a.empName)}</b> · ${escapeHtml(adjDateLabel(a.date))} · ${escapeHtml(a.type === "Offset" ? "Offset" : a.kind === "absent" ? "Absent" : "Late")} <span class="u-small">· waiting for ${escapeHtml(adjStepLabel(a))}, ${escapeHtml(dayAgo(a.requestedAt))}</span></span><button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="hrTodoReview('${escapeAttr(a.date.slice(0, 7))}')">Review</button></div>`).join("") : ""}
+    ${(() => { const rules = attAdj.filter(a => a.type === "LeaveMap" && a.status === "Active"); if (!rules.length) return ""; const lab = Object.fromEntries(SHL_MAP_CHOICES); return `<div style="margin-top:16px; font-weight:600;">Saved name rules <span class="u-small" style="font-weight:400;">· ${rules.length}</span></div>` + rules.map(a => `<div style="display:flex; justify-content:space-between; gap:10px; padding:5px 0; border-top:1px solid var(--border); font-size:12.5px;"><span>“${escapeHtml(a.detected)}” → ${escapeHtml(lab[a.reason] || a.reason)}</span><span onclick="hrTodoMapRemove('${escapeAttr(a.itemId)}')" title="Remove this rule" style="cursor:pointer; color:var(--text3);">✕</span></div>`).join(""); })()}
     <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="hrTodoClose()">Close</button></div>`;
 }
 
