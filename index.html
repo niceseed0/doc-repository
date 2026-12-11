@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-92";
+const BUILD_ID = "2026-12-10-93";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -15616,6 +15616,7 @@ function renderHRModal() {
   if (hrView.mode === "attRecord") { renderAttRecord(box); return; }
   if (hrView.mode === "shiftsTest") { renderShiftsTest(box); return; }
   if (hrView.mode === "attAdjForm") { renderAttAdjForm(box); return; }
+  if (hrView.mode === "adjLog") { renderAdjLog(box); return; }
   if (hrView.mode === "ecForm") { renderEmergencyContactForm(box); return; }
   if (hrView.mode === "holidays") { renderHolidayManager(box); return; }
   if (hrView.mode === "holidayForm") { renderHolidayForm(box); return; }
@@ -18512,6 +18513,7 @@ function renderAttendance(box) {
       <span style="font-size:11.5px; font-weight:700; padding:2px 9px; border-radius:999px; ${closed ? "color:var(--green); border:1px solid var(--green);" : "color:var(--yellow); border:1px solid var(--yellow);"}">${closed ? "✓ Closed" + (closed.by ? " by " + escapeHtml(closed.by) : "") : "Open"}</span>
       <input id="attQ" type="search" placeholder="Search name or team…" value="${escapeAttr(attState.q || "")}" oninput="attSearch(this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:190px;" />
       <button class="btn btn-primary btn-sm" onclick="openAttRecord('${sel ? escapeAttr(sel.e.id) : ""}')">+ Record attendance</button>
+      ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openAdjLog()" title="Review time-adjustment and offset requests for a month">Adjustments</button>` : ""}
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openShiftsTest()" title="Check that the Shifts app data can be read (setup test)">Shifts test</button>` : ""}
       ${attListId ? (closed ? `<button class="btn btn-primary btn-sm" onclick="attExportMonth()" title="Download everyone's attendance for this month (summary + daily detail)">Export Excel</button><button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()" title="Unlock this month so records can be changed again">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
       <span class="u-cap-11">${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
@@ -19191,6 +19193,92 @@ function attCheckInnerHtml() {
 function renderAttendanceCheck() {
   if (attCheckEnabled() && attCheck.state === "idle") setTimeout(() => attCheckLoad(), 0);
   return `<div id="attCheckBox" style="display:contents;">${attCheckInnerHtml()}</div>`;
+}
+
+// ── HR review of attendance adjustments (month view, reasons, before → after, approvals) ──
+let adjLogState = { month: "", type: "", status: "", team: "", reason: "", confirms: false };
+function openAdjLog() {
+  if (!(canAccessHR || isPermissionAdmin)) return;
+  if (!adjLogState.month) adjLogState.month = attState.month || toLocalYMD(new Date()).slice(0, 7);
+  hrView = { mode: "adjLog" };
+  document.getElementById("hrModal").classList.add("open"); renderHRModal();
+}
+function adjLogSet(k, v) { adjLogState[k] = v; renderHRModal(); }
+function adjLogBack() { hrView = { mode: "attendance" }; renderHRModal(); }
+function adjLogRow(a) {
+  const first = String(a.detected || "").split(" · ")[0] || "—";
+  const reason = a.type === "Offset" ? "Offset" : a.type === "Confirm" ? "Confirmed as recorded" : (a.reason || "—");
+  const typeLabel = a.type === "Offset" ? "Offset" : a.type === "Confirm" ? "Confirmation" : "Adjustment";
+  const approved = a.status === "Approved";
+  let after = "", detail = "";
+  if (a.type === "Confirm") { after = "kept as recorded"; }
+  else if (a.type === "Offset") {
+    const oi = adjOffsetInfo(a);
+    after = approved ? "excused" : a.status === "Pending" ? "pending" : "unchanged";
+    detail = `stayed ${oi.extra === null ? "?" : oi.extra} min after shift end${oi.end ? " (" + oi.end + ")" : ""}${a.correctOut ? ", out " + a.correctOut : ""}`;
+  } else {
+    const o = adjOutcome(a), orig = (/(?:schedule|shift) (\d\d:\d\d)/.exec(a.detected || "") || [])[1] || "";
+    after = approved ? (o.k === "late" ? o.m + " min late" : a.kind === "absent" ? "present" : "on time") : a.status === "Pending" ? "pending" : "unchanged";
+    const parts = [];
+    if (a.shiftStart && orig && a.shiftStart !== orig) parts.push(`shift start ${orig} → ${a.shiftStart}`);
+    if (a.correctIn) parts.push("in " + a.correctIn);
+    if (a.correctOut) parts.push("out " + a.correctOut);
+    detail = parts.join(", ");
+  }
+  const who = a.status === "Pending" ? "waiting for " + (a.step === "HOC" ? "HOC" : "team manager") : a.status === "Confirmed" ? "employee" : [a.decidedBy, a.decidedAt ? String(a.decidedAt).slice(0, 10) : ""].filter(Boolean).join(" · ");
+  return { a, date: a.date, name: a.empName, team: a.team, type: typeLabel, before: first, after, detail, reason, note: a.note || "", status: a.status, who, decisionNote: a.decisionNote || "" };
+}
+function adjLogRows() {
+  const st = adjLogState;
+  return attAdj.filter(a => a.date && a.date.slice(0, 7) === st.month && (a.type !== "Confirm" || st.confirms)).map(adjLogRow)
+    .filter(r => (!st.type || r.type === st.type) && (!st.status || r.status === st.status) && (!st.team || r.team === st.team) && (!st.reason || r.reason === st.reason))
+    .sort((x, y) => x.date.localeCompare(y.date) || x.name.localeCompare(y.name));
+}
+function adjLogExport() {
+  const rows = adjLogRows(), H = t => ({ v: t, s: 1 });
+  const blob = QF_XLSX.build([{ name: "Adjustments", headerRow: 1, widths: [12, 28, 20, 12, 22, 20, 36, 28, 40, 12, 28, 30], rows: [
+    ["Date", "Employee", "Team", "Type", "Before", "After", "Change", "Reason", "Note", "Status", "Decided by", "Decision note"].map(H),
+    ...rows.map(r => [r.date, r.name, r.team, r.type, r.before, r.after, r.detail, r.reason, r.note, r.status, r.who, r.decisionNote])] }]);
+  const el = document.createElement("a"); el.href = URL.createObjectURL(blob); el.download = `ELITE_Attendance_Adjustments_${adjLogState.month}.xlsx`;
+  document.body.appendChild(el); el.click(); setTimeout(() => { URL.revokeObjectURL(el.href); el.remove(); }, 1500);
+}
+function renderAdjLog(box) {
+  box.style.width = "min(1100px, 96vw)";
+  const st = adjLogState, all = attAdj.filter(a => a.date), thisMonth = all.filter(a => a.date.slice(0, 7) === st.month && a.type !== "Confirm");
+  const months = [...new Set([...all.map(a => a.date.slice(0, 7)), toLocalYMD(new Date()).slice(0, 7), st.month])].sort().reverse();
+  const rows = adjLogRows(), cnt = k => thisMonth.filter(a => a.status === k).length;
+  const sel = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;";
+  const opts = (list, cur, any) => `<option value="">${any}</option>` + list.map(v => `<option ${v === cur ? "selected" : ""}>${escapeHtml(v)}</option>`).join("");
+  const teams = [...new Set(thisMonth.map(a => a.team).filter(Boolean))].sort();
+  const reasons = {}; thisMonth.forEach(a => { const r = a.type === "Offset" ? "Offset" : (a.reason || "—"); reasons[r] = (reasons[r] || 0) + 1; });
+  const reasonList = Object.keys(reasons).sort((x, y) => reasons[y] - reasons[x]);
+  const stat = (l, n) => `<div style="background:var(--surface2); border-radius:8px; padding:8px 12px; min-width:90px;"><div class="u-small">${l}</div><div style="font-size:20px; font-weight:700;">${n}</div></div>`;
+  const stCol = s => s === "Approved" ? "var(--green)" : s === "Rejected" ? "var(--red, #ef4444)" : s === "Pending" ? "var(--yellow)" : "var(--text3)";
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
+      <div><h3 class="u-mb-2">Attendance adjustments</h3><div class="u-small">Time-adjustment and offset requests by work date: what was flagged, what changed, why, and who decided. Read-only.</div></div>
+      <button class="btn btn-secondary u-pad-4-10" onclick="adjLogBack()">✕</button>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:10px 0;">
+      <select style="${sel}" onchange="adjLogSet('month', this.value)">${months.map(m => `<option ${m === st.month ? "selected" : ""}>${m}</option>`).join("")}</select>
+      <select style="${sel}" onchange="adjLogSet('type', this.value)">${opts(["Adjustment", "Offset"], st.type, "All types")}</select>
+      <select style="${sel}" onchange="adjLogSet('team', this.value)">${opts(teams, st.team, "All teams")}</select>
+      <select style="${sel}" onchange="adjLogSet('status', this.value)">${opts(["Approved", "Pending", "Rejected", "Cancelled"], st.status, "All statuses")}</select>
+      <select style="${sel}" onchange="adjLogSet('reason', this.value)">${opts(reasonList, st.reason, "All reasons")}</select>
+      <label class="u-small" style="display:inline-flex; gap:5px; align-items:center;"><input type="checkbox" ${st.confirms ? "checked" : ""} onchange="adjLogSet('confirms', this.checked)" /> Include confirmations</label>
+      <button class="btn btn-primary btn-sm" style="margin-left:auto;" onclick="adjLogExport()">Export Excel</button>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${stat("Requests", thisMonth.length)}${stat("Approved", cnt("Approved"))}${stat("Pending", cnt("Pending"))}${stat("Rejected", cnt("Rejected"))}</div>
+    ${reasonList.length ? `<div class="u-small" style="margin-bottom:8px;">Reasons this month: ${reasonList.map(r => escapeHtml(r) + " " + reasons[r]).join(" · ")}</div>` : ""}
+    <div style="max-height:52vh; overflow:auto; font-size:12.5px; border-top:1px solid var(--border);">
+      <div style="display:grid; grid-template-columns:78px 1.2fr 1.6fr 1.6fr 1fr; gap:10px; padding:7px 0; color:var(--text3); font-size:12px; position:sticky; top:0; background:var(--surface);"><span>Date</span><span>Employee</span><span>Before → after</span><span>Reason</span><span>Status</span></div>
+      ${rows.length ? rows.map(r => `<div style="display:grid; grid-template-columns:78px 1.2fr 1.6fr 1.6fr 1fr; gap:10px; padding:8px 0; border-top:1px solid var(--border); align-items:start;">
+        <span>${escapeHtml(r.date)}</span>
+        <span><b>${escapeHtml(r.name)}</b><br><span class="u-small">${escapeHtml(r.team)}</span></span>
+        <span>${escapeHtml(r.before)} → <b>${escapeHtml(r.after)}</b>${r.detail ? `<br><span class="u-small">${escapeHtml(r.detail)}</span>` : ""}</span>
+        <span>${escapeHtml(r.reason)}<br><span class="u-small">${escapeHtml(r.type)}${r.note ? " · “" + escapeHtml(r.note) + "”" : ""}</span></span>
+        <span style="color:${stCol(r.status)}; font-weight:600;">${escapeHtml(r.status)}<br><span class="u-small" style="font-weight:400;">${escapeHtml(r.who)}${r.decisionNote ? " · “" + escapeHtml(r.decisionNote) + "”" : ""}</span></span></div>`).join("") : `<div class="u-small" style="padding:14px 0;">No requests match for ${escapeHtml(st.month)}.</div>`}
+    </div>`;
 }
 
 function renderShiftsTest(box) {
