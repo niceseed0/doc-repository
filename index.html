@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-103";
+const BUILD_ID = "2026-12-11-104";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -16244,7 +16244,7 @@ function renderEmployeeDetailHtml(emp, detail, selfView) {
           ${pend.map(p => `<div style="padding:5px 0; border-top:1px solid var(--border); font-size:12px;"><span style="color:var(--text2);">${escapeHtml(p.date)}</span> · ${escapeHtml(p.name)} <span style="color:var(--yellow);">· HR decision needed</span>${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:4px;">${shLeaveDecideButtons(p.key)}</div></div>`).join("")}
           ${open ? usageThisYear.map(u => { const sh = shLeaveParse(u.notes), noteTxt = sh ? (sh.reason + (canMemo && sh.memo ? " — " + sh.memo : "")) : (u.notes || ""); return `
             <div style="display:flex; align-items:center; gap:8px; padding:5px 0; border-top:1px solid var(--border); font-size:12px;">
-              ${usageTypeBadge(u.type)}
+              ${sh && /^offset\b/i.test(sh.reason) ? `<span style="font-size:10px; background:#0f2e2a; color:#2dd4bf; border-radius:5px; padding:2px 7px; white-space:nowrap;">Offset</span>` : usageTypeBadge(u.type)}
               <span style="color:var(--text2);">${escapeHtml(dateOnly(u.date) || "—")}</span>
               <span>${u.days}d</span>
               ${dateOnly(u.date) > todayY ? `<span style="font-size:10px; background:#1a2440; color:#8fb3ff; border-radius:5px; padding:2px 7px; white-space:nowrap;">Upcoming</span>` : ""}
@@ -19319,6 +19319,7 @@ function shLeaveType(name) {
   if (/sick|\bsl\b|medical/i.test(r)) return "Sick";
   if (/birthday/i.test(r)) return "Birthday";
   if (/emergency/i.test(r)) return "PENDING";
+  if (/^\s*offset\b/i.test(r)) return "Offset";
   if (/bereave|matern|patern|solo\s*parent|special/i.test(r)) return "Special";
   if (/vacation|\bvl\b|^\s*leave\s*$/i.test(r)) return "Vacation";
   if (/holiday|\bph\b/i.test(r) || shIsRestName(r)) return "SKIP";
@@ -19341,7 +19342,9 @@ function shLeaveCovered(empId) {
   });
   return cov;
 }
+// "Offset" is stored as a no-deduction (Special) day whose reason starts with "Offset", so it shows as its own kind without a new list value.
 async function shLeaveCreateRow(empId, empName, date, type, reason, memo) {
+  if (type === "Offset") { type = "Special"; reason = /^\s*offset\s*$/i.test(reason) ? "Offset" : "Offset (" + reason + ")"; }
   const notes = (SHL_PREFIX + reason + (memo ? " · " + String(memo).replace(/\s+/g, " ").trim() : "")).slice(0, 240);
   const created = await graphFetch(`/sites/${siteId}/lists/${leaveUsageListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: empName, EmployeeId: String(empId), UsageType: type, Date: date, Days: 1, Notes: notes } }) });
   leaveUsage.push({ itemId: created.id, employeeId: String(empId), type, date, days: 1, notes });
@@ -19466,7 +19469,7 @@ function hrTodoData() {
   const emerg = shLeaveTodo(), check = attAdj.filter(a => a.type === "LeaveCheck" && a.status === "Pending");
   return { stale, emerg, check, total: stale.length + emerg.length + new Set(check.map(x => x.detected)).size };
 }
-const SHL_MAP_CHOICES = [["Vacation", "Vacation Leave (deducts Vacation)"], ["Sick", "Sick Leave (deducts Sick)"], ["Birthday", "Birthday Leave"], ["Special", "Special / Offset day (no deduction)"], ["WithoutPay", "Leave Without Pay"], ["PENDING", "Emergency (HR decides each day)"], ["SKIP", "Holiday / rest day / not leave (no credit used)"]];
+const SHL_MAP_CHOICES = [["Vacation", "Vacation Leave (deducts Vacation)"], ["Sick", "Sick Leave (deducts Sick)"], ["Birthday", "Birthday Leave"], ["Special", "Special leave (no deduction)"], ["Offset", "Offset day (no deduction)"], ["WithoutPay", "Leave Without Pay"], ["PENDING", "Emergency (HR decides each day)"], ["SKIP", "Holiday / rest day / not leave (no credit used)"]];
 let hrTodoMapChoice = {}, hrTodoMapBusy = false;
 function hrTodoMapPick(enc, v) { hrTodoMapChoice[enc] = v; }
 async function hrTodoMapApply(enc) {
