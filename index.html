@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-93";
+const BUILD_ID = "2026-12-10-94";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18959,14 +18959,23 @@ function adjIsManagerLevel(e) {
   if (isClusterLeadRec(e) || isMgmtRec(e)) return true;
   return positionRankIndex(e.position) <= positionRankIndex("Assistant Product Manager") || e.position === "QA Lead" || teamReportOwners(e.team, e.cluster).some(o => String(o.id) === String(e.id));
 }
-function adjStepFor(e) { return adjIsManagerLevel(e) ? "HOC" : "Manager"; }
+// An Assistant Product Manager whose team has a Product Manager: the team PM approves, and the cluster lead (HOC) can decide too.
+function adjIsApmUnderPm(e) {
+  if (!e || e.position !== "Assistant Product Manager" || isClusterLeadRec(e) || isMgmtRec(e)) return false;
+  return teamReportOwners(e.team, e.cluster).some(o => o.position === "Product Manager" && String(o.id) !== String(e.id));
+}
+function adjStepFor(e) { return adjIsApmUnderPm(e) ? "Manager" : adjIsManagerLevel(e) ? "HOC" : "Manager"; }
+function adjWhoText(e) { return adjIsApmUnderPm(e) ? "team PM (or HOC)" : adjStepFor(e) === "HOC" ? "HOC" : "team manager"; }
 function adjCanDecide(a) {
   const me = myEmployeeRecord(); if (!me || a.status !== "Pending" || String(a.empId) === String(me.id)) return false;
   if (canAccessHR || isPermissionAdmin) return true;
-  if (a.step === "HOC") return isClusterLeadRec(me) && (!a.cluster || myLeadCluster(me) === a.cluster || !myLeadCluster(me));
-  return teamReportOwners(a.team, a.cluster).some(o => String(o.id) === String(me.id));
+  const req = employees.find(x => String(x.id) === String(a.empId)), apm = adjIsApmUnderPm(req);
+  const isHoc = isClusterLeadRec(me) && (!a.cluster || myLeadCluster(me) === a.cluster || !myLeadCluster(me));
+  const isOwner = teamReportOwners(a.team, a.cluster).some(o => String(o.id) === String(me.id));
+  if (a.step === "HOC") return isHoc || (apm && isOwner);
+  return isOwner || (apm && isHoc);
 }
-function adjStepLabel(a) { return a.step === "HOC" ? "HOC" : "team manager"; }
+function adjStepLabel(a) { const req = employees.find(x => String(x.id) === String(a.empId)); return adjIsApmUnderPm(req) ? "team PM or HOC" : a.step === "HOC" ? "HOC" : "team manager"; }
 async function adjCreate(fields) {
   const created = await graphFetch(`/sites/${siteId}/lists/${attAdjListId}/items`, { method: "POST", body: JSON.stringify({ fields }) });
   const rec = adjFromItem({ id: created.id, fields }); attAdj.push(rec); return rec;
@@ -19082,7 +19091,7 @@ function renderAttAdjForm(box) {
     <div class="u-small" style="margin-top:6px;">Times as HH:MM. Change only what is wrong: if only the schedule changed, change "Shift start" and leave clock-in empty to keep your recorded clock-in${d.inAt ? " (" + escapeHtml(d.inAt) + ")" : ""}.</div>
     ${lab("Note")}
     <textarea rows="3" style="${fld}" maxlength="400" placeholder="Explain briefly so your approver can decide." oninput="adjSet('note', this.value)">${escapeHtml(d.note)}</textarea>
-    <div class="u-small" style="margin-top:8px;">This goes to your ${step === "HOC" ? "HOC" : "team manager"} for approval. If approved, this day's late / absent record is replaced.</div>
+    <div class="u-small" style="margin-top:8px;">This goes to your ${adjWhoText(me)} for approval. If approved, this day's late / absent record is replaced.</div>
     <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="closeHRModal()">Cancel</button><button class="btn btn-primary" ${d.busy ? "disabled" : ""} onclick="submitAttAdj()">Submit request</button></div>`;
 }
 function adjOffsetHint() {
@@ -19102,7 +19111,7 @@ function renderAttOffsetForm(box, d, step) {
     <div id="offHint" class="u-small" style="margin-top:6px;">Enter the time you clocked out.</div>
     ${lab("Note (what you worked on)")}
     <textarea rows="3" style="${fld}" maxlength="400" placeholder="Briefly describe the extra work." oninput="adjSet('note', this.value)">${escapeHtml(d.note)}</textarea>
-    <div class="u-small" style="margin-top:8px;">This goes to your ${step === "HOC" ? "HOC" : "team manager"} for approval.</div>
+    <div class="u-small" style="margin-top:8px;">This goes to your ${adjWhoText(me)} for approval.</div>
     <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="closeHRModal()">Cancel</button><button class="btn btn-primary" ${d.busy ? "disabled" : ""} onclick="submitAttAdj()">Submit offset</button></div>`;
   adjOffsetHint();
 }
@@ -19225,7 +19234,7 @@ function adjLogRow(a) {
     if (a.correctOut) parts.push("out " + a.correctOut);
     detail = parts.join(", ");
   }
-  const who = a.status === "Pending" ? "waiting for " + (a.step === "HOC" ? "HOC" : "team manager") : a.status === "Confirmed" ? "employee" : [a.decidedBy, a.decidedAt ? String(a.decidedAt).slice(0, 10) : ""].filter(Boolean).join(" · ");
+  const who = a.status === "Pending" ? "waiting for " + adjStepLabel(a) : a.status === "Confirmed" ? "employee" : [a.decidedBy, a.decidedAt ? String(a.decidedAt).slice(0, 10) : ""].filter(Boolean).join(" · ");
   return { a, date: a.date, name: a.empName, team: a.team, type: typeLabel, before: first, after, detail, reason, note: a.note || "", status: a.status, who, decisionNote: a.decisionNote || "" };
 }
 function adjLogRows() {
@@ -19247,7 +19256,7 @@ function renderAdjLog(box) {
   const st = adjLogState, all = attAdj.filter(a => a.date), thisMonth = all.filter(a => a.date.slice(0, 7) === st.month && a.type !== "Confirm");
   const months = [...new Set([...all.map(a => a.date.slice(0, 7)), toLocalYMD(new Date()).slice(0, 7), st.month])].sort().reverse();
   const rows = adjLogRows(), cnt = k => thisMonth.filter(a => a.status === k).length;
-  const sel = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;";
+  const sel = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:auto; max-width:170px; flex:0 0 auto;";
   const opts = (list, cur, any) => `<option value="">${any}</option>` + list.map(v => `<option ${v === cur ? "selected" : ""}>${escapeHtml(v)}</option>`).join("");
   const teams = [...new Set(thisMonth.map(a => a.team).filter(Boolean))].sort();
   const reasons = {}; thisMonth.forEach(a => { const r = a.type === "Offset" ? "Offset" : (a.reason || "—"); reasons[r] = (reasons[r] || 0) + 1; });
