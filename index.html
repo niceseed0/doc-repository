@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-94";
+const BUILD_ID = "2026-12-10-95";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19138,6 +19138,10 @@ async function submitAttAdj() {
   const startChanged = String(d.shiftStart || "").trim() !== String(d.origStart || "").trim();
   if (!d.correctIn && !d.correctOut && !startChanged && !String(d.note || "").trim()) { toast("Add the correct time or a short note.", "error"); return; }
   if (d.reason === "Schedule change" && !startChanged && d.kind === "late" && !d.warned) { d.warned = true; toast('Schedule change: set "Shift start should be" to your new start time. Press Submit again to send as is.', "error"); return; }
+  if (d.kind === "late" && !d.warned2) {
+    const cl = v => String(v || "").trim().replace(/^(\d):/, "0$1:"), o = adjOutcome({ type: "Adjustment", correctIn: cl(d.correctIn) || d.inAt || "", shiftStart: cl(d.shiftStart) });
+    if (o.k === "late") { d.warned2 = true; toast(`With these times you would still be ${o.m} min late, so nothing changes. Enter the time you really started work (or the new shift start). Press Submit again to send as is.`, "error"); return; }
+  }
   d.busy = true; renderHRModal();
   try {
     const clean = v => String(v || "").trim().replace(/^(\d):/, "0$1:");
