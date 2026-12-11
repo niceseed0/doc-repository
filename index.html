@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-114";
+const BUILD_ID = "2026-12-11-115";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19372,7 +19372,7 @@ async function shiftsLeaveSync(onlyId, rebuild) {
   const S = shLeave; if (S.busy) return;
   if (!hrView || hrView.mode !== "leaveSync") S.back = hrView;
   hrView = { mode: "leaveSync" }; document.getElementById("hrModal").classList.add("open");
-  S.busy = true; S.result = null; S.fails = []; S.msg = "Listing teams…"; S.only = only ? only.name : ""; S.onlyId = only ? String(only.id) : "";
+  S.busy = true; S.result = null; S.fails = []; S.trace = []; S.msg = "Listing teams…"; S.only = only ? only.name : ""; S.onlyId = only ? String(only.id) : "";
   if (only) { S.pending = S.pending.filter(p => String(p.empId) !== String(only.id)); S.check = S.check.filter(c => String(c.empId) !== String(only.id)); } else { S.pending = []; S.check = []; }
   renderHRModal();
   try {
@@ -19442,7 +19442,8 @@ async function shiftsLeaveSync(onlyId, rebuild) {
       const e = empOf(o.userId); if (!e) { res.unmatched++; return; }
       if (!(toPortal.get(o.tid) || new Set()).has(displayTeam(e))) return;
       const name = reasonName.get(o.tid + "|" + o.reasonId) || "?", type = shLeaveType(name), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
-      if (type === "SKIP") return;
+      const tr = (d, msg) => { if (only) S.trace.push(`${d} · ${name} → ${msg}`); };
+      if (type === "SKIP") { tr(a + (z !== a ? " to " + z : ""), "holiday / rest day / not leave — not recorded"); return; }
       const rq = reqs.find(q => q.userId === o.userId && shYmd(q.start) <= z && shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) >= a), memo = o.note || (rq ? rq.msg : "");
       const sched = schedMap.get(String(e.id)) || null;
       if (!covCache.has(e.id)) covCache.set(e.id, shLeaveCovered(e.id));
@@ -19450,10 +19451,11 @@ async function shiftsLeaveSync(onlyId, rebuild) {
       for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) {
         if (d.slice(0, 4) !== String(year)) continue;
         const works = sched ? !!schedWindow(sched, d) : (ymdDow(d) >= 1 && ymdDow(d) <= 5);
-        const key = e.id + "|" + d; if (!works || seen.has(key)) continue; seen.add(key);
-        if (cov.has(d)) { res.skipped++; continue; }
-        if (type === "CHECK") { S.check.push({ empId: e.id, empName: e.name, date: d, name, memo }); continue; }
-        if (type === "PENDING") { S.pending.push({ empId: e.id, empName: e.name, date: d, name, memo }); continue; }
+        const key = e.id + "|" + d; if (seen.has(key)) continue; if (!works) { tr(d, "not a working day in the portal schedule — not recorded"); continue; } seen.add(key);
+        if (cov.has(d)) { res.skipped++; tr(d, "already recorded"); continue; }
+        if (type === "CHECK") { S.check.push({ empId: e.id, empName: e.name, date: d, name, memo }); tr(d, "name not recognized — see HR to do"); continue; }
+        if (type === "PENDING") { S.pending.push({ empId: e.id, empName: e.name, date: d, name, memo }); tr(d, "Emergency Leave — waiting for an HR decision"); continue; }
+        tr(d, "recorded as " + type);
         todo.push({ e, d, type, name, memo });
       }
     });
@@ -19463,7 +19465,7 @@ async function shiftsLeaveSync(onlyId, rebuild) {
     }
     S.msg = "Saving to-do items…"; renderHRModal(); await shLeaveSaveTodo(only);
     S.pending.sort((x, y) => x.date.localeCompare(y.date)); res.people = res.people.size; S.result = res; S.msg = "";
-    if (only && !S.fails.length && !shLeaveTodo().some(p => String(p.empId) === String(only.id)) && !S.check.some(c => String(c.empId) === String(only.id))) { // nothing to decide: go straight back to the profile
+    if (only && !rebuild && !S.fails.length && !shLeaveTodo().some(p => String(p.empId) === String(only.id)) && !S.check.some(c => String(c.empId) === String(only.id))) { // nothing to decide: go straight back to the profile
       S.busy = false; shLeaveClose(); toast(rebuild ? `${only.name}: rebuilt from Shifts — ${res.removed} removed, ${res.created} recorded ✓` : res.created ? `${only.name}: ${res.created} new leave day${res.created === 1 ? "" : "s"} recorded ✓` : `${only.name}: already up to date ✓`, "success"); return;
     }
   } catch (e) { S.fails.push(e.message); S.msg = ""; }
@@ -19599,6 +19601,7 @@ function renderLeaveSync(box) {
       ${[["New days saved", r.created], ["People", r.people], ...(r.removed != null ? [["Removed (outdated)", r.removed]] : []), ["Already recorded", r.skipped], ["Need HR decision", todo.length], ["Unrecognized", chk.length]].map(([l, n]) => `<div style="background:var(--surface2); border-radius:8px; padding:8px 12px; min-width:96px;"><div class="u-small">${l}</div><div style="font-size:20px; font-weight:700;">${n}</div></div>`).join("")}</div>` : ""}
     ${todo.length ? `<div style="margin-top:8px; font-weight:600; color:var(--yellow);">Emergency Leave: HR decision needed</div><div style="max-height:30vh; overflow:auto;">${todo.map(p => `<div style="padding:7px 0; border-top:1px solid var(--border); font-size:12.5px;"><b>${escapeHtml(p.empName)}</b> · ${escapeHtml(p.date)}${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ` <span class="u-small" style="opacity:.6;">— memo not available here (entered by a manager in Shifts; check the Shifts schedule)</span>`}<div style="margin-top:4px;">${shLeaveDecideButtons(p.key)}</div></div>`).join("")}</div>` : ""}
     ${chk.length ? `<div style="margin-top:10px; font-weight:600; color:var(--yellow);">Reason names to match (not recorded yet)</div><div class="u-small">Choose how to count these names in HR to do. Your choice is applied to these days right away and remembered. <button class="btn btn-primary btn-sm" style="font-size:11px; margin-left:6px;" onclick="openHrTodo('attendance')">Match names</button></div>${chk.slice(0, 30).map(c => `<div style="font-size:12.5px; padding:3px 0;">${escapeHtml(c.empName)} · ${escapeHtml(c.date)} · “${escapeHtml(c.name)}”</div>`).join("")}${chk.length > 30 ? `<div class="u-small">…and ${chk.length - 30} more</div>` : ""}` : ""}
+    ${S.onlyId && S.trace && S.trace.length && !S.busy ? `<details style="margin-top:10px; font-size:12px; color:var(--text2);" ${r && r.removed != null ? "open" : ""}><summary style="cursor:pointer;">What Shifts says for ${escapeHtml(S.only)} (${S.trace.length})</summary><div style="max-height:26vh; overflow:auto; padding-top:4px;">${S.trace.slice().sort().map(t => `<div style="padding:2px 0;">${escapeHtml(t)}</div>`).join("")}</div></details>` : ""}
     ${S.fails.length ? `<div style="margin-top:10px; font-size:12px; color:var(--text2);"><b>Could not read / save:</b> ${escapeHtml(S.fails.join(" ; "))}</div>` : ""}
     <div class="modal-actions" style="margin-top:12px;">${!S.busy && !S.onlyId ? `<button class="btn btn-secondary" onclick="shiftsLeaveRebuild()" title="Compare every record that came from Shifts with Shifts now and fix the wrong ones">Rebuild all from Shifts…</button>` : ""}<button class="btn btn-secondary" onclick="shLeaveClose()">Close</button></div>`;
 }
