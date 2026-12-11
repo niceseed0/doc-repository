@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-10-96";
+const BUILD_ID = "2026-12-11-97";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -15617,6 +15617,7 @@ function renderHRModal() {
   if (hrView.mode === "shiftsTest") { renderShiftsTest(box); return; }
   if (hrView.mode === "attAdjForm") { renderAttAdjForm(box); return; }
   if (hrView.mode === "adjLog") { renderAdjLog(box); return; }
+  if (hrView.mode === "leaveSync") { renderLeaveSync(box); return; }
   if (hrView.mode === "ecForm") { renderEmergencyContactForm(box); return; }
   if (hrView.mode === "holidays") { renderHolidayManager(box); return; }
   if (hrView.mode === "holidayForm") { renderHolidayForm(box); return; }
@@ -16231,20 +16232,23 @@ function renderEmployeeDetailHtml(emp, detail, selfView) {
           ${canAccessHR && !selfView ? `<button class="btn btn-secondary btn-sm" onclick="openEditDates('${emp.id}')" title="Correct hire date / birthday (HR only)">&#9998; Edit dates</button>` : ""}
         </div>
       ` : ""}
-      ${usageThisYear.length ? `
+      ${(usageThisYear.length || canAccessHR) ? (() => {
+        const over = shLeaveOverflow(usageThisYear, leaveSt), canMemo = canAccessHR || selfView;
+        const pend = canAccessHR ? shLeave.pending.map((p, i) => ({ p, i })).filter(x => String(x.p.empId) === String(emp.id)) : [];
+        return `
         <div style="margin-top:12px;">
-          <div style="font-size:11px; color:var(--text2); margin-bottom:6px;">${new Date().getFullYear()} leave/sick usage</div>
-          ${usageThisYear.map(u => `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><div style="font-size:11px; color:var(--text2);">${new Date().getFullYear()} leave history</div>${canAccessHR && leaveUsageListId ? `<span onclick="shiftsLeaveSync()" title="Read this year's leave from Shifts and record it here" style="font-size:11px; color:var(--accent); cursor:pointer;">Sync from Shifts</span>` : ""}</div>
+          ${pend.map(({ p, i }) => `<div style="padding:5px 0; border-top:1px solid var(--border); font-size:12px;"><span style="color:var(--text2);">${escapeHtml(p.date)}</span> · ${escapeHtml(p.name)} <span style="color:var(--yellow);">· HR decision needed</span>${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:4px;">${shLeaveDecideButtons(i)}</div></div>`).join("")}
+          ${usageThisYear.map(u => { const sh = shLeaveParse(u.notes), noteTxt = sh ? (sh.reason + (canMemo && sh.memo ? " — " + sh.memo : "")) : (u.notes || ""); return `
             <div style="display:flex; align-items:center; gap:8px; padding:5px 0; border-top:1px solid var(--border); font-size:12px;">
               ${usageTypeBadge(u.type)}
               <span style="color:var(--text2);">${escapeHtml(dateOnly(u.date) || "—")}</span>
               <span>${u.days}d</span>
-              <span style="color:var(--text2); flex:1;">${escapeHtml(u.notes || "")}</span>
+              ${over.has(u) ? `<span style="font-size:10px; background:#2a2410; color:#fbbf24; border-radius:5px; padding:2px 7px; white-space:nowrap;" title="Credits for this year were already used up on this date">W/O Pay · credits used up</span>` : ""}
+              <span style="color:var(--text2); flex:1;">${escapeHtml(noteTxt)}${sh ? ` <span style="font-size:10px; color:var(--text3);">· Shifts</span>` : ""}</span>
               ${canAccessHR && !u.auto ? `<span onclick="deleteLeaveUsage('${u.itemId}')" title="Delete" style="cursor:pointer; color:var(--text3);">✕</span>` : ""}
-            </div>
-          `).join("")}
-        </div>
-      ` : ""}
+            </div>`; }).join("")}
+        </div>`; })() : ""}
       ${(canAccessSalary && !selfView) ? renderPastYearsUsage(emp) : ""}
     </div>
 
@@ -18513,6 +18517,7 @@ function renderAttendance(box) {
       <span style="font-size:11.5px; font-weight:700; padding:2px 9px; border-radius:999px; ${closed ? "color:var(--green); border:1px solid var(--green);" : "color:var(--yellow); border:1px solid var(--yellow);"}">${closed ? "✓ Closed" + (closed.by ? " by " + escapeHtml(closed.by) : "") : "Open"}</span>
       <input id="attQ" type="search" placeholder="Search name or team…" value="${escapeAttr(attState.q || "")}" oninput="attSearch(this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:190px;" />
       <button class="btn btn-primary btn-sm" onclick="openAttRecord('${sel ? escapeAttr(sel.e.id) : ""}')">+ Record attendance</button>
+      ${(canAccessHR || isPermissionAdmin) && leaveUsageListId ? `<button class="btn btn-secondary btn-sm" onclick="shiftsLeaveSync()" title="Record this year's leave from Shifts into HR Leave Usage (credits and profile history)">Sync leave</button>` : ""}
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openAdjLog()" title="Review time-adjustment and offset requests for a month">Adjustments</button>` : ""}
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openShiftsTest()" title="Check that the Shifts app data can be read (setup test)">Shifts test</button>` : ""}
       ${attListId ? (closed ? `<button class="btn btn-primary btn-sm" onclick="attExportMonth()" title="Download everyone's attendance for this month (summary + daily detail)">Export Excel</button><button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()" title="Unlock this month so records can be changed again">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
@@ -19294,6 +19299,139 @@ function renderAdjLog(box) {
         <span>${escapeHtml(r.reason)}<br><span class="u-small">${escapeHtml(r.type)}${r.note ? " · “" + escapeHtml(r.note) + "”" : ""}</span></span>
         <span style="color:${stCol(r.status)}; font-weight:600;">${escapeHtml(r.status)}<br><span class="u-small" style="font-weight:400;">${escapeHtml(r.who)}${r.decisionNote ? " · “" + escapeHtml(r.decisionNote) + "”" : ""}</span></span></div>`).join("") : `<div class="u-small" style="padding:14px 0;">No requests match for ${escapeHtml(st.month)}.</div>`}
     </div>`;
+}
+
+// ── Leave taken in Shifts → HR Leave Usage (credits + profile history) ──
+const SHL_PREFIX = "[Shifts] ";
+let shLeave = { busy: false, msg: "", result: null, pending: [], check: [], fails: [], back: null };
+function shLeaveType(name) {
+  const r = String(name || "");
+  if (/without\s*pay|w\/o\s*pay|unpaid/i.test(r)) return "WithoutPay";
+  if (/sick|\bsl\b|medical/i.test(r)) return "Sick";
+  if (/birthday/i.test(r)) return "Birthday";
+  if (/emergency/i.test(r)) return "PENDING";
+  if (/bereave|matern|patern|solo\s*parent|special/i.test(r)) return "Special";
+  if (/vacation|\bvl\b|^\s*leave\s*$/i.test(r)) return "Vacation";
+  if (/holiday|\bph\b/i.test(r) || shIsRestName(r)) return "SKIP";
+  return "CHECK";
+}
+function shLeaveParse(notes) {
+  const t = String(notes || ""); if (!t.startsWith(SHL_PREFIX)) return null;
+  const rest = t.slice(SHL_PREFIX.length), i = rest.indexOf(" · ");
+  return { reason: i < 0 ? rest : rest.slice(0, i), memo: i < 0 ? "" : rest.slice(i + 3) };
+}
+function shLeaveCovered(empId) {
+  const id = String(empId), sched = schedMap.get(id) || null, cov = new Set();
+  leaveUsage.filter(u => u.employeeId === id).forEach(u => {
+    const start = dateOnly(u.date); if (!start) return;
+    let need = Math.max(1, Math.ceil(Number(u.days) || 1));
+    for (let d = start, g = 0; need > 0 && g < 120; d = ymdAdd(d, 1), g++) {
+      const wk = sched && sched.weekly ? sched.weekly[String(ymdDow(d))] : (ymdDow(d) >= 1 && ymdDow(d) <= 5 ? {} : null);
+      if (d === start || (wk && !wk.off)) { cov.add(d); need--; }
+    }
+  });
+  return cov;
+}
+async function shLeaveCreateRow(empId, empName, date, type, reason, memo) {
+  const notes = (SHL_PREFIX + reason + (memo ? " · " + String(memo).replace(/\s+/g, " ").trim() : "")).slice(0, 240);
+  const created = await graphFetch(`/sites/${siteId}/lists/${leaveUsageListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: empName, EmployeeId: String(empId), UsageType: type, Date: date, Days: 1, Notes: notes } }) });
+  leaveUsage.push({ itemId: created.id, employeeId: String(empId), type, date, days: 1, notes });
+}
+async function shiftsLeaveSync() {
+  if (!(canAccessHR || isPermissionAdmin)) return;
+  if (!leaveUsageListId) { toast("The HR Leave Usage list was not found.", "error"); return; }
+  const S = shLeave; if (S.busy) return;
+  if (!hrView || hrView.mode !== "leaveSync") S.back = hrView;
+  hrView = { mode: "leaveSync" }; document.getElementById("hrModal").classList.add("open");
+  S.busy = true; S.result = null; S.pending = []; S.check = []; S.fails = []; S.msg = "Listing teams…"; renderHRModal();
+  try {
+    const map = shiftsMapGet(), byId = new Map(), toPortal = new Map();
+    Object.keys(map).forEach(pt => (map[pt] || []).forEach(x => { byId.set(x.id, x.name); (toPortal.get(x.id) || toPortal.set(x.id, new Set()).get(x.id)).add(pt); }));
+    if (!byId.size) throw new Error("No Shifts team is linked yet — link teams in “Team connections” first.");
+    const year = new Date().getFullYear(), lo = Date.parse(`${year}-01-01T00:00:00Z`) - SH_TZ_MIN * 60000, hi = Date.parse(`${year + 1}-01-01T00:00:00Z`) - SH_TZ_MIN * 60000;
+    const fLo = new Date(lo).toISOString(), fHi = new Date(hi).toISOString();
+    const offs = [], reqs = [], reasonName = new Map(); let i = 0;
+    for (const [tid, tname] of byId) {
+      i++; S.msg = `Reading ${tname} (${i}/${byId.size})…`; renderHRModal();
+      try {
+        const sch = await shiftsGet(`/teams/${tid}/schedule`);
+        if (!sch || sch.enabled === false) { S.fails.push(tname + ": Shifts is not enabled"); continue; }
+        const [c, d, rs] = await Promise.all([
+          shiftsGetAll(`/teams/${tid}/schedule/timesOff`, 400, `sharedTimeOff/startDateTime ge ${fLo} and sharedTimeOff/startDateTime lt ${fHi}`),
+          shiftsGetAll(`/teams/${tid}/schedule/timeOffRequests`, 400),
+          shiftsGet(`/teams/${tid}/schedule/timeOffReasons`).catch(() => ({ value: [] }))
+        ]);
+        (rs.value || []).forEach(x => reasonName.set(x.id, x.displayName));
+        c.items.forEach(x => { const o = x.sharedTimeOff, t = o && o.startDateTime ? Date.parse(o.startDateTime) : NaN; if (o && t >= lo && t < hi) offs.push({ tid, userId: x.userId, start: o.startDateTime, end: o.endDateTime, reasonId: o.timeOffReasonId, note: o.notes || "" }); });
+        d.items.forEach(x => { if (x.senderMessage && x.startDateTime) reqs.push({ userId: x.senderUserId, start: x.startDateTime, end: x.endDateTime, msg: x.senderMessage }); });
+        if (c.capped) S.fails.push(tname + ": time-off list was capped — some entries may be missing");
+      } catch (e) { S.fails.push(tname + ": " + e.message); }
+    }
+    const ids = [...new Set(offs.map(x => x.userId).filter(Boolean))], users = new Map();
+    S.msg = `Matching ${ids.length} people…`; renderHRModal();
+    for (let k = 0; k < ids.length; k += 6) await Promise.all(ids.slice(k, k + 6).map(async id => { try { users.set(id, await shiftsGet(`/users/${id}?$select=id,displayName,mail,userPrincipalName`, SH_USER_SCOPES)); } catch (e) { users.set(id, { err: e.message }); } }));
+    const everyone = activeStaff().concat(employees.filter(e => e.status === "Resigned"));
+    const empOf = id => { const u = users.get(id); if (!u || u.err) return null; const em = [u.mail, u.userPrincipalName].filter(Boolean).map(x => x.toLowerCase()); return everyone.find(e => empEmails(e).some(x => em.includes(x))) || null; };
+    const seen = new Set(), todo = [], res = { created: 0, skipped: 0, people: new Set(), unmatched: 0 }, covCache = new Map();
+    offs.forEach(o => {
+      const e = empOf(o.userId); if (!e) { res.unmatched++; return; }
+      if (!(toPortal.get(o.tid) || new Set()).has(displayTeam(e))) return;
+      const name = reasonName.get(o.reasonId) || "?", type = shLeaveType(name), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
+      if (type === "SKIP") return;
+      const rq = reqs.find(q => q.userId === o.userId && shYmd(q.start) <= z && shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) >= a), memo = o.note || (rq ? rq.msg : "");
+      const sched = schedMap.get(String(e.id)) || null;
+      if (!covCache.has(e.id)) covCache.set(e.id, shLeaveCovered(e.id));
+      const cov = covCache.get(e.id);
+      for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) {
+        if (d.slice(0, 4) !== String(year)) continue;
+        const works = sched ? !!schedWindow(sched, d) : (ymdDow(d) >= 1 && ymdDow(d) <= 5);
+        const key = e.id + "|" + d; if (!works || seen.has(key)) continue; seen.add(key);
+        if (cov.has(d)) { res.skipped++; continue; }
+        if (type === "CHECK") { S.check.push({ empName: e.name, date: d, name }); continue; }
+        if (type === "PENDING") { S.pending.push({ empId: e.id, empName: e.name, date: d, name, memo }); continue; }
+        todo.push({ e, d, type, name, memo });
+      }
+    });
+    for (let k = 0; k < todo.length; k++) {
+      const t = todo[k]; S.msg = `Saving ${k + 1}/${todo.length}…`; renderHRModal();
+      try { await shLeaveCreateRow(t.e.id, t.e.name, t.d, t.type, t.name, t.memo); res.created++; res.people.add(t.e.id); } catch (e) { S.fails.push(t.e.name + " " + t.d + ": " + e.message); }
+    }
+    S.pending.sort((x, y) => x.date.localeCompare(y.date)); res.people = res.people.size; S.result = res; S.msg = "";
+  } catch (e) { S.fails.push(e.message); S.msg = ""; }
+  S.busy = false; renderHRModal();
+}
+async function shLeaveDecide(i, type) {
+  const p = shLeave.pending[i]; if (!p) return;
+  try { await shLeaveCreateRow(p.empId, p.empName, p.date, type, p.name, p.memo); shLeave.pending.splice(i, 1); toast("Saved ✓", "success"); }
+  catch (e) { toast("Could not save: " + e.message, "error"); }
+  renderHRModal();
+}
+function shLeaveClose() { hrView = shLeave.back || { mode: "attendance" }; shLeave.back = null; renderHRModal(); }
+function shLeaveDecideButtons(i) {
+  const b = (label, type, title) => `<button class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px;" title="${title}" onclick="shLeaveDecide(${i}, '${type}')">${label}</button>`;
+  return `<span style="display:inline-flex; gap:5px; flex-wrap:wrap;">${b("Deduct Vacation", "Vacation", "Counts against Vacation credits")}${b("No deduction", "Special", "Recorded, credits unchanged")}${b("W/O Pay", "WithoutPay", "Unpaid day")}</span>`;
+}
+function renderLeaveSync(box) {
+  box.style.width = "min(760px, 96vw)";
+  const S = shLeave, r = S.result;
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
+      <div><h3 class="u-mb-2">Leave from Shifts</h3><div class="u-small">Reads this year's approved time off from the linked Shifts teams and records it in HR Leave Usage, so credits and the profile history update. Days already recorded are skipped.</div></div>
+      <button class="btn btn-secondary u-pad-4-10" onclick="shLeaveClose()">✕</button>
+    </div>
+    ${S.busy ? `<div class="u-small" style="padding:10px 0;">${escapeHtml(S.msg || "Working…")}</div>` : ""}
+    ${r ? `<div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0;">
+      ${[["New days saved", r.created], ["People", r.people], ["Already recorded", r.skipped], ["Need HR decision", S.pending.length], ["Unrecognized", S.check.length]].map(([l, n]) => `<div style="background:var(--surface2); border-radius:8px; padding:8px 12px; min-width:96px;"><div class="u-small">${l}</div><div style="font-size:20px; font-weight:700;">${n}</div></div>`).join("")}</div>` : ""}
+    ${S.pending.length ? `<div style="margin-top:8px; font-weight:600; color:var(--yellow);">Emergency Leave: HR decision needed</div><div style="max-height:30vh; overflow:auto;">${S.pending.map((p, i) => `<div style="padding:7px 0; border-top:1px solid var(--border); font-size:12.5px;"><b>${escapeHtml(p.empName)}</b> · ${escapeHtml(p.date)}${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:4px;">${shLeaveDecideButtons(i)}</div></div>`).join("")}</div>` : ""}
+    ${S.check.length ? `<div style="margin-top:10px; font-weight:600; color:var(--yellow);">Unrecognized reason names (not recorded)</div><div class="u-small">Rename them in Shifts to a standard name (see SETUP_SHIFTS_TERMS.md), then sync again.</div>${S.check.slice(0, 30).map(c => `<div style="font-size:12.5px; padding:3px 0;">${escapeHtml(c.empName)} · ${escapeHtml(c.date)} · “${escapeHtml(c.name)}”</div>`).join("")}${S.check.length > 30 ? `<div class="u-small">…and ${S.check.length - 30} more</div>` : ""}` : ""}
+    ${S.fails.length ? `<div style="margin-top:10px; font-size:12px; color:var(--text2);"><b>Could not read / save:</b> ${escapeHtml(S.fails.join(" ; "))}</div>` : ""}
+    <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="shLeaveClose()">Close</button></div>`;
+}
+function shLeaveOverflow(rows, leaveSt) {
+  const flagged = new Set(), asc = (a, b) => (a.date || "").localeCompare(b.date || "");
+  if (leaveSt.phase === "annual") [["Vacation", leaveSt.vl.base], ["Sick", leaveSt.sl.base]].forEach(([t, base]) => { let c = 0; rows.filter(u => normalizeUsageType(u.type) === t).sort(asc).forEach(u => { c += Number(u.days) || 0; if (c > base) flagged.add(u); }); });
+  else if (leaveSt.phase === "serviceCredit") { let c = 0; rows.filter(u => ["Vacation", "Sick"].includes(normalizeUsageType(u.type))).sort(asc).forEach(u => { c += Number(u.days) || 0; if (c > leaveSt.serviceCredit.total) flagged.add(u); }); }
+  return flagged;
 }
 
 function renderShiftsTest(box) {
