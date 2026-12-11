@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-98";
+const BUILD_ID = "2026-12-11-99";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -16238,7 +16238,7 @@ function renderEmployeeDetailHtml(emp, detail, selfView) {
         const pend = canAccessHR ? shLeave.pending.map((p, i) => ({ p, i })).filter(x => String(x.p.empId) === String(emp.id)) : [];
         return `
         <div style="margin-top:12px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><div onclick="toggleLeaveHist('${escapeAttr(emp.id)}')" style="font-size:11px; color:var(--text2); cursor:pointer; user-select:none;" title="${open ? "Hide" : "Show"} the list">${open ? "▾" : "▸"} ${new Date().getFullYear()} leave history <span style="color:var(--text3);">· ${usageThisYear.length} day${usageThisYear.length === 1 ? "" : "s"}${upcoming ? `, ${upcoming} upcoming` : ""}</span></div>${canAccessHR && leaveUsageListId ? `<span onclick="shiftsLeaveSync()" title="Read this year's leave from Shifts and record it here" style="font-size:11px; color:var(--accent); cursor:pointer;">Sync from Shifts</span>` : ""}</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><div onclick="toggleLeaveHist('${escapeAttr(emp.id)}')" style="font-size:11px; color:var(--text2); cursor:pointer; user-select:none;" title="${open ? "Hide" : "Show"} the list">${open ? "▾" : "▸"} ${new Date().getFullYear()} leave history <span style="color:var(--text3);">· ${usageThisYear.length} day${usageThisYear.length === 1 ? "" : "s"}${upcoming ? `, ${upcoming} upcoming` : ""}</span></div>${canAccessHR && leaveUsageListId ? `<span onclick="shiftsLeaveSync('${escapeAttr(emp.id)}')" title="Read this person's leave from Shifts and record it here" style="font-size:11px; color:var(--accent); cursor:pointer;">Sync this person from Shifts</span>` : ""}</div>
           ${pend.map(({ p, i }) => `<div style="padding:5px 0; border-top:1px solid var(--border); font-size:12px;"><span style="color:var(--text2);">${escapeHtml(p.date)}</span> · ${escapeHtml(p.name)} <span style="color:var(--yellow);">· HR decision needed</span>${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:4px;">${shLeaveDecideButtons(i)}</div></div>`).join("")}
           ${open ? usageThisYear.map(u => { const sh = shLeaveParse(u.notes), noteTxt = sh ? (sh.reason + (canMemo && sh.memo ? " — " + sh.memo : "")) : (u.notes || ""); return `
             <div style="display:flex; align-items:center; gap:8px; padding:5px 0; border-top:1px solid var(--border); font-size:12px;">
@@ -19339,17 +19339,20 @@ async function shLeaveCreateRow(empId, empName, date, type, reason, memo) {
   const created = await graphFetch(`/sites/${siteId}/lists/${leaveUsageListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: empName, EmployeeId: String(empId), UsageType: type, Date: date, Days: 1, Notes: notes } }) });
   leaveUsage.push({ itemId: created.id, employeeId: String(empId), type, date, days: 1, notes });
 }
-async function shiftsLeaveSync() {
+async function shiftsLeaveSync(onlyId) {
   if (!(canAccessHR || isPermissionAdmin)) return;
+  const only = onlyId ? employees.find(x => String(x.id) === String(onlyId)) : null;
   if (!leaveUsageListId) { toast("The HR Leave Usage list was not found.", "error"); return; }
   const S = shLeave; if (S.busy) return;
   if (!hrView || hrView.mode !== "leaveSync") S.back = hrView;
   hrView = { mode: "leaveSync" }; document.getElementById("hrModal").classList.add("open");
-  S.busy = true; S.result = null; S.pending = []; S.check = []; S.fails = []; S.msg = "Listing teams…"; renderHRModal();
+  S.busy = true; S.result = null; S.fails = []; S.msg = "Listing teams…"; S.only = only ? only.name : "";
+  if (only) { S.pending = S.pending.filter(p => String(p.empId) !== String(only.id)); S.check = S.check.filter(c => String(c.empId) !== String(only.id)); } else { S.pending = []; S.check = []; }
+  renderHRModal();
   try {
     const map = shiftsMapGet(), byId = new Map(), toPortal = new Map();
-    Object.keys(map).forEach(pt => (map[pt] || []).forEach(x => { byId.set(x.id, x.name); (toPortal.get(x.id) || toPortal.set(x.id, new Set()).get(x.id)).add(pt); }));
-    if (!byId.size) throw new Error("No Shifts team is linked yet — link teams in “Team connections” first.");
+    Object.keys(map).filter(pt => !only || pt === displayTeam(only)).forEach(pt => (map[pt] || []).forEach(x => { byId.set(x.id, x.name); (toPortal.get(x.id) || toPortal.set(x.id, new Set()).get(x.id)).add(pt); }));
+    if (!byId.size) throw new Error(only ? "This person's team is not linked to a Shifts team yet (see Team connections)." : "No Shifts team is linked yet — link teams in “Team connections” first.");
     const year = new Date().getFullYear(), lo = Date.parse(`${year}-01-01T00:00:00Z`) - SH_TZ_MIN * 60000, hi = Date.parse(`${year + 1}-01-01T00:00:00Z`) - SH_TZ_MIN * 60000;
     const fLo = new Date(lo).toISOString(), fHi = new Date(hi).toISOString();
     const offs = [], reqs = [], reasonName = new Map(); let i = 0;
@@ -19369,11 +19372,19 @@ async function shiftsLeaveSync() {
         if (c.capped) S.fails.push(tname + ": time-off list was capped — some entries may be missing");
       } catch (e) { S.fails.push(tname + ": " + e.message); }
     }
-    const ids = [...new Set(offs.map(x => x.userId).filter(Boolean))], users = new Map();
-    S.msg = `Matching ${ids.length} people…`; renderHRModal();
-    for (let k = 0; k < ids.length; k += 6) await Promise.all(ids.slice(k, k + 6).map(async id => { try { users.set(id, await shiftsGet(`/users/${id}?$select=id,displayName,mail,userPrincipalName`, SH_USER_SCOPES)); } catch (e) { users.set(id, { err: e.message }); } }));
+    const users = new Map(); let onlyUid = null;
+    if (only) { // one person: find just their Shifts user id (no need to look up everyone)
+      S.msg = `Finding ${only.name} in Microsoft 365…`; renderHRModal();
+      for (const em of empEmails(only)) { try { const u = await shiftsGet(`/users/${encodeURIComponent(em)}?$select=id`, SH_USER_SCOPES); if (u && u.id) { onlyUid = u.id; break; } } catch (e) { /* try the next address */ } }
+      if (!onlyUid) throw new Error(only.name + " was not found in Microsoft 365 by e-mail.");
+      for (let k = offs.length - 1; k >= 0; k--) if (offs[k].userId !== onlyUid) offs.splice(k, 1);
+    } else {
+      const ids = [...new Set(offs.map(x => x.userId).filter(Boolean))];
+      S.msg = `Matching ${ids.length} people…`; renderHRModal();
+      for (let k = 0; k < ids.length; k += 6) await Promise.all(ids.slice(k, k + 6).map(async id => { try { users.set(id, await shiftsGet(`/users/${id}?$select=id,displayName,mail,userPrincipalName`, SH_USER_SCOPES)); } catch (e) { users.set(id, { err: e.message }); } }));
+    }
     const everyone = activeStaff().concat(employees.filter(e => e.status === "Resigned"));
-    const empOf = id => { const u = users.get(id); if (!u || u.err) return null; const em = [u.mail, u.userPrincipalName].filter(Boolean).map(x => x.toLowerCase()); return everyone.find(e => empEmails(e).some(x => em.includes(x))) || null; };
+    const empOf = only ? (id => id === onlyUid ? only : null) : id => { const u = users.get(id); if (!u || u.err) return null; const em = [u.mail, u.userPrincipalName].filter(Boolean).map(x => x.toLowerCase()); return everyone.find(e => empEmails(e).some(x => em.includes(x))) || null; };
     const seen = new Set(), todo = [], res = { created: 0, skipped: 0, people: new Set(), unmatched: 0 }, covCache = new Map();
     offs.forEach(o => {
       const e = empOf(o.userId); if (!e) { res.unmatched++; return; }
@@ -19389,7 +19400,7 @@ async function shiftsLeaveSync() {
         const works = sched ? !!schedWindow(sched, d) : (ymdDow(d) >= 1 && ymdDow(d) <= 5);
         const key = e.id + "|" + d; if (!works || seen.has(key)) continue; seen.add(key);
         if (cov.has(d)) { res.skipped++; continue; }
-        if (type === "CHECK") { S.check.push({ empName: e.name, date: d, name }); continue; }
+        if (type === "CHECK") { S.check.push({ empId: e.id, empName: e.name, date: d, name }); continue; }
         if (type === "PENDING") { S.pending.push({ empId: e.id, empName: e.name, date: d, name, memo }); continue; }
         todo.push({ e, d, type, name, memo });
       }
@@ -19399,6 +19410,9 @@ async function shiftsLeaveSync() {
       try { await shLeaveCreateRow(t.e.id, t.e.name, t.d, t.type, t.name, t.memo); res.created++; res.people.add(t.e.id); } catch (e) { S.fails.push(t.e.name + " " + t.d + ": " + e.message); }
     }
     S.pending.sort((x, y) => x.date.localeCompare(y.date)); res.people = res.people.size; S.result = res; S.msg = "";
+    if (only && !S.fails.length && !S.pending.some(p => String(p.empId) === String(only.id)) && !S.check.some(c => String(c.empId) === String(only.id))) { // nothing to decide: go straight back to the profile
+      S.busy = false; shLeaveClose(); toast(res.created ? `${only.name}: ${res.created} new leave day${res.created === 1 ? "" : "s"} recorded ✓` : `${only.name}: already up to date ✓`, "success"); return;
+    }
   } catch (e) { S.fails.push(e.message); S.msg = ""; }
   S.busy = false; renderHRModal();
 }
@@ -19420,7 +19434,7 @@ function renderLeaveSync(box) {
   const S = shLeave, r = S.result;
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
-      <div><h3 class="u-mb-2">Leave from Shifts</h3><div class="u-small">Reads this year's approved time off from the linked Shifts teams and records it in HR Leave Usage, so credits and the profile history update. Days already recorded are skipped.</div></div>
+      <div><h3 class="u-mb-2">Leave from Shifts${S.only ? " — " + escapeHtml(S.only) : ""}</h3><div class="u-small">Reads this year's approved time off from the linked Shifts teams and records it in HR Leave Usage, so credits and the profile history update. Days already recorded are skipped.</div></div>
       <button class="btn btn-secondary u-pad-4-10" onclick="shLeaveClose()">✕</button>
     </div>
     ${S.busy ? `<div class="u-small" style="padding:10px 0;">${escapeHtml(S.msg || "Working…")}</div>` : ""}
