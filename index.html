@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-100";
+const BUILD_ID = "2026-12-11-101";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -3424,6 +3424,7 @@ function closeHRModal() {
   hrDetail = null;
   // Case states may have changed inside the modal — refresh the Requests badge/page.
   try { renderTabs(); if (activeTab === "__REQUESTS__" || activeTab === "__MYTASKS__") renderContent(); } catch (e) { /* not ready yet */ }
+  try { refreshAttCheck(); } catch (e) { /* not ready yet */ }
 }
 
 function openFormerEmployeesList() {
@@ -15618,6 +15619,7 @@ function renderHRModal() {
   if (hrView.mode === "attAdjForm") { renderAttAdjForm(box); return; }
   if (hrView.mode === "adjLog") { renderAdjLog(box); return; }
   if (hrView.mode === "leaveSync") { renderLeaveSync(box); return; }
+  if (hrView.mode === "hrTodo") { renderHrTodo(box); return; }
   if (hrView.mode === "ecForm") { renderEmergencyContactForm(box); return; }
   if (hrView.mode === "holidays") { renderHolidayManager(box); return; }
   if (hrView.mode === "holidayForm") { renderHolidayForm(box); return; }
@@ -16235,11 +16237,11 @@ function renderEmployeeDetailHtml(emp, detail, selfView) {
       ${(usageThisYear.length || canAccessHR) ? (() => {
         const over = shLeaveOverflow(usageThisYear, leaveSt), canMemo = canAccessHR || selfView, todayY = toLocalYMD(new Date()), open = leaveHistOpen.has(String(emp.id));
         const upcoming = usageThisYear.filter(u => dateOnly(u.date) > todayY).length;
-        const pend = canAccessHR ? shLeave.pending.map((p, i) => ({ p, i })).filter(x => String(x.p.empId) === String(emp.id)) : [];
+        const pend = canAccessHR ? shLeaveTodo().filter(x => String(x.empId) === String(emp.id)) : [];
         return `
         <div style="margin-top:12px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><div onclick="toggleLeaveHist('${escapeAttr(emp.id)}')" style="font-size:11px; color:var(--text2); cursor:pointer; user-select:none;" title="${open ? "Hide" : "Show"} the list">${open ? "▾" : "▸"} ${new Date().getFullYear()} leave history <span style="color:var(--text3);">· ${usageThisYear.length} day${usageThisYear.length === 1 ? "" : "s"}${upcoming ? `, ${upcoming} upcoming` : ""}</span></div>${canAccessHR && leaveUsageListId ? `<span onclick="shiftsLeaveSync('${escapeAttr(emp.id)}')" title="Read this person's leave from Shifts and record it here" style="font-size:11px; color:var(--accent); cursor:pointer;">Sync this person from Shifts</span>` : ""}</div>
-          ${pend.map(({ p, i }) => `<div style="padding:5px 0; border-top:1px solid var(--border); font-size:12px;"><span style="color:var(--text2);">${escapeHtml(p.date)}</span> · ${escapeHtml(p.name)} <span style="color:var(--yellow);">· HR decision needed</span>${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:4px;">${shLeaveDecideButtons(i)}</div></div>`).join("")}
+          ${pend.map(p => `<div style="padding:5px 0; border-top:1px solid var(--border); font-size:12px;"><span style="color:var(--text2);">${escapeHtml(p.date)}</span> · ${escapeHtml(p.name)} <span style="color:var(--yellow);">· HR decision needed</span>${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:4px;">${shLeaveDecideButtons(p.key)}</div></div>`).join("")}
           ${open ? usageThisYear.map(u => { const sh = shLeaveParse(u.notes), noteTxt = sh ? (sh.reason + (canMemo && sh.memo ? " — " + sh.memo : "")) : (u.notes || ""); return `
             <div style="display:flex; align-items:center; gap:8px; padding:5px 0; border-top:1px solid var(--border); font-size:12px;">
               ${usageTypeBadge(u.type)}
@@ -18519,6 +18521,7 @@ function renderAttendance(box) {
       <span style="font-size:11.5px; font-weight:700; padding:2px 9px; border-radius:999px; ${closed ? "color:var(--green); border:1px solid var(--green);" : "color:var(--yellow); border:1px solid var(--yellow);"}">${closed ? "✓ Closed" + (closed.by ? " by " + escapeHtml(closed.by) : "") : "Open"}</span>
       <input id="attQ" type="search" placeholder="Search name or team…" value="${escapeAttr(attState.q || "")}" oninput="attSearch(this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:190px;" />
       <button class="btn btn-primary btn-sm" onclick="openAttRecord('${sel ? escapeAttr(sel.e.id) : ""}')">+ Record attendance</button>
+      ${(canAccessHR || isPermissionAdmin) && attAdjListId ? (() => { const n = hrTodoData().total; return `<button class="btn btn-secondary btn-sm" onclick="openHrTodo('attendance')" title="Things waiting for an HR decision" style="${n ? "border-color:var(--yellow); color:var(--yellow);" : ""}">To do${n ? ` <b>${n}</b>` : ""}</button>`; })() : ""}
       ${(canAccessHR || isPermissionAdmin) && leaveUsageListId ? `<button class="btn btn-secondary btn-sm" onclick="shiftsLeaveSync()" title="Record this year's leave from Shifts into HR Leave Usage (credits and profile history)">Sync leave</button>` : ""}
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openAdjLog()" title="Review time-adjustment and offset requests for a month">Adjustments</button>` : ""}
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openShiftsTest()" title="Check that the Shifts app data can be read (setup test)">Shifts test</button>` : ""}
@@ -18961,6 +18964,7 @@ async function loadAttAdjust() {
   catch (e) { console.warn("Could not load HR Attendance Adjustments:", e); }
   refreshAttCheck();
 }
+function adjIsReq(a) { return a.type === "Adjustment" || a.type === "Offset"; }
 function adjDateLabel(ymd) { try { return new Date(ymd + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }); } catch (e) { return ymd; } }
 // Manager-level people (their own requests go to the HOC): SPM / PM / APM, QA Lead, or the team's report owner.
 function adjIsManagerLevel(e) {
@@ -19179,13 +19183,14 @@ async function adjCancel(id) {
   refreshAttCheck();
 }
 function attCheckInnerHtml() {
-  const me = myEmployeeRecord(); if (!me || !attAdjListId) return "";
+  if (!attAdjListId) return "";
+  const hrCard = hrTodoCardHtml(), me = myEmployeeRecord(); if (!me) return hrCard;
   const pend = attCheckPending(), c = attCheck;
-  const mine = attAdj.filter(a => a.type !== "Confirm" && a.empId === String(me.id) && a.date.slice(0, 7) === toLocalYMD(new Date()).slice(0, 7) && a.status !== "Cancelled").sort((a, b) => b.date.localeCompare(a.date));
-  const toReview = attAdj.filter(a => a.type !== "Confirm" && adjCanDecide(a)).sort((a, b) => a.date.localeCompare(b.date));
+  const mine = attAdj.filter(a => adjIsReq(a) && a.empId === String(me.id) && a.date.slice(0, 7) === toLocalYMD(new Date()).slice(0, 7) && a.status !== "Cancelled").sort((a, b) => b.date.localeCompare(a.date));
+  const toReview = attAdj.filter(a => adjIsReq(a) && adjCanDecide(a)).sort((a, b) => a.date.localeCompare(b.date));
   const kindStyle = k => k === "absent" ? "color:var(--red, #ef4444);" : "color:var(--yellow);";
   const btn = "font-size:12px;";
-  let h = "";
+  let h = hrCard;
   if (attCheckEnabled() && c.state === "loading") h += `<div class="u-small" style="padding:6px 2px;">Checking your attendance in Shifts…</div>`;
   if (attCheckEnabled() && c.state === "error") h += `<div class="u-small" style="padding:6px 2px;">Attendance check couldn't read your Shifts data (${escapeHtml(c.msg)}).</div>`;
   if (attCheckEnabled() && c.state === "nodata") h += `<div class="u-small" style="padding:6px 2px;">Attendance check: no clock-in records found for you this month, so there is nothing to check.</div>`;
@@ -19252,7 +19257,7 @@ function adjLogRow(a) {
 }
 function adjLogRows() {
   const st = adjLogState;
-  return attAdj.filter(a => a.date && a.date.slice(0, 7) === st.month && (a.type !== "Confirm" || st.confirms)).map(adjLogRow)
+  return attAdj.filter(a => a.date && a.date.slice(0, 7) === st.month && (adjIsReq(a) || (st.confirms && a.type === "Confirm"))).map(adjLogRow)
     .filter(r => (!st.type || r.type === st.type) && (!st.status || r.status === st.status) && (!st.team || r.team === st.team) && (!st.reason || r.reason === st.reason))
     .sort((x, y) => x.date.localeCompare(y.date) || x.name.localeCompare(y.name));
 }
@@ -19266,7 +19271,7 @@ function adjLogExport() {
 }
 function renderAdjLog(box) {
   box.style.width = "min(1100px, 96vw)";
-  const st = adjLogState, all = attAdj.filter(a => a.date), thisMonth = all.filter(a => a.date.slice(0, 7) === st.month && a.type !== "Confirm");
+  const st = adjLogState, all = attAdj.filter(a => a.date), thisMonth = all.filter(a => a.date.slice(0, 7) === st.month && adjIsReq(a));
   const nowM = toLocalYMD(new Date()).slice(0, 7), back = Array.from({ length: 12 }, (_, i) => { const d = new Date(Number(nowM.slice(0, 4)), Number(nowM.slice(5, 7)) - 1 - i, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); });
   const months = [...new Set([...all.map(a => a.date.slice(0, 7)), ...back, st.month])].sort().reverse();
   const rows = adjLogRows(), cnt = k => thisMonth.filter(a => a.status === k).length;
@@ -19410,24 +19415,87 @@ async function shiftsLeaveSync(onlyId) {
       const t = todo[k]; S.msg = `Saving ${k + 1}/${todo.length}…`; renderHRModal();
       try { await shLeaveCreateRow(t.e.id, t.e.name, t.d, t.type, t.name, t.memo); res.created++; res.people.add(t.e.id); } catch (e) { S.fails.push(t.e.name + " " + t.d + ": " + e.message); }
     }
+    S.msg = "Saving to-do items…"; renderHRModal(); await shLeaveSaveTodo(only);
     S.pending.sort((x, y) => x.date.localeCompare(y.date)); res.people = res.people.size; S.result = res; S.msg = "";
-    if (only && !S.fails.length && !S.pending.some(p => String(p.empId) === String(only.id)) && !S.check.some(c => String(c.empId) === String(only.id))) { // nothing to decide: go straight back to the profile
+    if (only && !S.fails.length && !shLeaveTodo().some(p => String(p.empId) === String(only.id)) && !S.check.some(c => String(c.empId) === String(only.id))) { // nothing to decide: go straight back to the profile
       S.busy = false; shLeaveClose(); toast(res.created ? `${only.name}: ${res.created} new leave day${res.created === 1 ? "" : "s"} recorded ✓` : `${only.name}: already up to date ✓`, "success"); return;
     }
   } catch (e) { S.fails.push(e.message); S.msg = ""; }
   S.busy = false; renderHRModal();
 }
-async function shLeaveDecide(i, type) {
-  const p = shLeave.pending[i]; if (!p) return;
-  try { await shLeaveCreateRow(p.empId, p.empName, p.date, type, p.name, p.memo); shLeave.pending.splice(i, 1); toast("Saved ✓", "success"); }
-  catch (e) { toast("Could not save: " + e.message, "error"); }
+const SHL_DECISION_LABEL = { Vacation: "Deduct Vacation", Special: "No deduction", WithoutPay: "W/O Pay" };
+// Emergency Leave days waiting for HR: saved in the adjustments list (so they survive a refresh), plus any that could not be saved (kept in memory).
+function shLeaveTodo() {
+  const saved = attAdj.filter(a => a.type === "LeaveDecision" && a.status === "Pending").map(a => ({ key: a.itemId, itemId: a.itemId, empId: a.empId, empName: a.empName, date: a.date, name: a.detected || "Emergency Leave", memo: a.note || "" }));
+  return saved.concat(shLeave.pending.map((p, i) => ({ key: "m" + i, itemId: null, empId: p.empId, empName: p.empName, date: p.date, name: p.name, memo: p.memo }))).sort((x, y) => x.date.localeCompare(y.date));
+}
+async function shLeaveDecide(key, type) {
+  const p = shLeaveTodo().find(x => x.key === key); if (!p) return;
+  try {
+    await shLeaveCreateRow(p.empId, p.empName, p.date, type, p.name, p.memo);
+    if (p.itemId) {
+      const a = attAdj.find(x => x.itemId === p.itemId), me = myEmployeeRecord();
+      const f = { Status: "Decided", Reason: SHL_DECISION_LABEL[type] || type, DecidedById: me ? String(me.id) : "", DecidedByName: me ? me.name : (currentAccount && currentAccount.name) || "", DecidedAt: new Date().toISOString() };
+      await adjPatch(a, f); a.status = "Decided"; a.reason = f.Reason; a.decidedBy = f.DecidedByName; a.decidedAt = f.DecidedAt;
+    } else shLeave.pending.splice(Number(key.slice(1)), 1);
+    toast("Saved ✓", "success");
+  } catch (e) { toast("Could not save: " + e.message, "error"); }
   renderHRModal();
 }
+// Persist this sync's open items (Emergency decisions, unrecognized names) and close the unrecognized ones that no longer apply.
+async function shLeaveSaveTodo(only) {
+  if (!attAdjListId) return;
+  const S = shLeave, now = new Date().toISOString(), empRec = id => employees.find(e => String(e.id) === String(id)) || {};
+  const have = new Set(attAdj.filter(a => a.type === "LeaveDecision").map(a => a.empId + "|" + a.date));
+  const keep = [];
+  for (const p of S.pending) {
+    if (have.has(String(p.empId) + "|" + p.date)) continue;
+    try { const e = empRec(p.empId); await adjCreate({ Title: `${p.empId}|${p.date}|emergency|decision`, Type: "LeaveDecision", EmployeeId: String(p.empId), EmployeeName: p.empName, Team: displayTeam(e) || "", Cluster: e.cluster || "", WorkDate: p.date, Kind: "emergency", Detected: p.name, Note: p.memo || "", Status: "Pending", RequestedAt: now }); }
+    catch (err) { keep.push(p); S.fails.push("Could not save the decision item for " + p.empName + " " + p.date + ": " + err.message); }
+  }
+  S.pending = keep;
+  const ck = c => String(c.empId) + "|" + c.date + "|" + c.name, now2 = new Set(S.check.map(ck));
+  const open = attAdj.filter(a => a.type === "LeaveCheck" && a.status === "Pending" && (!only || String(a.empId) === String(only.id)));
+  const had = new Set(open.map(a => a.empId + "|" + a.date + "|" + a.detected));
+  for (const c of S.check) { if (had.has(ck(c))) continue; try { const e = empRec(c.empId); await adjCreate({ Title: `${c.empId}|${c.date}|check`, Type: "LeaveCheck", EmployeeId: String(c.empId), EmployeeName: c.empName, Team: displayTeam(e) || "", Cluster: e.cluster || "", WorkDate: c.date, Kind: "check", Detected: c.name, Status: "Pending", RequestedAt: now }); } catch (err) { S.fails.push("Could not save the check item for " + c.empName + ": " + err.message); } }
+  for (const a of open) { if (now2.has(a.empId + "|" + a.date + "|" + a.detected)) continue; try { await adjPatch(a, { Status: "Resolved", DecidedAt: now }); a.status = "Resolved"; } catch (err) { /* stays open; next sync retries */ } }
+}
+function hrTodoData() {
+  const stale = attAdj.filter(a => adjIsReq(a) && a.status === "Pending" && a.requestedAt && Date.now() - Date.parse(a.requestedAt) > 3 * 864e5);
+  const emerg = shLeaveTodo(), check = attAdj.filter(a => a.type === "LeaveCheck" && a.status === "Pending");
+  return { stale, emerg, check, total: stale.length + emerg.length + check.length };
+}
+let hrTodoFrom = "attendance";
+function openHrTodo(from) {
+  if (!(canAccessHR || isPermissionAdmin)) return;
+  hrTodoFrom = from || "attendance"; hrView = { mode: "hrTodo" }; document.getElementById("hrModal").classList.add("open"); renderHRModal();
+}
+function hrTodoClose() { if (hrTodoFrom === "home") closeHRModal(); else { hrView = { mode: "attendance" }; renderHRModal(); } }
+function hrTodoReview(ym) { adjLogState.status = "Pending"; adjLogState.type = ""; adjLogState.team = ""; adjLogState.reason = ""; adjLogState.month = ym; hrView = { mode: "adjLog" }; renderHRModal(); }
+function hrTodoCardHtml() {
+  if (!(canAccessHR || isPermissionAdmin) || !attAdjListId) return "";
+  const t = hrTodoData(); if (!t.total) return "";
+  const row = (n, text) => n ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:13px; padding:7px 0; border-top:1px solid var(--border);"><span><b>${n}</b> ${text}</span><button class="btn btn-primary btn-sm" style="font-size:12px;" onclick="openHrTodo('home')">Open</button></div>` : "";
+  return `<div class="welcome-card" style="border-color:var(--yellow);"><div class="welcome-card-header"><h2>HR to do</h2><span class="u-small">${t.total}</span></div>${row(t.emerg.length, "Emergency Leave day" + (t.emerg.length === 1 ? "" : "s") + " to decide")}${row(t.check.length, "leave with an unrecognized reason name")}${row(t.stale.length, "adjustment request" + (t.stale.length === 1 ? "" : "s") + " waiting over 3 days")}</div>`;
+}
+function renderHrTodo(box) {
+  box.style.width = "min(760px, 96vw)";
+  const t = hrTodoData(), sec = (title, n) => `<div style="font-weight:600; margin:14px 0 4px;">${title} <span class="u-small" style="font-weight:400;">· ${n}</span></div>`;
+  const dayAgo = iso => { const d = Math.floor((Date.now() - Date.parse(iso)) / 864e5); return isNaN(d) ? "" : d + " days"; };
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start;"><div><h3 class="u-mb-2">HR to do · ${t.total}</h3><div class="u-small">Items from Shifts leave sync and from adjustment requests that need an HR action.</div></div><button class="btn btn-secondary u-pad-4-10" onclick="hrTodoClose()">✕</button></div>
+    ${t.total ? "" : `<div class="u-small" style="padding:16px 0;">Nothing waiting. New Emergency Leave and unrecognized reason names appear here after you run “Sync leave”.</div>`}
+    ${t.emerg.length ? sec("Emergency Leave: decide how to count", t.emerg.length) + t.emerg.map(p => `<div style="padding:8px 0; border-top:1px solid var(--border); font-size:12.5px;"><b>${escapeHtml(p.empName)}</b> · ${escapeHtml(p.date)}${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:5px;">${shLeaveDecideButtons(p.key)}</div></div>`).join("") : ""}
+    ${t.check.length ? sec("Unrecognized leave reason", t.check.length) + `<div class="u-small">Rename the reason in Shifts to a standard name (SETUP_SHIFTS_TERMS.md), then run Sync leave again. It clears automatically.</div>` + t.check.map(a => `<div style="padding:7px 0; border-top:1px solid var(--border); font-size:12.5px; display:flex; justify-content:space-between; gap:10px; align-items:center;"><span><b>${escapeHtml(a.empName)}</b> · ${escapeHtml(a.date)} · “${escapeHtml(a.detected)}”</span><button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="openEmployeeDetail('${escapeAttr(a.empId)}')">Open profile</button></div>`).join("") : ""}
+    ${t.stale.length ? sec("Adjustment requests waiting over 3 days", t.stale.length) + t.stale.map(a => `<div style="padding:7px 0; border-top:1px solid var(--border); font-size:12.5px; display:flex; justify-content:space-between; gap:10px; align-items:center;"><span><b>${escapeHtml(a.empName)}</b> · ${escapeHtml(adjDateLabel(a.date))} · ${escapeHtml(a.type === "Offset" ? "Offset" : a.kind === "absent" ? "Absent" : "Late")} <span class="u-small">· waiting for ${escapeHtml(adjStepLabel(a))}, ${escapeHtml(dayAgo(a.requestedAt))}</span></span><button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="hrTodoReview('${escapeAttr(a.date.slice(0, 7))}')">Review</button></div>`).join("") : ""}
+    <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="hrTodoClose()">Close</button></div>`;
+}
+
 let leaveHistOpen = new Set();
 function toggleLeaveHist(empId) { const k = String(empId); if (leaveHistOpen.has(k)) leaveHistOpen.delete(k); else leaveHistOpen.add(k); renderHRModal(); }
 function shLeaveClose() { hrView = shLeave.back || { mode: "attendance" }; shLeave.back = null; renderHRModal(); }
-function shLeaveDecideButtons(i) {
-  const b = (label, type, title) => `<button class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px;" title="${title}" onclick="shLeaveDecide(${i}, '${type}')">${label}</button>`;
+function shLeaveDecideButtons(key) {
+  const b = (label, type, title) => `<button class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px;" title="${title}" onclick="shLeaveDecide('${escapeAttr(key)}', '${type}')">${label}</button>`;
   return `<span style="display:inline-flex; gap:5px; flex-wrap:wrap;">${b("Deduct Vacation", "Vacation", "Counts against Vacation credits")}${b("No deduction", "Special", "Recorded, credits unchanged")}${b("W/O Pay", "WithoutPay", "Unpaid day")}</span>`;
 }
 function renderLeaveSync(box) {
@@ -19440,8 +19508,8 @@ function renderLeaveSync(box) {
     </div>
     ${S.busy ? `<div class="u-small" style="padding:10px 0;">${escapeHtml(S.msg || "Working…")}</div>` : ""}
     ${r ? `<div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0;">
-      ${[["New days saved", r.created], ["People", r.people], ["Already recorded", r.skipped], ["Need HR decision", S.pending.length], ["Unrecognized", S.check.length]].map(([l, n]) => `<div style="background:var(--surface2); border-radius:8px; padding:8px 12px; min-width:96px;"><div class="u-small">${l}</div><div style="font-size:20px; font-weight:700;">${n}</div></div>`).join("")}</div>` : ""}
-    ${S.pending.length ? `<div style="margin-top:8px; font-weight:600; color:var(--yellow);">Emergency Leave: HR decision needed</div><div style="max-height:30vh; overflow:auto;">${S.pending.map((p, i) => `<div style="padding:7px 0; border-top:1px solid var(--border); font-size:12.5px;"><b>${escapeHtml(p.empName)}</b> · ${escapeHtml(p.date)}${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:4px;">${shLeaveDecideButtons(i)}</div></div>`).join("")}</div>` : ""}
+      ${[["New days saved", r.created], ["People", r.people], ["Already recorded", r.skipped], ["Need HR decision", shLeaveTodo().length], ["Unrecognized", S.check.length]].map(([l, n]) => `<div style="background:var(--surface2); border-radius:8px; padding:8px 12px; min-width:96px;"><div class="u-small">${l}</div><div style="font-size:20px; font-weight:700;">${n}</div></div>`).join("")}</div>` : ""}
+    ${shLeaveTodo().length ? `<div style="margin-top:8px; font-weight:600; color:var(--yellow);">Emergency Leave: HR decision needed</div><div style="max-height:30vh; overflow:auto;">${shLeaveTodo().map(p => `<div style="padding:7px 0; border-top:1px solid var(--border); font-size:12.5px;"><b>${escapeHtml(p.empName)}</b> · ${escapeHtml(p.date)}${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:4px;">${shLeaveDecideButtons(p.key)}</div></div>`).join("")}</div>` : ""}
     ${S.check.length ? `<div style="margin-top:10px; font-weight:600; color:var(--yellow);">Unrecognized reason names (not recorded)</div><div class="u-small">Rename them in Shifts to a standard name (see SETUP_SHIFTS_TERMS.md), then sync again.</div>${S.check.slice(0, 30).map(c => `<div style="font-size:12.5px; padding:3px 0;">${escapeHtml(c.empName)} · ${escapeHtml(c.date)} · “${escapeHtml(c.name)}”</div>`).join("")}${S.check.length > 30 ? `<div class="u-small">…and ${S.check.length - 30} more</div>` : ""}` : ""}
     ${S.fails.length ? `<div style="margin-top:10px; font-size:12px; color:var(--text2);"><b>Could not read / save:</b> ${escapeHtml(S.fails.join(" ; "))}</div>` : ""}
     <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="shLeaveClose()">Close</button></div>`;
