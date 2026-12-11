@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-105";
+const BUILD_ID = "2026-12-11-106";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -16202,7 +16202,7 @@ function renderEmployeeDetailHtml(emp, detail, selfView) {
     <div style="display:flex; justify-content:space-between; align-items:flex-start;">
       ${selfView
         ? `<div style="font-size:12px; color:var(--accent);">My Profile</div>`
-        : `<div style="font-size:12px; color:var(--text2); cursor:pointer;" onclick="openTeamRoster('${escapeAttr(displayTeam(emp))}', '${escapeAttr(displayCluster(emp))}')">&larr; ${escapeHtml(displayTeam(emp))}</div>`}
+        : `<div style="font-size:12px; color:var(--text2); cursor:pointer;" onclick="openTeamRoster('${jsAttrEscape(displayTeam(emp))}', '${jsAttrEscape(displayCluster(emp))}')">&larr; ${escapeHtml(displayTeam(emp))}</div>`}
       <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
     </div>
 
