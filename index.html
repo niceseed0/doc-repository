@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-102";
+const BUILD_ID = "2026-12-11-103";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19466,7 +19466,7 @@ function hrTodoData() {
   const emerg = shLeaveTodo(), check = attAdj.filter(a => a.type === "LeaveCheck" && a.status === "Pending");
   return { stale, emerg, check, total: stale.length + emerg.length + new Set(check.map(x => x.detected)).size };
 }
-const SHL_MAP_CHOICES = [["Vacation", "Vacation Leave (deducts Vacation)"], ["Sick", "Sick Leave (deducts Sick)"], ["Birthday", "Birthday Leave"], ["Special", "Special leave (no deduction)"], ["WithoutPay", "Leave Without Pay"], ["PENDING", "Emergency (HR decides each day)"], ["SKIP", "Not leave (ignore)"]];
+const SHL_MAP_CHOICES = [["Vacation", "Vacation Leave (deducts Vacation)"], ["Sick", "Sick Leave (deducts Sick)"], ["Birthday", "Birthday Leave"], ["Special", "Special / Offset day (no deduction)"], ["WithoutPay", "Leave Without Pay"], ["PENDING", "Emergency (HR decides each day)"], ["SKIP", "Holiday / rest day / not leave (no credit used)"]];
 let hrTodoMapChoice = {}, hrTodoMapBusy = false;
 function hrTodoMapPick(enc, v) { hrTodoMapChoice[enc] = v; }
 async function hrTodoMapApply(enc) {
