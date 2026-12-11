@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-104";
+const BUILD_ID = "2026-12-11-105";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19356,7 +19356,7 @@ async function shiftsLeaveSync(onlyId) {
   const S = shLeave; if (S.busy) return;
   if (!hrView || hrView.mode !== "leaveSync") S.back = hrView;
   hrView = { mode: "leaveSync" }; document.getElementById("hrModal").classList.add("open");
-  S.busy = true; S.result = null; S.fails = []; S.msg = "Listing teams…"; S.only = only ? only.name : "";
+  S.busy = true; S.result = null; S.fails = []; S.msg = "Listing teams…"; S.only = only ? only.name : ""; S.onlyId = only ? String(only.id) : "";
   if (only) { S.pending = S.pending.filter(p => String(p.empId) !== String(only.id)); S.check = S.check.filter(c => String(c.empId) !== String(only.id)); } else { S.pending = []; S.check = []; }
   renderHRModal();
   try {
@@ -19537,7 +19537,8 @@ function shLeaveDecideButtons(key) {
 }
 function renderLeaveSync(box) {
   box.style.width = "min(760px, 96vw)";
-  const S = shLeave, r = S.result;
+  const S = shLeave, r = S.result, mine = x => !S.onlyId || String(x.empId) === S.onlyId;
+  const todo = shLeaveTodo().filter(mine), chk = S.check.filter(mine);
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
       <div><h3 class="u-mb-2">Leave from Shifts${S.only ? " — " + escapeHtml(S.only) : ""}</h3><div class="u-small">Reads this year's approved time off from the linked Shifts teams and records it in HR Leave Usage, so credits and the profile history update. Days already recorded are skipped.</div></div>
@@ -19545,9 +19546,9 @@ function renderLeaveSync(box) {
     </div>
     ${S.busy ? `<div class="u-small" style="padding:10px 0;">${escapeHtml(S.msg || "Working…")}</div>` : ""}
     ${r ? `<div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0;">
-      ${[["New days saved", r.created], ["People", r.people], ["Already recorded", r.skipped], ["Need HR decision", shLeaveTodo().length], ["Unrecognized", S.check.length]].map(([l, n]) => `<div style="background:var(--surface2); border-radius:8px; padding:8px 12px; min-width:96px;"><div class="u-small">${l}</div><div style="font-size:20px; font-weight:700;">${n}</div></div>`).join("")}</div>` : ""}
-    ${shLeaveTodo().length ? `<div style="margin-top:8px; font-weight:600; color:var(--yellow);">Emergency Leave: HR decision needed</div><div style="max-height:30vh; overflow:auto;">${shLeaveTodo().map(p => `<div style="padding:7px 0; border-top:1px solid var(--border); font-size:12.5px;"><b>${escapeHtml(p.empName)}</b> · ${escapeHtml(p.date)}${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:4px;">${shLeaveDecideButtons(p.key)}</div></div>`).join("")}</div>` : ""}
-    ${S.check.length ? `<div style="margin-top:10px; font-weight:600; color:var(--yellow);">Unrecognized reason names (not recorded)</div><div class="u-small">Rename them in Shifts to a standard name (see SETUP_SHIFTS_TERMS.md), then sync again.</div>${S.check.slice(0, 30).map(c => `<div style="font-size:12.5px; padding:3px 0;">${escapeHtml(c.empName)} · ${escapeHtml(c.date)} · “${escapeHtml(c.name)}”</div>`).join("")}${S.check.length > 30 ? `<div class="u-small">…and ${S.check.length - 30} more</div>` : ""}` : ""}
+      ${[["New days saved", r.created], ["People", r.people], ["Already recorded", r.skipped], ["Need HR decision", todo.length], ["Unrecognized", chk.length]].map(([l, n]) => `<div style="background:var(--surface2); border-radius:8px; padding:8px 12px; min-width:96px;"><div class="u-small">${l}</div><div style="font-size:20px; font-weight:700;">${n}</div></div>`).join("")}</div>` : ""}
+    ${todo.length ? `<div style="margin-top:8px; font-weight:600; color:var(--yellow);">Emergency Leave: HR decision needed</div><div style="max-height:30vh; overflow:auto;">${todo.map(p => `<div style="padding:7px 0; border-top:1px solid var(--border); font-size:12.5px;"><b>${escapeHtml(p.empName)}</b> · ${escapeHtml(p.date)}${p.memo ? ` <span class="u-small">— “${escapeHtml(p.memo)}”</span>` : ""}<div style="margin-top:4px;">${shLeaveDecideButtons(p.key)}</div></div>`).join("")}</div>` : ""}
+    ${chk.length ? `<div style="margin-top:10px; font-weight:600; color:var(--yellow);">Reason names to match (not recorded yet)</div><div class="u-small">Choose how to count these names in HR to do. Your choice is applied to these days right away and remembered. <button class="btn btn-primary btn-sm" style="font-size:11px; margin-left:6px;" onclick="openHrTodo('attendance')">Match names</button></div>${chk.slice(0, 30).map(c => `<div style="font-size:12.5px; padding:3px 0;">${escapeHtml(c.empName)} · ${escapeHtml(c.date)} · “${escapeHtml(c.name)}”</div>`).join("")}${chk.length > 30 ? `<div class="u-small">…and ${chk.length - 30} more</div>` : ""}` : ""}
     ${S.fails.length ? `<div style="margin-top:10px; font-size:12px; color:var(--text2);"><b>Could not read / save:</b> ${escapeHtml(S.fails.join(" ; "))}</div>` : ""}
     <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="shLeaveClose()">Close</button></div>`;
 }
