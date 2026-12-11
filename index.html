@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-112";
+const BUILD_ID = "2026-12-11-113";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18748,7 +18748,7 @@ async function shiftsLoadPreview() {
           shiftsGetAll(`/teams/${t.id}/schedule/timeOffRequests`, 150),
           shiftsGet(`/teams/${t.id}/schedule/timeOffReasons`).catch(() => ({ value: [] }))
         ]);
-        (rs.value || []).forEach(x => reasonName.set(x.id, x.displayName));
+        (rs.value || []).forEach(x => reasonName.set(t.id + "|" + x.id, x.displayName));
         a.items.forEach(x => { const sh = x.sharedShift; if (sh && sh.startDateTime && inWin(sh.startDateTime)) shifts.push({ team: t.displayName, tid: t.id, userId: x.userId, start: sh.startDateTime, end: sh.endDateTime || "", label: sh.displayName || sh.notes || "" }); });
         b.items.forEach(x => { if (x.clockInEvent && x.clockInEvent.dateTime && inWin(x.clockInEvent.dateTime)) cards.push({ team: t.displayName, tid: t.id, userId: x.userId, inAt: x.clockInEvent.dateTime, outAt: x.clockOutEvent && x.clockOutEvent.dateTime || "", state: x.state }); });
         c.items.forEach(x => { const o = x.sharedTimeOff; if (o && o.startDateTime && inWin(o.startDateTime)) offs.push({ team: t.displayName, tid: t.id, userId: x.userId, start: o.startDateTime, end: o.endDateTime, reasonId: o.timeOffReasonId, note: o.notes || "" }); });
@@ -18787,10 +18787,10 @@ async function shiftsLoadPreview() {
     });
     offs.forEach(o => {
       const r = slot(o.userId); if (!r) return; r.teams.add(o.team);
-      const cat = shCategory(reasonName.get(o.reasonId)), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
+      const cat = shCategory(reasonName.get(o.tid + "|" + o.reasonId)), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
       const rq = reqs.find(q => q.userId === o.userId && q.msg && shYmd(q.start) <= z && shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) >= a);
       const note = o.note || (rq ? rq.msg : "");
-      for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) if (d >= from && d <= to && !r.offMap.has(d)) r.offMap.set(d, { cat, reason: reasonName.get(o.reasonId) || "?", note }); // one entry per person per day, even if two Shifts teams list it
+      for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) if (d >= from && d <= to && !r.offMap.has(d)) r.offMap.set(d, { cat, reason: reasonName.get(o.tid + "|" + o.reasonId) || "?", note }); // one entry per person per day, even if two Shifts teams list it
     });
     first.forEach(({ c, shiftStart }) => {
       const r = slot(c.userId); if (!r) return;
@@ -18817,7 +18817,7 @@ async function shiftsLoadPreview() {
       else if (late !== null && late > Number(sp.grace || 0)) { r.late++; r.lateMin += late; }
       r.days.push({ ymd, sched, schedFrom, inAt: shHM(c.inAt), outAt: c.outAt ? shHM(c.outAt) : "", late, odd, team: c.team });
     });
-    reqs.filter(q => String(q.state).toLowerCase() === "pending").forEach(q => { const r = slot(q.userId); if (!r) return; r.teams.add(q.team); r.pending.push(shYmd(q.start) + (shYmd(q.end) !== shYmd(q.start) ? "→" + shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) : "") + " · " + (reasonName.get(q.reasonId) || "?")); });
+    reqs.filter(q => String(q.state).toLowerCase() === "pending").forEach(q => { const r = slot(q.userId); if (!r) return; r.teams.add(q.team); r.pending.push(shYmd(q.start) + (shYmd(q.end) !== shYmd(q.start) ? "→" + shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) : "") + " · " + (reasonName.get(q.tid + "|" + q.reasonId) || "?")); });
     restShifts.forEach(x => { const e = empOf(x.userId), r = e && per.get(e.id); if (!r) return; const d = shYmd(x.start); if (d >= from && d <= to && !r.offMap.has(d)) r.offMap.set(d, { cat: "rest", reason: "Rest Day (shift)" }); });
     per.forEach(r => { [...r.offMap.keys()].sort().forEach(d => { const x = r.offMap.get(d); r.off[x.cat]++; r.offList.push(d + " · " + x.reason); }); });
     allShifts.forEach(x => { const e = empOf(x.userId), r = e && per.get(e.id); if (!r) return; const ymd = shYmd(x.start); if (ymd >= from && ymd <= to) (r.shifts || (r.shifts = [])).push({ ymd, s: shHM(x.start), e: x.end ? shHM(x.end) : "", label: x.label, team: x.team, rest: isRestShift(x) }); });
@@ -19382,7 +19382,7 @@ async function shiftsLeaveSync(onlyId) {
           shiftsGetAll(`/teams/${tid}/schedule/timeOffRequests`, 400),
           shiftsGet(`/teams/${tid}/schedule/timeOffReasons`).catch(() => ({ value: [] }))
         ]);
-        (rs.value || []).forEach(x => reasonName.set(x.id, x.displayName));
+        (rs.value || []).forEach(x => reasonName.set(tid + "|" + x.id, x.displayName));
         c.items.forEach(x => { const o = x.sharedTimeOff, dn = (x.draftTimeOff && x.draftTimeOff.notes) || "", t = o && o.startDateTime ? Date.parse(o.startDateTime) : NaN; if (o && t >= lo && t < hi) offs.push({ tid, userId: x.userId, start: o.startDateTime, end: o.endDateTime, reasonId: o.timeOffReasonId, note: o.notes || dn }); });
         d.items.forEach(x => { if (x.senderMessage && x.startDateTime) reqs.push({ userId: x.senderUserId, start: x.startDateTime, end: x.endDateTime, msg: x.senderMessage }); });
         if (c.capped) S.fails.push(tname + ": time-off list was capped — some entries may be missing");
@@ -19405,7 +19405,7 @@ async function shiftsLeaveSync(onlyId) {
     offs.forEach(o => {
       const e = empOf(o.userId); if (!e) { res.unmatched++; return; }
       if (!(toPortal.get(o.tid) || new Set()).has(displayTeam(e))) return;
-      const name = reasonName.get(o.reasonId) || "?", type = shLeaveType(name), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
+      const name = reasonName.get(o.tid + "|" + o.reasonId) || "?", type = shLeaveType(name), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
       if (type === "SKIP") return;
       const rq = reqs.find(q => q.userId === o.userId && shYmd(q.start) <= z && shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) >= a), memo = o.note || (rq ? rq.msg : "");
       const sched = schedMap.get(String(e.id)) || null;
