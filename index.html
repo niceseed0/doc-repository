@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-137";
+const BUILD_ID = "2026-12-14-138";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -8781,16 +8781,18 @@ function renderQuarterlyFeedbackDetail(box) {
 // until manually deleted). A post whose EndDate has passed is actually deleted from SharePoint
 // the next time an editor's session loads the list (no server-side cron in this app).
 // ═══════════════════════════════════════════════════════════════════════════
-async function loadAnnouncementPosts() {
-  announcementPosts = [];
+let announcementLoadError = "";
+async function loadAnnouncementPosts(isRetry) {
+  announcementPosts = []; announcementLoadError = "";
   if (!announcementPostsListId) return;
-  try {
-    let url = `/sites/${siteId}/lists/${announcementPostsListId}/items?$expand=fields&$top=500&$orderby=fields/StartDate desc`;
+  const read = async withOrder => {
+    const rows = [];
+    let url = `/sites/${siteId}/lists/${announcementPostsListId}/items?$expand=fields&$top=500${withOrder ? "&$orderby=fields/StartDate desc" : ""}`;
     while (url) {
       const data = await graphFetch(url);
       (data.value || []).forEach(it => {
         const f = it.fields;
-        announcementPosts.push({
+        rows.push({
           itemId: it.id, title: f["Title"] || "", content: f["Content"] || "",
           postedBy: f["PostedBy"] || "", postedByName: f["PostedByName"] || "", postedDate: f["PostedDate"] || null,
           startDate: f["StartDate"] || null, endDate: f["EndDate"] || null, pinned: f["Pinned"] === "Yes",
@@ -8799,12 +8801,20 @@ async function loadAnnouncementPosts() {
       });
       url = data["@odata.nextLink"] || null;
     }
+    return rows;
+  };
+  try {
+    let rows;
+    try { rows = await read(true); } catch (e1) { console.warn("Announcements: sorted read failed, trying again without sorting:", e1.message); rows = await read(false); }
+    announcementPosts = rows;
     await cleanupExpiredAnnouncements();
   } catch (e) {
     console.warn("Could not load HR Announcement Posts (list may not exist yet):", e);
-    announcementPosts = [];
+    announcementPosts = []; announcementLoadError = e.message || "unknown error";
+    if (!isRetry) setTimeout(async () => { await loadAnnouncementPosts(true); if (typeof renderContent === "function") renderContent(); }, 6000); // one automatic second try
   }
 }
+async function retryAnnouncements() { await loadAnnouncementPosts(true); renderContent(); }
 async function cleanupExpiredAnnouncements() {
   if (!canEdit) return; // only an editor's session performs the actual delete
   const today = toLocalYMD(new Date());
@@ -9108,7 +9118,7 @@ function renderAnnouncementBoard() {
       <div style="font-size:13px; font-weight:700;"><svg class='i ei'><use href='#i-mega'/></svg> Announcements</div>
       ${canEdit ? `<button class="btn btn-secondary btn-sm" onclick="openAnnouncementNewForm()">&#65291; New Post</button>` : ""}
     </div>
-    ${live.length ? live.map(renderAnnouncementPostRow).join("") : `<p style="color:var(--text3); font-size:13px;">No announcements right now${canEdit ? " — click New Post to add one." : "."}</p>`}
+    ${announcementLoadError ? `<p style="color:var(--yellow); font-size:13px;">Could not load announcements (${escapeHtml(announcementLoadError.slice(0, 160))}). <span onclick="retryAnnouncements()" style="color:var(--accent); cursor:pointer; text-decoration:underline;">Retry</span></p>` : ""}${live.length ? live.map(renderAnnouncementPostRow).join("") : announcementLoadError ? "" : `<p style="color:var(--text3); font-size:13px;">No announcements right now${canEdit ? " — click New Post to add one." : "."}</p>`}
     ${canEdit ? renderAnnouncementScheduledPanel() : ""}
   </div>`;
 }
