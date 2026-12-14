@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-122";
+const BUILD_ID = "2026-12-14-123";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6648,6 +6648,12 @@ function calendarEventsForRecurring(ymd) {
 
 // ── alerts ───────────────────────────────────────────────────────────────────
 // D-3/D-2 = normal, D-1 = strong (yellow), D-0 or overdue = strongest (red). Closed tasks never alert.
+// A report for a week / month that has not started yet (rows are created one period ahead). Nobody should submit it early: that is how last week's file ended up on next week's report.
+function recNotYetOpen(t) {
+  if (t.taskType === "WeeklyPMReport") return String(t.weekKey) > toLocalYMD(mondayOf(new Date()));
+  const m = String(t.weekKey || "").match(/^(\d{4}-\d{2})-/);
+  return !!m && m[1] > toLocalYMD(new Date()).slice(0, 7);
+}
 function recurringTaskAlertLevel(t) {
   if (t.status !== "Open") return null;
   const d = daysUntil(t.dueDate);
@@ -6679,6 +6685,10 @@ function closeRecurringTaskModal() { closeHRModal(); }
 async function submitRecurringTask(itemId) {
   const t = recurringTasks.find(x => x.itemId === itemId);
   if (!t || !canManageRecurringTask(t)) return;
+  if (recNotYetOpen(t)) {
+    if (!canEditRecurringTaskDueDate()) { toast("This report is for a period that has not started yet.", "error"); return; }
+    if (!confirm("This report is for a period that has not started yet. Submit it anyway?")) return;
+  }
   const link = document.getElementById("taskReportLink").value.trim();
   if (!link) { toast("Enter the report file link.", "error"); return; }
   const safe = recSafeUrl(link);
@@ -6760,9 +6770,10 @@ function renderTaskDetail(box) {
         <div style="font-size:11px; color:var(--text3); margin-top:6px;">${t.reportLink ? "Submitted" : "Closed"} by ${escapeHtml(t.completedByName || t.completedBy)} on ${escapeHtml(dateOnly(t.completedDate))}</div>
       </div>` : !canManage ? `
       <div class="u-cap-12">Any manager on ${escapeHtml(t.cluster)} / ${escapeHtml(t.team)} can submit this task.</div>` : `
+      ${recNotYetOpen(t) ? `<div style="background:var(--surface2); border:1px solid var(--yellow); border-radius:8px; padding:10px 12px; font-size:12.5px; margin-bottom:12px;"><b style="color:var(--yellow);">Not open yet</b><div style="margin-top:3px;">This report is for ${escapeHtml(t.taskType === "WeeklyPMReport" ? weekRangeLabel(t.weekKey) : attendancePeriodLabel(t.weekKey))}, which has not started. ${canEditRecurringTaskDueDate() ? "You can still submit it as HR/Admin." : "You can submit it once that period starts. Do not submit this week's file here."}</div></div>` : ""}
       ${t.resubmitNote ? `<div style="background:var(--surface2); border:1px solid var(--yellow); border-radius:8px; padding:10px 12px; font-size:12.5px; margin-bottom:12px;"><b style="color:var(--yellow);">Please submit this again</b><div style="margin-top:3px;">${escapeHtml(t.resubmitNote)}</div></div>` : ""}
-      <div class="form-group"><label>Report file link *</label><input id="taskReportLink" type="text" placeholder="https://…" /></div>
-      <button class="btn btn-primary" onclick="submitRecurringTask('${t.itemId}')" style="margin-bottom:18px;">Submit &amp; Close</button>
+      ${recNotYetOpen(t) && !canEditRecurringTaskDueDate() ? "" : `<div class="form-group"><label>Report file link *</label><input id="taskReportLink" type="text" placeholder="https://…" /></div>
+      <button class="btn btn-primary" onclick="submitRecurringTask('${t.itemId}')" style="margin-bottom:18px;">Submit &amp; Close</button>`}
       <div style="border-top:1px solid var(--border); padding-top:14px;">
         ${canRequestExtension(t) ? `
           <div class="u-sh-8">Request an extension</div>
