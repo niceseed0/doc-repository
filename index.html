@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-11-116";
+const BUILD_ID = "2026-12-14-118";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6830,9 +6830,22 @@ function reportTeamRowHtml(r) {
   return `<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface2);">
     <span style="font-size:12.5px;">${escapeHtml(r.team)}</span>
     ${done
-      ? (r.task.reportLink ? `<a href="${escapeAttr(r.task.reportLink)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; font-weight:600; color:var(--accent);">Open &rarr;</a>` : `<span class="u-cap-11">Closed &mdash; no report</span>`)
+      ? `<span style="display:inline-flex; align-items:center; gap:10px;">${r.task.reportLink ? `<a href="${escapeAttr(r.task.reportLink)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; font-weight:600; color:var(--accent);">Open &rarr;</a>` : `<span class="u-cap-11">Closed &mdash; no report</span>`}${r.task.reportLink && (canViewWeeklyReportOverview() || canEditRecurringTaskDueDate()) ? `<button class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px;" title="Reopen this report so the team submits it again" onclick="event.stopPropagation(); recRequestResubmit('${escapeAttr(r.task.itemId)}')">Request again</button>` : ""}</span>`
       : `<span class="u-cap-11">Not submitted</span>`}
   </div>`;
+}
+// Ask a team to submit a report again (wrong file, wrong week…): the task goes back to Open and shows in the team's to-do list. The old link stays on the item until a new one replaces it.
+async function recRequestResubmit(itemId) {
+  if (!(canViewWeeklyReportOverview() || canEditRecurringTaskDueDate())) return;
+  const t = recurringTasks.find(x => String(x.itemId) === String(itemId)); if (!t || t.status !== "Closed") return;
+  if (!confirm(`Ask ${t.team} to submit the report again (${weekRangeLabel(t.weekKey)})?\n\nThe report goes back to the team's to-do list as not submitted. The previous link is kept until a new one is submitted.\nThe portal does not send a message, so please tell the team why.`)) return;
+  setSyncing(true);
+  try {
+    await graphFetch(`/sites/${siteId}/lists/${recurringTasksListId}/items/${t.itemId}/fields`, { method: "PATCH", body: JSON.stringify({ Status: "Open", CompletedBy: "", CompletedByName: "", CompletedDate: null }) });
+    Object.assign(t, { status: "Open", completedBy: "", completedByName: "", completedDate: null });
+    recInvalidateIndex(); setSyncing(false, true); toast(`${t.team}: reopened — waiting for a new submission ✓`, "success");
+  } catch (err) { setSyncing(false, false); toast("Could not reopen: " + err.message, "error"); }
+  renderTabs(); renderContent();
 }
 // ── Close a whole cluster-period from the "Previous Reports" lists (HR/Admin): marks every still-Open team task
 // of that cluster and period as Closed (no report needed), so it shows Complete and leaves the managers' to-do lists.
@@ -19442,7 +19455,7 @@ async function shiftsLeaveSync(onlyId, rebuild) {
       const e = empOf(o.userId); if (!e) { res.unmatched++; return; }
       if (!(toPortal.get(o.tid) || new Set()).has(displayTeam(e))) return;
       const name = reasonName.get(o.tid + "|" + o.reasonId) || "?", type = shLeaveType(name), a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
-      const tr = (d, msg) => { if (only) S.trace.push(`${d} · ${name} → ${msg}`); };
+      const tr = (d, msg) => { if (only) S.trace.push(`${d} · ${name} (Shifts team ${byId.get(o.tid) || "?"}, reason id ${o.reasonId || "none"}) → ${msg}`); };
       if (type === "SKIP") { tr(a + (z !== a ? " to " + z : ""), "holiday / rest day / not leave — not recorded"); return; }
       const rq = reqs.find(q => q.userId === o.userId && shYmd(q.start) <= z && shYmd(new Date(Date.parse(q.end) - 60000).toISOString()) >= a), memo = o.note || (rq ? rq.msg : "");
       const sched = schedMap.get(String(e.id)) || null;
