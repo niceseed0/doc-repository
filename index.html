@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-119";
+const BUILD_ID = "2026-12-14-120";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6566,7 +6566,7 @@ function recFindTask(type, cluster, team, key) {
     recIndex = new Map(); recIndexSrc = recurringTasks; recIndexLen = recurringTasks.length;
     for (const t of recurringTasks) {
       const k = recKey(t.taskType, t.cluster, t.team, t.weekKey), cur = recIndex.get(k);
-      if (!cur || (t.status === "Closed" && cur.status !== "Closed")) recIndex.set(k, t);
+      if (!cur || (t.status === "Closed" && cur.status !== "Closed") || (t.status === "Closed" && cur.status === "Closed" && t.reportLink && !cur.reportLink)) recIndex.set(k, t);
     }
   }
   return recIndex.get(recKey(type, cluster, team, key)) || null;
@@ -6829,7 +6829,7 @@ function weekRangeLabel(weekKey) {
 function reportTeamRowHtml(r) {
   const done = r.task && r.task.status === "Closed";
   return `<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface2);">
-    <span style="font-size:12.5px;">${escapeHtml(r.team)}</span>
+    <span style="font-size:12.5px;">${escapeHtml(r.team)}${done && (r.task.completedByName || r.task.completedBy) ? ` <span class="u-cap-11" style="margin-left:6px;" title="${escapeAttr((r.task.reportLink ? "Submitted" : "Closed without a report") + " by " + (r.task.completedByName || r.task.completedBy) + " on " + dateOnly(r.task.completedDate))}">${r.task.reportLink ? "submitted" : "closed"} by ${escapeHtml(r.task.completedByName || r.task.completedBy)} · ${escapeHtml(dateOnly(r.task.completedDate))}</span>` : ""}</span>
     ${done
       ? `<span style="display:inline-flex; align-items:center; gap:10px;">${r.task.reportLink ? `<a href="${escapeAttr(r.task.reportLink)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; font-weight:600; color:var(--accent);">Open &rarr;</a>` : `<span class="u-cap-11">Closed &mdash; no report</span>`}${r.task.reportLink && (canViewWeeklyReportOverview() || canEditRecurringTaskDueDate()) ? `<button class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px;" title="Reopen this report so the team submits it again" onclick="event.stopPropagation(); recRequestResubmit('${escapeAttr(r.task.itemId)}')">Request again</button>` : ""}</span>`
       : `<span class="u-cap-11">Not submitted</span>`}
