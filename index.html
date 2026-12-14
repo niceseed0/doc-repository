@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-128";
+const BUILD_ID = "2026-12-14-129";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18101,7 +18101,39 @@ async function liveLoad(force) {
   c.busy = false; refreshHomeStatus();
 }
 function liveRefresh() { liveLoad(true); }
+// "Informed absence" note: someone was told (usually a sick call by message) but no leave request exists yet. It only marks today; once a real
+// leave / sick record exists for that day (portal or Shifts) it is ignored automatically. Nothing is written to leave balances.
+function liveNotice(empId, ymd) { return attAdj.find(a => a.type === "Notice" && a.status === "Active" && a.empId === String(empId) && a.date === (ymd || shYmd(new Date().toISOString()))) || null; }
 function empLiveStatus(e, nowD) {
+  const r = empLiveStatus0(e, nowD), nt = liveNotice(e.id, shYmd((nowD || new Date()).toISOString()));
+  if (!nt || r.status === "leave" || r.status === "sick" || r.status === "off" || (r.status === "working" && /^In since/.test(r.detail || ""))) return r;
+  const sick = nt.kind === "sick", lab = sick ? "sick" : nt.kind === "leave" ? "leave" : "absence";
+  return { status: sick ? "sick" : "leave", detail: `Informed ${lab} · no request yet`, phase: sick ? "sick" : "leave", notice: nt };
+}
+function liveNoticeBtnHtml(e, r) {
+  const nt = liveNotice(e.id), id = escapeAttr(String(e.id)), b = "font-size:10.5px; padding:1px 7px;";
+  if (nt) return `<div style="font-size:10.5px; color:var(--text3); text-align:right;">${escapeHtml((nt.decidedBy || "someone") + (nt.note ? " · " + nt.note : ""))} <button class="btn btn-secondary btn-sm" style="${b}" onclick="liveNoticeRemove('${id}')" title="Remove this note">✕</button></div>`;
+  if (r.status === "notin" && homeCountScope()) return `<button class="btn btn-secondary btn-sm" style="${b}" onclick="liveNoticeAdd('${id}')" title="Note that this person told us they are absent (no leave is recorded)">Note</button>`;
+  return "";
+}
+async function liveNoticeAdd(empId) {
+  const e = employees.find(x => String(x.id) === String(empId)), me = myEmployeeRecord(); if (!e || !attAdjListId) return;
+  const k = prompt(`${e.name} is absent today but no request was filed.\nType sick, leave or other:`, "sick"); if (k === null) return;
+  const kind = /^s/i.test(k.trim()) ? "sick" : /^l|^v/i.test(k.trim()) ? "leave" : "other";
+  const note = prompt("Short note (optional, e.g. told by message at 8:30 AM). Do not write medical details:", ""); if (note === null) return;
+  const today = shYmd(new Date().toISOString());
+  try {
+    await adjCreate({ Title: `${e.id}|${today}|notice`, Type: "Notice", EmployeeId: String(e.id), EmployeeName: e.name, Team: displayTeam(e), Cluster: e.cluster || "", WorkDate: today, Kind: kind, Note: String(note).trim().slice(0, 120), Status: "Active", RequestedAt: new Date().toISOString(), DecidedById: me ? String(me.id) : "", DecidedByName: me ? me.name : "" });
+    toast("Noted — it will switch to the real leave once a request is recorded ✓", "success");
+  } catch (err) { toast("Could not save: " + err.message, "error"); }
+  refreshHomeStatus(); if (hrView && hrView.mode === "statusList") renderHRModal();
+}
+async function liveNoticeRemove(empId) {
+  const nt = liveNotice(empId); if (!nt) return;
+  try { await adjPatch(nt, { Status: "Removed" }); nt.status = "Removed"; } catch (err) { toast("Could not save: " + err.message, "error"); return; }
+  refreshHomeStatus(); if (hrView && hrView.mode === "statusList") renderHRModal();
+}
+function empLiveStatus0(e, nowD) {
   const r0 = empScheduleStatus(e, nowD), c = live;
   if (c.state !== "ready" || !c.sh) return r0;
   const tids = (shiftsMapGet()[displayTeam(e)] || []).map(x => x.id); if (!tids.length) return r0;
@@ -18435,7 +18467,7 @@ function renderStatusList(box) {
             ${avatarHtml(e, 28, 10)}
             <div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:600;">${escapeHtml(e.name)}</div>
               <div class="u-t2-11">${escapeHtml(e.position || "—")}</div></div>
-            <span style="font-size:12px; font-weight:600; color:${color}; text-align:right; max-width:45%;">${escapeHtml(r.detail || "")}</span>
+            <div style="display:flex; flex-direction:column; align-items:flex-end; gap:3px; max-width:50%;"><span style="font-size:12px; font-weight:600; color:${color}; text-align:right;">${escapeHtml(r.detail || "")}</span>${liveNoticeBtnHtml(e, r)}</div>
           </div>`).join("")}</div>` : ""}
         </div>`;
       }).join("") : `<div style="font-size:12px; color:var(--text3); padding:8px 0;">Nobody right now.</div>`}
