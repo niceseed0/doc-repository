@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-136";
+const BUILD_ID = "2026-12-14-137";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18276,14 +18276,16 @@ async function liveLoad(force) {
     if (doSched) { c.shiftsArr = shiftsArr; c.offsArr = offsArr; c.schedAt = now; }
     c.cardsArr = cardsArr; c.teamCards = teamCards; c.cardAt = now;
     const ids = [...new Set([].concat(c.shiftsArr, c.cardsArr, c.offsArr).map(x => x.userId).filter(Boolean))].filter(id => !c.users.has(id));
-    let lookFail = 0, lookErr = "";
+    let lookFail = 0, lookErr = "", lookGone = 0, lookOk = 0;
     for (let i = 0; i < ids.length; i += 6) {
       await Promise.all(ids.slice(i, i + 6).map(async id => { try {
         const u = await shiftsGet(`/users/${id}?$select=id,mail,userPrincipalName`, SH_USER_SCOPES), em = [u.mail, u.userPrincipalName].filter(Boolean).map(x => x.toLowerCase());
-        const e = activeStaff().find(x => empEmails(x).some(a => em.includes(a))); c.users.set(id, e ? String(e.id) : "");
-      } catch (e) { if (/ResourceNotFound|not exist|\b404\b/i.test(e.message)) c.users.set(id, ""); else { lookFail++; lookErr = e.message; } } })); // "not found" = a removed account (remembered); other failures are tried again next time
+        const e = activeStaff().find(x => empEmails(x).some(a => em.includes(a))); c.users.set(id, e ? String(e.id) : ""); lookOk++;
+      } catch (e) { if (/ResourceNotFound|not exist|\b404\b/i.test(e.message)) { lookGone++; lookErr = e.message; c.users.set(id, ""); } else { lookFail++; lookErr = e.message; } } })); // "not found" = a removed account (remembered); other failures are tried again next time
     }
-    if (lookFail) fails.push({ tid: "", text: `could not look up ${lookFail} of ${ids.length} people in Microsoft 365 (${lookErr})` });
+    let mapBroken = false;
+    if (ids.length >= 5 && lookOk === 0 && lookGone === ids.length) { mapBroken = true; ids.forEach(id => c.users.delete(id)); fails.push({ tid: "", text: `could not match any of the ${ids.length} people in Shifts to Microsoft 365 users (${lookErr})` }); }
+    else if (lookFail) fails.push({ tid: "", text: `could not look up ${lookFail} of ${ids.length} people in Microsoft 365 (${lookErr})` });
     const grp = arr => { const m = new Map(); arr.forEach(x => { const eid = c.users.get(x.userId); if (eid) (m.get(eid) || m.set(eid, []).get(eid)).push(x); }); return m; };
     c.sh = grp(c.shiftsArr); c.cd = grp(c.cardsArr);
     c.of = grp(c.offsArr.map(o => ({ ...o, a: shYmd(o.start), z: shYmd(new Date(Date.parse(o.end || o.start) - 60000).toISOString()) })));
@@ -18291,16 +18293,19 @@ async function liveLoad(force) {
     // Teams I could not read (no access): take them from the shared snapshot when it has them and is recent enough
     let mixed = 0, left = fails.slice();
     if (snap && age(snap.cardAt) < LIVE_SNAP_MAX_MIN) {
-      const d = liveSnapDecode(snap), bad = new Set(fails.filter(f => f.tid && (snap.j.tc || {})[f.tid] && snap.j.tc[f.tid][0] === 1).map(f => f.tid));
+      const d = liveSnapDecode(snap), okT = t => (snap.j.tc || {})[t] && snap.j.tc[t][0] === 1;
+      const bad = new Set(fails.filter(f => f.tid && okT(f.tid)).map(f => f.tid));
+      if (mapBroken) teams.forEach((nm, t) => { if (okT(t)) bad.add(t); }); // I cannot tell who is who: take those teams from the shared snapshot
       if (bad.size) {
         bad.forEach(t => c.teamCards.set(t, d.tc.get(t)));
         activeStaff().forEach(e => { const tids = (shiftsMapGet()[displayTeam(e)] || []).map(x => x.id); if (tids.length && tids.every(t => bad.has(t))) { const k = String(e.id); ["sh", "cd", "of"].forEach(f => { if (d[f].has(k)) c[f].set(k, d[f].get(k)); else c[f].delete(k); }); } });
         left = fails.filter(f => !bad.has(f.tid)); mixed = bad.size;
       }
     }
+    if (mapBroken && mixed) left = left.filter(f => f.tid); // the snapshot covered the people I could not match
     c.fails = left.map(f => f.text); if (mixed) c.src = "mixed"; c.by = mixed ? snap.by : "";
     // share what I read when it is complete (not mixed) and at least as full as, or newer than, the saved snapshot
-    if (!lookFail && !mixed && !fails.length && (!snap || myOk >= snapOk || age(snap.cardAt) >= LIVE_SNAP_MAX_MIN)) liveSnapWrite(c); // a smaller view (one team) never replaces a fuller snapshot
+    if (!lookFail && !mapBroken && !mixed && !fails.length && (!snap || myOk >= snapOk || age(snap.cardAt) >= LIVE_SNAP_MAX_MIN)) liveSnapWrite(c); // a smaller view (one team) never replaces a fuller snapshot
   } catch (e) { c.fails = [e.message]; if (c.state !== "ready") c.state = "error"; console.warn("Live status:", e); }
   c.busy = false; refreshHomeStatus();
 }
