@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-141";
+const BUILD_ID = "2026-12-14-142";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18645,12 +18645,18 @@ let statusListOpen = new Set();
 function statusListKeepScroll(k, change) {
   const outer = ["hrModalInner", "hrModal"].map(id => document.getElementById(id)), keep = outer.map(el => el ? el.scrollTop : 0);
   const box = document.getElementById("statusListBox"), find = b => b && [...b.children].find(el => el.dataset && el.dataset.k === k);
-  const g = find(box), before = g ? g.getBoundingClientRect().top : null, st = box ? box.scrollTop : 0;
+  // Measure relative to the list box (the modal itself can move when its height changes).
+  const rel = (b, g) => g.getBoundingClientRect().top - b.getBoundingClientRect().top;
+  const g = k != null ? find(box) : null, before = g ? rel(box, g) : null, st = box ? box.scrollTop : 0;
   change(); renderHRModal();
   outer.forEach((el, i) => { if (el) el.scrollTop = keep[i]; });
   const b2 = document.getElementById("statusListBox"); if (!b2) return;
+  b2.scrollTop = st;
   const g2 = k != null ? find(b2) : null;
-  b2.scrollTop = g2 && before != null ? st + (g2.getBoundingClientRect().top - before) : st;
+  if (g2 && before != null) {
+    const want = Math.max(0, Math.min(before, b2.clientHeight - 40));
+    b2.scrollTop = Math.max(0, b2.scrollTop + (rel(b2, g2) - want));
+  }
 }
 function statusListToggle(k) { statusListKeepScroll(k, () => { if (statusListOpen.has(k)) statusListOpen.delete(k); else statusListOpen.add(k); }); }
 function statusListAll(open) {
