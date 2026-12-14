@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-118";
+const BUILD_ID = "2026-12-14-119";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6375,7 +6375,7 @@ async function loadRecurringTasksNow() {
         weekKey: f["WeekKey"] || "", originalDueDate: f["OriginalDueDate"] || null, dueDate: recSafeDue(f["DueDate"], f["OriginalDueDate"], f["WeekKey"]),
         status: f["Status"] || "Open", reportLink: f["ReportLink"] || "",
         completedBy: f["CompletedBy"] || "", completedByName: f["CompletedByName"] || "", completedDate: f["CompletedDate"] || null,
-        extensionReason: f["ExtensionReason"] || "", extensionRequestedBy: f["ExtensionRequestedBy"] || "", extensionRequestedDate: f["ExtensionRequestedDate"] || null
+        resubmitNote: f["ResubmitNote"] || "", extensionReason: f["ExtensionReason"] || "", extensionRequestedBy: f["ExtensionRequestedBy"] || "", extensionRequestedDate: f["ExtensionRequestedDate"] || null
       });
     });
     recurringTasks = next; recurringTasksLoadOk = true; recurringTasksLoadedAt = Date.now();
@@ -6689,10 +6689,10 @@ async function submitRecurringTask(itemId) {
   setSyncing(true);
   try {
     await graphFetch(`/sites/${siteId}/lists/${recurringTasksListId}/items/${itemId}/fields`, {
-      method: "PATCH", body: JSON.stringify({ Status: "Closed", ReportLink: safe, CompletedBy: by, CompletedByName: (me && me.name) || by, CompletedDate: now })
+      method: "PATCH", body: JSON.stringify({ Status: "Closed", ReportLink: safe, CompletedBy: by, CompletedByName: (me && me.name) || by, CompletedDate: now, ...(t.resubmitNote ? { ResubmitNote: "" } : {}) })
     });
     recInvalidateIndex();
-    Object.assign(t, { status: "Closed", reportLink: safe, completedBy: by, completedByName: (me && me.name) || by, completedDate: now });
+    Object.assign(t, { resubmitNote: "", status: "Closed", reportLink: safe, completedBy: by, completedByName: (me && me.name) || by, completedDate: now });
     setSyncing(false, true);
     toast("Task submitted ✓", "success");
     renderTabs();
@@ -6754,6 +6754,7 @@ function renderTaskDetail(box) {
         <div style="font-size:11px; color:var(--text3); margin-top:6px;">${t.reportLink ? "Submitted" : "Closed"} by ${escapeHtml(t.completedByName || t.completedBy)} on ${escapeHtml(dateOnly(t.completedDate))}</div>
       </div>` : !canManage ? `
       <div class="u-cap-12">Any manager on ${escapeHtml(t.cluster)} / ${escapeHtml(t.team)} can submit this task.</div>` : `
+      ${t.resubmitNote ? `<div style="background:var(--surface2); border:1px solid var(--yellow); border-radius:8px; padding:10px 12px; font-size:12.5px; margin-bottom:12px;"><b style="color:var(--yellow);">Please submit this again</b><div style="margin-top:3px;">${escapeHtml(t.resubmitNote)}</div></div>` : ""}
       <div class="form-group"><label>Report file link *</label><input id="taskReportLink" type="text" placeholder="https://…" /></div>
       <button class="btn btn-primary" onclick="submitRecurringTask('${t.itemId}')" style="margin-bottom:18px;">Submit &amp; Close</button>
       <div style="border-top:1px solid var(--border); padding-top:14px;">
@@ -6838,12 +6839,22 @@ function reportTeamRowHtml(r) {
 async function recRequestResubmit(itemId) {
   if (!(canViewWeeklyReportOverview() || canEditRecurringTaskDueDate())) return;
   const t = recurringTasks.find(x => String(x.itemId) === String(itemId)); if (!t || t.status !== "Closed") return;
-  if (!confirm(`Ask ${t.team} to submit the report again (${weekRangeLabel(t.weekKey)})?\n\nThe report goes back to the team's to-do list as not submitted. The previous link is kept until a new one is submitted.\nThe portal does not send a message, so please tell the team why.`)) return;
+  const period = t.taskType === "WeeklyPMReport" ? weekRangeLabel(t.weekKey) : attendancePeriodLabel(t.weekKey);
+  const why = prompt(`Ask ${t.team} to submit "${t.title}" again (${period}).\n\nWhy? The team will see this reason on the task.`, "");
+  if (why === null) return;
+  if (!why.trim()) { toast("Please write a short reason.", "error"); return; }
+  const me = myEmployeeRecord(), who = (me && me.name) || (currentAccount && currentAccount.name) || "";
+  const note = `${why.trim()} — requested by ${who} on ${toLocalYMD(new Date())}`.slice(0, 480);
   setSyncing(true);
   try {
-    await graphFetch(`/sites/${siteId}/lists/${recurringTasksListId}/items/${t.itemId}/fields`, { method: "PATCH", body: JSON.stringify({ Status: "Open", CompletedBy: "", CompletedByName: "", CompletedDate: null }) });
-    Object.assign(t, { status: "Open", completedBy: "", completedByName: "", completedDate: null });
-    recInvalidateIndex(); setSyncing(false, true); toast(`${t.team}: reopened — waiting for a new submission ✓`, "success");
+    const reopen = { Status: "Open", CompletedBy: "", CompletedByName: "", CompletedDate: null };
+    const url = `/sites/${siteId}/lists/${recurringTasksListId}/items/${t.itemId}/fields`;
+    let saved = true;
+    try { await graphFetch(url, { method: "PATCH", body: JSON.stringify({ ...reopen, ResubmitNote: note }) }); }
+    catch (e1) { await graphFetch(url, { method: "PATCH", body: JSON.stringify(reopen) }); saved = false; } // list has no ResubmitNote column yet
+    Object.assign(t, { status: "Open", completedBy: "", completedByName: "", completedDate: null, resubmitNote: saved ? note : "" });
+    recInvalidateIndex(); setSyncing(false, true);
+    toast(saved ? `${t.team}: reopened with your reason ✓` : `${t.team}: reopened, but the reason was not saved — add the ResubmitNote column (see SETUP_RESUBMIT.md)`, saved ? "success" : "error");
   } catch (err) { setSyncing(false, false); toast("Could not reopen: " + err.message, "error"); }
   renderTabs(); renderContent();
 }
