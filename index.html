@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-126";
+const BUILD_ID = "2026-12-14-127";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18287,7 +18287,7 @@ function refreshHomeStatus() {
 }
 function startScheduleData() {
   if (schedTimer) return;
-  const reload = async () => { await Promise.all([loadWorkSchedules(), loadTimeOff()]); refreshHomeStatus(); };
+  const reload = async () => { await Promise.all([loadWorkSchedules(), loadTimeOff()]); refreshHomeStatus(); setTimeout(() => mySchedShiftsLoad(), 3000); };
   reload();
   loadAttendanceLog();
   attAdjLoading = loadAttAdjust();
@@ -20037,12 +20037,61 @@ function mySchedSection(icon, title, bodyHtml, rightHtml) {
     <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;"><span>${icon}</span><span style="font-weight:700; font-size:14px;">${escapeHtml(title)}</span><span class="u-grow"></span>${rightHtml || ""}</div>
     ${bodyHtml}</div>`;
 }
+// Work Hours from Shifts: read my own shifts for this Mon–Sun from my linked Shifts team(s); fall back to my own schedule when none are found.
+let mySchedShifts = { state: "idle", mon: "", rec: null, at: 0, busy: false };
+function mySchedMonday() { const t = toLocalYMD(new Date()); return ymdAdd(t, -((new Date().getDay() + 6) % 7)); }
+async function mySchedShiftsLoad(force) {
+  const c = mySchedShifts, me = myEmployeeRecord(); if (!me || c.busy) return;
+  const linked = shiftsMapGet()[displayTeam(me)] || []; if (!linked.length) { c.state = "none"; return; }
+  const mon = mySchedMonday();
+  if (!force && c.state !== "idle" && c.mon === mon && Date.now() - c.at < 15 * 60000) return;
+  c.busy = true;
+  try {
+    const myId = (await graphFetch("/me?$select=id")).id, sun = ymdAdd(mon, 6);
+    const lo = Date.parse(ymdAdd(mon, -1) + "T00:00:00Z") - SH_TZ_MIN * 60000, hi = Date.parse(ymdAdd(sun, 2) + "T00:00:00Z") - SH_TZ_MIN * 60000;
+    const fLo = new Date(lo).toISOString(), fHi = new Date(hi).toISOString();
+    const shifts = [], offs = []; let ok = 0;
+    for (const t of linked) {
+      try {
+        const [a, d] = await Promise.all([
+          shiftsGetAll(`/teams/${t.id}/schedule/shifts`, 80, `sharedShift/startDateTime ge ${fLo} and sharedShift/startDateTime lt ${fHi}`),
+          shiftsGetAll(`/teams/${t.id}/schedule/timesOff`, 60, `sharedTimeOff/startDateTime ge ${fLo} and sharedTimeOff/startDateTime lt ${fHi}`)
+        ]);
+        a.items.forEach(x => { const sh = x.sharedShift; if (x.userId === myId && sh && sh.startDateTime) shifts.push({ start: sh.startDateTime, end: sh.endDateTime || "", label: sh.displayName || sh.notes || "" }); });
+        d.items.forEach(x => { const o = x.sharedTimeOff; if (x.userId === myId && o && o.startDateTime) offs.push({ start: o.startDateTime, end: o.endDateTime }); });
+        ok++;
+      } catch (e) { console.warn("My shifts:", t.name, e.message); }
+    }
+    if (!ok) throw new Error("no team could be read");
+    const ex = {}; let work = 0;
+    shifts.sort((a, b) => a.start.localeCompare(b.start)).forEach(x => {
+      const d = shYmd(x.start); if (d < mon || d > sun) return;
+      if (shIsRestName(x.label)) { if (!ex[d]) ex[d] = { off: true, label: "Day off" }; return; }
+      const s = shHM(x.start), e = x.end ? shHM(x.end) : "";
+      if (!ex[d] || ex[d].off) ex[d] = { s, e: e || s }; else if (e) ex[d].e = e;
+      work++;
+    });
+    offs.forEach(o => { const a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString());
+      for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) if (d >= mon && d <= sun) {
+        const u = leaveUsage.find(r => r.employeeId === String(me.id) && dateOnly(r.date) === d && String(r.notes || "").startsWith(SHL_PREFIX));
+        const lab = u ? ((shLeaveParse(u.notes) || {}).reason || "Leave") : "Time off";
+        ex[d] = { off: true, label: u && u.type === "Sick" ? "Sick Leave" : lab };
+      } });
+    c.rec = work ? { weekly: {}, exceptions: ex, fromShifts: true } : null;
+    c.state = c.rec ? "ready" : "empty"; c.mon = mon; c.at = Date.now();
+  } catch (e) { c.state = "error"; c.mon = mon; c.at = Date.now(); c.rec = null; console.warn("My shifts:", e); }
+  c.busy = false; refreshHomeStatus();
+}
+function mySchedEffective(me) {
+  const c = mySchedShifts; if (c.state === "ready" && c.rec && c.mon === mySchedMonday()) return c.rec;
+  return me ? schedMap.get(String(me.id)) : null;
+}
 function mySchedWorkHtml(me) {
   if (!schedListId || !me) return `<div style="font-size:12.5px; color:var(--text3);">The schedule list is not set up yet.</div>`;
-  const rec = schedMap.get(String(me.id));
-  const hasWeekly = rec && rec.weekly && Object.keys(rec.weekly).length;
+  const rec = mySchedEffective(me), fromSh = !!(rec && rec.fromShifts);
+  const hasWeekly = rec && (fromSh || (rec.weekly && Object.keys(rec.weekly).length));
   if (!hasWeekly) return `<div style="font-size:12.5px; color:var(--text2); margin-bottom:8px;">You haven't set your working days and hours yet.</div><button class="btn btn-primary btn-sm" onclick="openMySchedule()">${escapeHtml(HOME_TEXT.setSchedule)}</button>`;
-  const r = empScheduleStatus(me), colors = { working: "var(--green)", leave: "var(--yellow)", sick: "var(--red, #ef4444)", off: "var(--text3)" };
+  const r = fromSh ? schedStatus(new Date(), rec, timeOffRows.filter(x => x.empId === String(me.id))) : empScheduleStatus(me), colors = { working: "var(--green)", leave: "var(--yellow)", sick: "var(--red, #ef4444)", off: "var(--text3)" };
   const label = HOME_TEXT.statusLabels[r.status] || r.status;
   const msgTpl = HOME_TEXT.workMessages[r.phase] || "";
   const msg = msgTpl.replace("{time}", r.detail || "");
@@ -20053,7 +20102,11 @@ function mySchedWorkHtml(me) {
     const ymd = ymdAdd(monYmd, i), x = (rec.exceptions || {})[ymd], w = rec.weekly[d], isToday = d === todayDow;
     const dayNo = new Date(ymd + "T00:00:00Z").getUTCDate();
     let body, border = isToday ? "var(--accent)" : "var(--border)", bg = isToday ? "color-mix(in srgb, var(--accent) 12%, transparent)" : "transparent";
-    if (x) {
+    if (x && fromSh && !x.off) {
+      body = `<div style="font-size:11px; margin-top:2px; color:var(--text);">${escapeHtml(fmt12(x.s))}<br>${escapeHtml(fmt12(x.e))}</div>`;
+    } else if (x && fromSh && x.label === "Day off") {
+      body = `<div style="font-size:11px; margin-top:2px; color:var(--text3);">Off</div>`;
+    } else if (x) {
       const c = excColor(x); border = c; bg = `color-mix(in srgb, ${c} 16%, transparent)`;
       body = x.off ? `<div style="font-size:11px; font-weight:700; margin-top:3px; color:${c}; line-height:1.25; overflow-wrap:anywhere;">${escapeHtml(x.label || "Day off")}</div>`
         : `<div style="font-size:11px; margin-top:2px; color:var(--text); line-height:1.3;">${escapeHtml(fmt12(x.s))}<br>${escapeHtml(fmt12(x.e))}</div><div style="font-size:10px; font-weight:700; color:${c}; margin-top:1px;">Adjusted</div>`;
@@ -20061,11 +20114,12 @@ function mySchedWorkHtml(me) {
     return `<div style="text-align:center; padding:6px 2px; min-width:0; border-radius:8px; border:${x ? 2 : 1}px solid ${border}; background:${bg};">
       <div style="font-size:11px; color:var(--text2); font-weight:600;">${DOW_NAME[d].slice(0, 3)} <span style="color:var(--text3); font-weight:500;">${dayNo}</span></div>${body}</div>`;
   }).join("");
-  const exc = Object.keys(rec.exceptions || {}).filter(k => k >= todayYmd).sort().slice(0, 5)
+  const exc = fromSh ? "" : Object.keys(rec.exceptions || {}).filter(k => k >= todayYmd).sort().slice(0, 5)
     .map(k => { const x = rec.exceptions[k], c = excColor(x); return `<div style="font-size:13px; color:var(--text); display:flex; gap:8px; align-items:center; padding:2px 0;"><span style="width:7px; height:7px; border-radius:50%; background:${c}; flex:none;"></span><span style="color:var(--text2); min-width:84px;">${escapeHtml(mySchedMD(k))}</span><b style="color:${c};">${x.off ? escapeHtml(x.label || "Day off") : `Adjusted: ${escapeHtml(fmt12(x.s))} – ${escapeHtml(fmt12(x.e))}`}</b>${x.off && x.note ? `<span style="color:var(--text3); font-size:12px;">— ${escapeHtml(x.note)}</span>` : ""}</div>`; }).join("");
   return `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">${mySchedChip(label, colors[r.status] || "var(--text3)")}<span style="font-size:12.5px; color:var(--text2);">${escapeHtml(msg)}</span></div>
     <div style="display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:5px; margin-top:8px;">${days}</div>
-    ${exc ? `<div style="margin-top:8px;"><div style="font-size:11.5px; color:var(--text3); margin-bottom:3px;">Upcoming days off &amp; adjustments</div>${exc}</div>` : ""}`;
+    ${exc ? `<div style="margin-top:8px;"><div style="font-size:11.5px; color:var(--text3); margin-bottom:3px;">Upcoming days off &amp; adjustments</div>${exc}</div>` : ""}
+    <div style="font-size:11px; color:var(--text3); margin-top:8px;">${fromSh ? "Taken from your Shifts schedule. A day with no shift shows as Off." : "Taken from the schedule you set here (no shifts found in Shifts for this week)."}</div>`;
 }
 function mySchedMeter(icon, label, left, total) {
   const l = Number(left) || 0, t = Number(total) || 0, p = t ? Math.max(0, Math.min(100, Math.round(l / t * 100))) : 0;
