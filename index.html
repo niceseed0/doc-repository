@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-132";
+const BUILD_ID = "2026-12-14-133";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18108,6 +18108,7 @@ async function liveLoad(force) {
   const doCards = force || now - c.cardAt >= LIVE_CARD_MIN * 60000;
   if (!doCards && c.state === "ready") return;
   c.busy = true; if (c.state !== "ready") c.state = "loading"; refreshHomeStatus();
+  await loadAttAdjust(); // pick up notes other people added (they are separate items in the same list)
   let snap = null; try { snap = await liveSnapRead(); } catch (e) { console.warn("Shared live snapshot:", e.message); }
   const snapCovers = !!(snap && [...teams.keys()].every(t => (snap.j.tc || {})[t] && snap.j.tc[t][0] === 1));
   const snapOk = snap ? Object.values(snap.j.tc || {}).filter(v => v[0]).length : 0;
