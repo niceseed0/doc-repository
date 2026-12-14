@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-129";
+const BUILD_ID = "2026-12-14-132";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18055,48 +18055,105 @@ function homeScopeStaff(scope) {
 // ── Live status for HR / Admin / leaders: Shifts schedule + real clock-ins (refresh every 10 min, or press ⟳) ──
 // Schedule (shifts, time off) is re-read at most once an hour; clock-ins every 10 minutes while Home is open and visible.
 const LIVE_CARD_MIN = 10, LIVE_SCHED_MIN = 60;
-let live = { state: "idle", busy: false, schedAt: 0, cardAt: 0, at: 0, shiftsArr: [], cardsArr: [], offsArr: [], users: new Map(), teamCards: new Map(), sh: null, cd: null, of: null, fails: [] };
+let live = { src: "", by: "", state: "idle", busy: false, schedAt: 0, cardAt: 0, at: 0, shiftsArr: [], cardsArr: [], offsArr: [], users: new Map(), teamCards: new Map(), sh: null, cd: null, of: null, fails: [] };
 function liveDayStart(ymd) { return Date.parse(ymd + "T00:00:00Z") - SH_TZ_MIN * 60000; }
+// Shared snapshot: one person who can read Shifts saves what they read in "HR Attendance Adjustments" (Type LiveSnap); everyone else reads that
+// instead (so people without Shifts permission still see the same numbers, and Shifts is read once, not by every viewer).
+const LIVE_SNAP_FRESH_MIN = 8, LIVE_SNAP_MAX_MIN = 45;
+let liveSnapId = "";
+async function liveSnapRead() {
+  if (!attAdjListId) return null;
+  if (!liveSnapId) {
+    const found = attAdj.find(a => a.type === "LiveSnap");
+    if (found) liveSnapId = found.itemId;
+    else { const r = await pageAll(`/sites/${siteId}/lists/${attAdjListId}/items?$expand=fields($select=Type,Title)&$top=2000`); const f = r.find(x => x.fields && x.fields.Type === "LiveSnap"); if (f) liveSnapId = String(f.id); }
+  }
+  if (!liveSnapId) return null;
+  const it = await graphFetch(`/sites/${siteId}/lists/${attAdjListId}/items/${liveSnapId}?$expand=fields($select=Note,RequestedAt,DecidedAt,DecidedByName)`);
+  const f = it.fields || {}, j = JSON.parse(f.Note || "null"); if (!j || !j.cd) return null;
+  return { j, cardAt: Date.parse(f.RequestedAt) || 0, schedAt: Date.parse(f.DecidedAt) || 0, by: f.DecidedByName || "" };
+}
+function liveSnapDecode(s) {
+  const iso = sec => new Date(sec * 1000).toISOString(), g = (arr, mk) => { const m = new Map(); (arr || []).forEach(r => { const id = String(r[0]); (m.get(id) || m.set(id, []).get(id)).push(mk(r)); }); return m; };
+  const sh = g(s.j.sh, r => ({ start: iso(r[1]), end: r[2] ? iso(r[2]) : "", label: r[3] ? "Rest day" : "Shift" }));
+  const cd = g(s.j.cd, r => ({ inAt: iso(r[1]), outAt: r[2] ? iso(r[2]) : "", state: r[3] === "o" ? "clockedOut" : r[3] === "b" ? "onBreak" : "clockedIn" }));
+  const of = g(s.j.of, r => ({ start: iso(r[1]), end: iso(r[2]), a: shYmd(iso(r[1])), z: shYmd(iso(r[2] - 60)) }));
+  const tc = new Map(Object.entries(s.j.tc || {}).map(([t, v]) => [t, { ok: !!v[0], n: v[1] }]));
+  return { sh, cd, of, tc };
+}
+function liveSnapEncode(c) {
+  const sec = iso => Math.floor(Date.parse(iso) / 1000), today = shYmd(new Date().toISOString()), y = ymdAdd(today, -1), emp = new Set();
+  const rows = (m, f) => { const out = []; m.forEach((arr, id) => arr.forEach(x => { const r = f(x); if (r) { out.push([Number(id) || id, ...r]); emp.add(id); } })); return out; };
+  const sh = rows(c.sh, x => { const d = shYmd(x.start); return d >= y && d <= today ? [sec(x.start), x.end ? sec(x.end) : 0, shIsRestName(x.label) ? 1 : 0] : null; });
+  const cd = rows(c.cd, x => { const d = shYmd(x.inAt); return d >= y && d <= today ? [sec(x.inAt), x.outAt ? sec(x.outAt) : 0, x.state === "clockedOut" ? "o" : x.state === "onBreak" ? "b" : "i"] : null; });
+  const of = rows(c.of, o => (o.a <= today && o.z >= today) ? [sec(o.start), sec(o.end)] : null);
+  const tc = {}; c.teamCards.forEach((v, t) => { tc[t] = [v.ok ? 1 : 0, v.n]; });
+  return JSON.stringify({ v: 1, sh, cd, of, tc });
+}
+async function liveSnapWrite(c) {
+  if (!attAdjListId || !c.sh) return;
+  try {
+    const me = myEmployeeRecord(), fields = { Type: "LiveSnap", Title: "_live_snapshot", Status: "Ok", Note: liveSnapEncode(c), RequestedAt: new Date(c.cardAt).toISOString(), DecidedAt: new Date(c.schedAt).toISOString(), DecidedByName: me ? me.name : "" };
+    if (liveSnapId) await graphFetch(`/sites/${siteId}/lists/${attAdjListId}/items/${liveSnapId}/fields`, { method: "PATCH", body: JSON.stringify(fields) });
+    else { const created = await graphFetch(`/sites/${siteId}/lists/${attAdjListId}/items`, { method: "POST", body: JSON.stringify({ fields }) }); liveSnapId = String(created.id); }
+  } catch (e) { console.warn("Could not save the shared live snapshot:", e); }
+}
 async function liveLoad(force) {
   const c = live; if (c.busy) return;
   const scope = homeCountScope(); if (!scope || !employees.length) return;
   const map = shiftsMapGet(), need = new Set(homeScopeStaff(scope).map(e => displayTeam(e))), teams = new Map();
   Object.keys(map).filter(pt => need.has(pt)).forEach(pt => (map[pt] || []).forEach(x => { if (!teams.has(x.id)) teams.set(x.id, x.name); }));
   if (!teams.size) return;
-  const now = Date.now(), doSched = force || now - c.schedAt >= LIVE_SCHED_MIN * 60000, doCards = force || now - c.cardAt >= LIVE_CARD_MIN * 60000;
-  if (!doSched && !doCards) return;
+  const now = Date.now(), age = ms => (now - ms) / 60000;
+  const doCards = force || now - c.cardAt >= LIVE_CARD_MIN * 60000;
+  if (!doCards && c.state === "ready") return;
   c.busy = true; if (c.state !== "ready") c.state = "loading"; refreshHomeStatus();
-  const fails = [], today = shYmd(new Date(now).toISOString());
-  const wLo = new Date(liveDayStart(ymdAdd(today, -1))).toISOString(), wHi = new Date(liveDayStart(ymdAdd(today, 2))).toISOString(), oLo = new Date(liveDayStart(ymdAdd(today, -21))).toISOString();
-  const shiftsArr = [], offsArr = [], cardsArr = [], teamCards = new Map(); let okAny = false;
-  const list = [...teams];
+  let snap = null; try { snap = await liveSnapRead(); } catch (e) { console.warn("Shared live snapshot:", e.message); }
+  const snapCovers = !!(snap && [...teams.keys()].every(t => (snap.j.tc || {})[t] && snap.j.tc[t][0] === 1));
+  const snapOk = snap ? Object.values(snap.j.tc || {}).filter(v => v[0]).length : 0;
+  const useSnap = () => { const d = liveSnapDecode(snap); c.sh = d.sh; c.cd = d.cd; c.of = d.of; c.teamCards = d.tc; c.src = "shared"; c.by = snap.by; c.at = snap.cardAt; c.cardAt = now; c.schedAt = 0; c.fails = []; c.state = "ready"; };
   try {
+    if (!force && snap && age(snap.cardAt) < LIVE_SNAP_FRESH_MIN && snapCovers) { useSnap(); c.busy = false; refreshHomeStatus(); return; }
+    // otherwise read Shifts myself
+    const fails = [], today = shYmd(new Date(now).toISOString());
+    const doSched = force || c.src === "shared" || !c.shiftsArr.length || now - c.schedAt >= LIVE_SCHED_MIN * 60000;
+    const wLo = new Date(liveDayStart(ymdAdd(today, -1))).toISOString(), wHi = new Date(liveDayStart(ymdAdd(today, 2))).toISOString(), oLo = new Date(liveDayStart(ymdAdd(today, -21))).toISOString();
+    const shiftsArr = [], offsArr = [], cardsArr = [], teamCards = new Map(); let okAny = false;
+    const list = [...teams];
     for (let i = 0; i < list.length; i += 4) {
       await Promise.all(list.slice(i, i + 4).map(async ([tid, tname]) => {
         try {
           const jobs = [];
           if (doSched) jobs.push(shiftsGetAll(`/teams/${tid}/schedule/shifts`, 400, `sharedShift/startDateTime ge ${wLo} and sharedShift/startDateTime lt ${wHi}`).then(r => r.items.forEach(x => { const sh = x.sharedShift; if (sh && sh.startDateTime) shiftsArr.push({ tid, userId: x.userId, start: sh.startDateTime, end: sh.endDateTime || "", label: sh.displayName || sh.notes || "" }); })),
             shiftsGetAll(`/teams/${tid}/schedule/timesOff`, 300, `sharedTimeOff/startDateTime ge ${oLo} and sharedTimeOff/startDateTime lt ${wHi}`).then(r => r.items.forEach(x => { const o = x.sharedTimeOff; if (o && o.startDateTime) offsArr.push({ tid, userId: x.userId, start: o.startDateTime, end: o.endDateTime }); })));
-          if (doCards) jobs.push(shiftsGetAll(`/teams/${tid}/schedule/timeCards`, 400, `clockInEvent/dateTime ge ${wLo} and clockInEvent/dateTime lt ${wHi}`).then(r => { teamCards.set(tid, { ok: true, n: r.items.length }); r.items.forEach(x => { if (x.clockInEvent && x.clockInEvent.dateTime) cardsArr.push({ tid, userId: x.userId, inAt: x.clockInEvent.dateTime, outAt: (x.clockOutEvent && x.clockOutEvent.dateTime) || "", state: x.state || "" }); }); }));
+          jobs.push(shiftsGetAll(`/teams/${tid}/schedule/timeCards`, 400, `clockInEvent/dateTime ge ${wLo} and clockInEvent/dateTime lt ${wHi}`).then(r => { teamCards.set(tid, { ok: true, n: r.items.length }); r.items.forEach(x => { if (x.clockInEvent && x.clockInEvent.dateTime) cardsArr.push({ tid, userId: x.userId, inAt: x.clockInEvent.dateTime, outAt: (x.clockOutEvent && x.clockOutEvent.dateTime) || "", state: x.state || "" }); }); }));
           await Promise.all(jobs); okAny = true;
-        } catch (e) { fails.push(tname + ": " + e.message); if (doCards) teamCards.set(tid, { ok: false, n: 0 }); }
+        } catch (e) { fails.push(tname + ": " + e.message); teamCards.set(tid, { ok: false, n: 0 }); }
       }));
     }
-    if (!okAny) throw new Error(fails[0] || "No team could be read");
+    const myOk = [...teamCards.values()].filter(v => v.ok).length;
+    if (!okAny || (snap && snapCovers && age(snap.cardAt) < LIVE_SNAP_MAX_MIN && snapOk > myOk)) {
+      // I cannot read (enough of) Shifts: use the shared snapshot when it is recent enough
+      if (snap && age(snap.cardAt) < LIVE_SNAP_MAX_MIN && snapOk > myOk) { useSnap(); c.busy = false; refreshHomeStatus(); return; }
+      throw new Error(fails[0] || "No team could be read");
+    }
     if (doSched) { c.shiftsArr = shiftsArr; c.offsArr = offsArr; c.schedAt = now; }
-    if (doCards) { c.cardsArr = cardsArr; c.teamCards = teamCards; c.cardAt = now; }
-    // Who is who: Shifts only gives user ids → look up e-mail once (kept for the session) and match portal employees.
+    c.cardsArr = cardsArr; c.teamCards = teamCards; c.cardAt = now;
     const ids = [...new Set([].concat(c.shiftsArr, c.cardsArr, c.offsArr).map(x => x.userId).filter(Boolean))].filter(id => !c.users.has(id));
+    let lookFail = 0, lookErr = "";
     for (let i = 0; i < ids.length; i += 6) {
       await Promise.all(ids.slice(i, i + 6).map(async id => { try {
         const u = await shiftsGet(`/users/${id}?$select=id,mail,userPrincipalName`, SH_USER_SCOPES), em = [u.mail, u.userPrincipalName].filter(Boolean).map(x => x.toLowerCase());
         const e = activeStaff().find(x => empEmails(x).some(a => em.includes(a))); c.users.set(id, e ? String(e.id) : "");
-      } catch (e) { c.users.set(id, ""); } }));
+      } catch (e) { lookFail++; lookErr = e.message; } })); // a failed lookup is not remembered: it is tried again next time
     }
+    if (lookFail) fails.push(`could not look up ${lookFail} of ${ids.length} people in Microsoft 365 (${lookErr})`);
     const grp = arr => { const m = new Map(); arr.forEach(x => { const eid = c.users.get(x.userId); if (eid) (m.get(eid) || m.set(eid, []).get(eid)).push(x); }); return m; };
     c.sh = grp(c.shiftsArr); c.cd = grp(c.cardsArr);
     c.of = grp(c.offsArr.map(o => ({ ...o, a: shYmd(o.start), z: shYmd(new Date(Date.parse(o.end || o.start) - 60000).toISOString()) })));
-    c.fails = fails; c.at = Date.now(); c.state = "ready";
+    c.fails = fails; c.at = Date.now(); c.src = "own"; c.state = "ready";
+    // share what I read when it is more complete than, or newer than, the saved snapshot
+    if (!lookFail && (!snap || myOk >= snapOk || age(snap.cardAt) >= LIVE_SNAP_MAX_MIN)) liveSnapWrite(c); // a smaller view (one team) never replaces a fuller snapshot
   } catch (e) { c.fails = [e.message]; if (c.state !== "ready") c.state = "error"; console.warn("Live status:", e); }
   c.busy = false; refreshHomeStatus();
 }
@@ -18450,7 +18507,7 @@ function renderStatusList(box) {
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:4px;">
       <div><h3 style="margin-bottom:2px; color:${color};">${escapeHtml(title)} <span class="u-muted-reg">· ${total}</span></h3>
-        <div class="u-cap-11">${live.state === "ready" ? "Shifts schedule and clock-ins, falling back to each person's own schedule" : "From each person's own schedule and HR-recorded time off"}${live.state === "ready" && live.fails.length ? ` · could not read: ${escapeHtml(live.fails.slice(0, 3).join("; "))}` : ""} · as of ${escapeHtml(now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</div></div>
+        <div class="u-cap-11">${live.state === "ready" ? "Shifts schedule and clock-ins, falling back to each person's own schedule" : "From each person's own schedule and HR-recorded time off"}${live.state === "ready" && live.fails.length ? ` · could not read: ${escapeHtml(live.fails.slice(0, 3).join("; "))}` : ""} · as of ${escapeHtml(now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }))}</div></div>
       <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
     </div>
     ${groups.length > 1 ? `<div style="margin-top:8px;"><button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="statusListAll(${allOpen ? "false" : "true"})">${allOpen ? "Collapse all" : "Expand all"}</button></div>` : ""}
@@ -18505,27 +18562,34 @@ function openSchedManage() {
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
 }
+function schedHasShifts(e) { return !!(live.state === "ready" && live.sh && (live.sh.get(String(e.id)) || []).some(x => !shIsRestName(x.label))); }
+function schedTodayChipHtml(e) {
+  if (live.state !== "ready") return "";
+  const r = empLiveStatus(e, new Date()), st = scheduleStatusLabel(r.status), col = r.status === "notin" ? "#f59e0b" : st ? st.color : "var(--text3)";
+  const name = r.status === "notin" ? "Not in yet" : st ? st.text : "";
+  return name ? `<div style="font-size:11px; margin-top:2px; color:${col}; font-weight:600;">Today: ${escapeHtml(name)}${r.detail ? " · " + escapeHtml(r.detail) : ""}</div>` : "";
+}
 function schedMgrRowsHtml() {
   const q = schedMgr.q.trim().toLowerCase();
   const rows = schedManageScope().filter(e => !q || (e.name + " " + displayTeam(e)).toLowerCase().includes(q))
-    .map(e => ({ e, rec: schedMap.get(String(e.id)) })).map(x => ({ ...x, sum: schedSummary(x.rec) }))
-    .sort((a, b) => (!!a.sum - !!b.sum) || a.e.name.localeCompare(b.e.name));
+    .map(e => ({ e, rec: schedMap.get(String(e.id)) })).map(x => ({ ...x, sum: schedSummary(x.rec), sh: schedHasShifts(x.e) }))
+    .sort((a, b) => (!!(a.sum || a.sh) - !!(b.sum || b.sh)) || a.e.name.localeCompare(b.e.name));
   if (!rows.length) return `<div style="font-size:12.5px; color:var(--text3); padding:12px 0;">No one found.</div>`;
-  return rows.map(({ e, sum }) => `<div style="display:flex; align-items:center; gap:10px; padding:8px 4px; border-top:1px solid var(--border);">
+  return rows.map(({ e, sum, sh }) => `<div style="display:flex; align-items:center; gap:10px; padding:8px 4px; border-top:1px solid var(--border);">
     <div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:600;">${escapeHtml(e.name)}</div>
       <div class="u-t2-11">${escapeHtml(displayTeam(e))}${e.position ? " — " + escapeHtml(e.position) : ""}</div></div>
-    <div style="font-size:12px; text-align:right; max-width:46%; color:${sum ? "var(--text2)" : "var(--yellow)"}; font-weight:${sum ? 400 : 700};">${sum ? escapeHtml(sum) : "No schedule"}</div>
+    <div style="text-align:right; max-width:50%;"><div style="font-size:12px; color:${sum || sh ? "var(--text2)" : "var(--yellow)"}; font-weight:${sum || sh ? 400 : 700};">${sum ? escapeHtml(sum) : sh ? "Schedule is in Shifts" : "No schedule"}</div>${schedTodayChipHtml(e)}</div>
     <button class="btn ${sum ? "btn-secondary" : "btn-primary"} btn-sm" style="min-width:56px;" onclick="openMySchedule('${escapeAttr(e.id)}','manage')">${sum ? "Edit" : "Set"}</button></div>`).join("");
 }
 function schedMgrSearch(v) { schedMgr.q = v; const el = document.getElementById("schedMgrRows"); if (el) el.innerHTML = schedMgrRowsHtml(); }
 function renderSchedManage(box) {
   box.style.width = "min(680px, 96vw)";
   const all = !!(canAccessHR || isPermissionAdmin || isHomeLeadership());
-  const n = schedManageScope().filter(e => !schedSummary(schedMap.get(String(e.id)))).length;
+  const n = schedManageScope().filter(e => !schedSummary(schedMap.get(String(e.id))) && !schedHasShifts(e)).length;
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
       <div><h3 class="u-mb-2">${all ? "Everyone's schedules" : "Team schedules"}</h3>
-        <div class="u-small">${all ? "Set or change anyone's working days and hours." : "Set or change your team members' working days and hours."} ${n ? `<b>${n}</b> without a schedule yet (listed first).` : "Everyone has a schedule."}</div></div>
+        <div class="u-small">${all ? "Set or change anyone's working days and hours." : "Set or change your team members' working days and hours."} ${n ? `<b>${n}</b> without a schedule yet (listed first).` : "Everyone has a schedule."}${live.state === "ready" ? " “Today” comes from Shifts (schedule and clock-ins) where the team is linked." : ""}</div></div>
       <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
     </div>
     <input type="search" placeholder="Search name or team" value="${escapeAttr(schedMgr.q)}" oninput="schedMgrSearch(this.value)" style="width:100%; box-sizing:border-box; margin:8px 0; padding:7px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-size:13px;" />
@@ -20063,7 +20127,7 @@ function homeCountPillsHtml(scope, prefix) {
   return `<span style="font-size:13.5px; color:var(--text2);">${escapeHtml(prefix)}</span> ${order.map(k => {
     const n = counts && counts[k] != null ? counts[k] : "—";
     return homeStatusPillHtml(`${n} ${HOME_TEXT.countLabels[k]}`, colors[k], !counts, counts ? k : "", scope);
-  }).join(" ")}${live.state === "ready" || live.state === "loading" ? ` <span style="font-size:11px; color:var(--text3);" title="Shifts schedule and clock-ins. Refreshes every ${LIVE_CARD_MIN} minutes while this page is open.">${live.state === "loading" && !live.at ? "Reading Shifts…" : "Updated " + escapeHtml(new Date(live.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</span><button class="btn btn-secondary btn-sm" style="font-size:11px; padding:1px 7px;" onclick="liveRefresh()" ${live.busy ? "disabled" : ""} title="Read Shifts again now">${live.busy ? "…" : "⟳"}</button>` : ""}${counts && counts.none ? " " + homeStatusPillHtml(`${counts.none} no schedule`, "var(--text3)", false, "none", scope) : ""}${counts ? "" : ` <span style="font-size:11.5px; color:var(--text3);">${escapeHtml(HOME_TEXT.countsSoon)}</span>`}`;
+  }).join(" ")}${live.state === "ready" || live.state === "loading" || live.state === "error" ? ` <span style="font-size:11px; color:${live.state === "error" || live.fails.length ? "var(--yellow)" : "var(--text3)"};" title="${escapeAttr(live.fails.length ? "Could not read: " + live.fails.slice(0, 4).join(" | ") : `Shifts schedule and clock-ins. Refreshes every ${LIVE_CARD_MIN} minutes while this page is open.`)}">${live.state === "error" ? "Shifts not available — showing own schedules" : live.state === "loading" && !live.at ? "Reading Shifts…" : "Updated " + escapeHtml(new Date(live.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })) + (live.src === "shared" ? " · shared" + (live.by ? " by " + escapeHtml(live.by) : "") : "") + (live.fails.length ? " · ⚠ " + live.fails.length + " not read" : "")}</span><button class="btn btn-secondary btn-sm" style="font-size:11px; padding:1px 7px;" onclick="liveRefresh()" ${live.busy ? "disabled" : ""} title="Read Shifts again now">${live.busy ? "…" : "⟳"}</button>` : ""}${counts && counts.none ? " " + homeStatusPillHtml(`${counts.none} no schedule`, "var(--text3)", false, "none", scope) : ""}${counts ? "" : ` <span style="font-size:11.5px; color:var(--text3);">${escapeHtml(HOME_TEXT.countsSoon)}</span>`}`;
 }
 function homeStatusLineCore() {
   const scope = homeCountScope();
