@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-121";
+const BUILD_ID = "2026-12-14-122";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6683,6 +6683,12 @@ async function submitRecurringTask(itemId) {
   if (!link) { toast("Enter the report file link.", "error"); return; }
   const safe = recSafeUrl(link);
   if (!safe) { toast("That link doesn't look valid. Use a full http(s) address.", "error"); return; }
+  const norm = u => String(u || "").trim().replace(/\/+$/, "").toLowerCase();
+  const reused = recurringTasks.find(x => x.itemId !== t.itemId && x.taskType === t.taskType && x.team === t.team && x.cluster === t.cluster && x.reportLink && norm(x.reportLink) === norm(safe));
+  if (reused) {
+    const was = reused.taskType === "WeeklyPMReport" ? weekRangeLabel(reused.weekKey) : attendancePeriodLabel(reused.weekKey);
+    if (!confirm(`This link was already submitted for another period (${was}).\n\nA new report needs a new file. Submit it for this one anyway?`)) return;
+  }
   const me = myEmployeeRecord();
   const by = (currentAccount && currentAccount.username) || "";
   const now = new Date().toISOString();
@@ -6897,6 +6903,10 @@ function recCloseLineHtml(type, key, c) { const h = recCloseControlHtml(type, ke
 async function recCloseCluster(type, key, cluster) {
   if (!canEditRecurringTaskDueDate()) return;
   const id = type + "|" + key + "|" + cluster;
+  recCloseBusy = id; renderContent();
+  let fresh = false; try { await loadRecurringTasks(); recInvalidateIndex(); fresh = recurringTasksLoadOk; } catch (e) { /* handled below */ }
+  if (!fresh) { recCloseBusy = ""; toast("Could not read the latest list — nothing was closed. Try again.", "error"); renderContent(); return; } // never decide from stale data
+  recCloseBusy = "";
   const ids = recOpenRowsFor(type, key, cluster).map(t => t.itemId);
   const rowsInfo = (type === "WeeklyPMReport" ? weeklyReportRowsForWeek(key) : attendanceRowsForPeriod(key)).find(x => x.cluster === cluster);
   const missing = rowsInfo ? recMissingTeams(rowsInfo) : [];
