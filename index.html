@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-123";
+const BUILD_ID = "2026-12-14-124";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18291,6 +18291,7 @@ function startScheduleData() {
   reload();
   loadAttendanceLog();
   attAdjLoading = loadAttAdjust();
+  attAdjLoading.then(() => setTimeout(() => shLeaveAutoCheck(0), 5000));
   schedTimer = setInterval(reload, SCHED_REFRESH_MIN * 60000);
   schedClock = setInterval(refreshHomeStatus, 60000); // the status changes as the clock moves
 }
@@ -18596,7 +18597,7 @@ function renderAttendance(box) {
       <input id="attQ" type="search" placeholder="Search name or team…" value="${escapeAttr(attState.q || "")}" oninput="attSearch(this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:190px;" />
       <button class="btn btn-primary btn-sm" onclick="openAttRecord('${sel ? escapeAttr(sel.e.id) : ""}')">+ Record attendance</button>
       ${(canAccessHR || isPermissionAdmin) && attAdjListId ? (() => { const n = hrTodoData().total; return `<button class="btn btn-secondary btn-sm" onclick="openHrTodo('attendance')" title="Things waiting for an HR decision" style="${n ? "border-color:var(--yellow); color:var(--yellow);" : ""}">To do${n ? ` <b>${n}</b>` : ""}</button>`; })() : ""}
-      ${(canAccessHR || isPermissionAdmin) && leaveUsageListId ? `<button class="btn btn-secondary btn-sm" onclick="shiftsLeaveSync()" title="Record this year's leave from Shifts into HR Leave Usage (credits and profile history)">Sync leave</button>` : ""}
+      ${(canAccessHR || isPermissionAdmin) && leaveUsageListId ? `<button class="btn btn-secondary btn-sm" onclick="shiftsLeaveSync()" title="Record this year's leave from Shifts into HR Leave Usage (credits and profile history)">Sync leave</button><span class="u-small" style="align-self:center;">${escapeHtml(shLastSyncText())}</span>` : ""}
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openAdjLog()" title="Review time-adjustment and offset requests for a month">Adjustments</button>` : ""}
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openShiftsTest()" title="Check that the Shifts app data can be read (setup test)">Shifts test</button>` : ""}
       ${attListId ? (closed ? `<button class="btn btn-primary btn-sm" onclick="attExportMonth()" title="Download everyone's attendance for this month (summary + daily detail)">Export Excel</button><button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()" title="Unlock this month so records can be changed again">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
@@ -19433,16 +19434,17 @@ function shiftsLeaveRebuild(onlyId) {
   if (!confirm(`Rebuild this year's leave records from Shifts for ${who}?\n\nRecords marked “Shifts” are compared with Shifts now. Wrong or outdated ones are removed and recorded again correctly.\nKept as they are: your Emergency Leave decisions and anything entered by hand.`)) return;
   shiftsLeaveSync(onlyId, true);
 }
-async function shiftsLeaveSync(onlyId, rebuild) {
+async function shiftsLeaveSync(onlyId, rebuild, silent) {
   if (!(canAccessHR || isPermissionAdmin)) return;
   const only = onlyId ? employees.find(x => String(x.id) === String(onlyId)) : null;
   if (!leaveUsageListId) { toast("The HR Leave Usage list was not found.", "error"); return; }
   const S = shLeave; if (S.busy) return;
-  if (!hrView || hrView.mode !== "leaveSync") S.back = hrView;
-  hrView = { mode: "leaveSync" }; document.getElementById("hrModal").classList.add("open");
+  let failed = false;
+  const draw = () => { if (!silent) draw(); }; // an automatic run stays out of the way: no window
+  if (!silent) { if (!hrView || hrView.mode !== "leaveSync") S.back = hrView; hrView = { mode: "leaveSync" }; document.getElementById("hrModal").classList.add("open"); }
   S.busy = true; S.result = null; S.fails = []; S.trace = []; S.msg = "Listing teams…"; S.only = only ? only.name : ""; S.onlyId = only ? String(only.id) : "";
   if (only) { S.pending = S.pending.filter(p => String(p.empId) !== String(only.id)); S.check = S.check.filter(c => String(c.empId) !== String(only.id)); } else { S.pending = []; S.check = []; }
-  renderHRModal();
+  draw();
   try {
     const map = shiftsMapGet(), byId = new Map(), toPortal = new Map();
     Object.keys(map).filter(pt => !only || pt === displayTeam(only)).forEach(pt => (map[pt] || []).forEach(x => { byId.set(x.id, x.name); (toPortal.get(x.id) || toPortal.set(x.id, new Set()).get(x.id)).add(pt); }));
@@ -19451,7 +19453,7 @@ async function shiftsLeaveSync(onlyId, rebuild) {
     const fLo = new Date(lo).toISOString(), fHi = new Date(hi).toISOString();
     const offs = [], reqs = [], reasonName = new Map(); let i = 0;
     for (const [tid, tname] of byId) {
-      i++; S.msg = `Reading ${tname} (${i}/${byId.size})…`; renderHRModal();
+      i++; S.msg = `Reading ${tname} (${i}/${byId.size})…`; draw();
       try {
         const sch = await shiftsGet(`/teams/${tid}/schedule`);
         if (!sch || sch.enabled === false) { S.fails.push(tname + ": Shifts is not enabled"); continue; }
@@ -19468,13 +19470,13 @@ async function shiftsLeaveSync(onlyId, rebuild) {
     }
     const users = new Map(); let onlyUid = null;
     if (only) { // one person: find just their Shifts user id (no need to look up everyone)
-      S.msg = `Finding ${only.name} in Microsoft 365…`; renderHRModal();
+      S.msg = `Finding ${only.name} in Microsoft 365…`; draw();
       for (const em of empEmails(only)) { try { const u = await shiftsGet(`/users/${encodeURIComponent(em)}?$select=id`, SH_USER_SCOPES); if (u && u.id) { onlyUid = u.id; break; } } catch (e) { /* try the next address */ } }
       if (!onlyUid) throw new Error(only.name + " was not found in Microsoft 365 by e-mail.");
       for (let k = offs.length - 1; k >= 0; k--) if (offs[k].userId !== onlyUid) offs.splice(k, 1);
     } else {
       const ids = [...new Set(offs.map(x => x.userId).filter(Boolean))];
-      S.msg = `Matching ${ids.length} people…`; renderHRModal();
+      S.msg = `Matching ${ids.length} people…`; draw();
       for (let k = 0; k < ids.length; k += 6) await Promise.all(ids.slice(k, k + 6).map(async id => { try { users.set(id, await shiftsGet(`/users/${id}?$select=id,displayName,mail,userPrincipalName`, SH_USER_SCOPES)); } catch (e) { users.set(id, { err: e.message }); } }));
     }
     const everyone = activeStaff().concat(employees.filter(e => e.status === "Resigned"));
@@ -19500,7 +19502,7 @@ async function shiftsLeaveSync(onlyId, rebuild) {
           const b = shLeaveBuild(w.type, w.name, w.memo); return normalizeUsageType(u.type) !== normalizeUsageType(b.type) || u.notes !== b.notes;
         });
         for (let k = 0; k < stale.length; k++) {
-          S.msg = `Removing outdated records ${k + 1}/${stale.length}…`; renderHRModal();
+          S.msg = `Removing outdated records ${k + 1}/${stale.length}…`; draw();
           try { await graphFetch(`/sites/${siteId}/lists/${leaveUsageListId}/items/${stale[k].itemId}`, { method: "DELETE" }); leaveUsage = leaveUsage.filter(u => u.itemId !== stale[k].itemId); res.removed++; }
           catch (e) { S.fails.push("Could not remove " + stale[k].date + ": " + e.message); }
         }
@@ -19528,16 +19530,69 @@ async function shiftsLeaveSync(onlyId, rebuild) {
       }
     });
     for (let k = 0; k < todo.length; k++) {
-      const t = todo[k]; S.msg = `Saving ${k + 1}/${todo.length}…`; renderHRModal();
+      const t = todo[k]; S.msg = `Saving ${k + 1}/${todo.length}…`; draw();
       try { await shLeaveCreateRow(t.e.id, t.e.name, t.d, t.type, t.name, t.memo); res.created++; res.people.add(t.e.id); } catch (e) { S.fails.push(t.e.name + " " + t.d + ": " + e.message); }
     }
-    S.msg = "Saving to-do items…"; renderHRModal(); await shLeaveSaveTodo(only);
+    S.msg = "Saving to-do items…"; draw(); await shLeaveSaveTodo(only);
     S.pending.sort((x, y) => x.date.localeCompare(y.date)); res.people = res.people.size; S.result = res; S.msg = "";
     if (only && !rebuild && !S.fails.length && !shLeaveTodo().some(p => String(p.empId) === String(only.id)) && !S.check.some(c => String(c.empId) === String(only.id))) { // nothing to decide: go straight back to the profile
       S.busy = false; shLeaveClose(); toast(rebuild ? `${only.name}: rebuilt from Shifts — ${res.removed} removed, ${res.created} recorded ✓` : res.created ? `${only.name}: ${res.created} new leave day${res.created === 1 ? "" : "s"} recorded ✓` : `${only.name}: already up to date ✓`, "success"); return;
     }
-  } catch (e) { S.fails.push(e.message); S.msg = ""; }
-  S.busy = false; renderHRModal();
+  } catch (e) { S.fails.push(e.message); S.msg = ""; failed = true; }
+  S.busy = false; draw();
+  if (!only) { // a whole-company run: remember when it finished (shared with every HR user)
+    if (failed) await shSyncMarkSet({ Status: "Idle" });
+    else await shSyncMarkSet({ Status: "Done", DecidedAt: new Date().toISOString(), DecidedByName: silent ? "Automatic" : ((myEmployeeRecord() || {}).name || (currentAccount && currentAccount.name) || ""), Note: S.fails.length ? "Finished with " + S.fails.length + " issue" + (S.fails.length === 1 ? "" : "s") : "OK" });
+  }
+  if (silent) {
+    refreshAttCheck();
+    const r = S.result, open = shLeaveTodo().length + S.check.length;
+    if (failed) toast("Automatic Shifts leave sync could not finish: " + (S.fails[0] || "unknown error"), "error");
+    else if (r && (r.created || open)) toast(`Shifts leave synced: ${r.created} new day${r.created === 1 ? "" : "s"}${open ? " · " + open + " item" + (open === 1 ? "" : "s") + " need HR action" : ""}`, "success");
+  }
+}
+// ── Shifts leave sync: shared "last synced" marker + one automatic run a day ──────────────────
+// The marker is a row (Type "SyncMark") in HR Attendance Adjustments, so every HR user sees the same time and only one of them runs the sync.
+const SH_AUTO_HOURS = 24, SH_RUN_LOCK_MIN = 10;
+function shSyncMark() { return attAdj.find(a => a.type === "SyncMark") || null; }
+async function shSyncMarkSet(fields) {
+  if (!attAdjListId) return;
+  try {
+    let m = shSyncMark();
+    if (!m) await adjCreate({ Title: "_shifts_sync", Type: "SyncMark", ...fields });
+    else { await adjPatch(m, fields); if ("Status" in fields) m.status = fields.Status; if ("RequestedAt" in fields) m.requestedAt = fields.RequestedAt; if ("DecidedAt" in fields) m.decidedAt = fields.DecidedAt; if ("DecidedByName" in fields) m.decidedBy = fields.DecidedByName; if ("Note" in fields) m.note = fields.Note; }
+  } catch (e) { console.warn("Could not save the Shifts sync marker:", e); }
+}
+function shAgoText(iso) {
+  const ms = Date.now() - Date.parse(iso); if (isNaN(ms)) return "";
+  const m = Math.round(ms / 60000); if (m < 2) return "just now"; if (m < 90) return m + " min ago";
+  const h = Math.round(m / 60); if (h < 36) return h + " hr ago"; return Math.round(h / 24) + " days ago";
+}
+function shLastSyncText() {
+  const m = shSyncMark();
+  if (!m || !m.decidedAt) return "Shifts leave: not synced yet";
+  const when = new Date(m.decidedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return `Shifts leave synced ${shAgoText(m.decidedAt)} (${when}${m.decidedBy ? " · " + m.decidedBy : ""})${/issue/.test(m.note || "") ? " · " + m.note : ""}`;
+}
+function shAutoDue() {
+  const m = shSyncMark(), now = Date.now();
+  if (m && m.status === "Running" && m.requestedAt && now - Date.parse(m.requestedAt) < SH_RUN_LOCK_MIN * 60000) return false; // someone else is running it right now
+  if (m && m.decidedAt && now - Date.parse(m.decidedAt) < SH_AUTO_HOURS * 3600000) return false;
+  return true;
+}
+let shAutoTried = false;
+async function shLeaveAutoCheck(n) {
+  n = n || 0;
+  if (shAutoTried || !(canAccessHR || isPermissionAdmin) || !leaveUsageListId || !attAdjListId) return;
+  const ready = employees.length && Object.keys(shiftsMapGet()).length;
+  if (!ready) { if (n < 8) setTimeout(() => shLeaveAutoCheck(n + 1), 10000); return; }
+  if (shLeave.busy || !shAutoDue()) return;
+  shAutoTried = true;
+  await loadAttAdjust(); // look at the marker once more, another HR user may have just started it
+  if (!shAutoDue()) return;
+  await shSyncMarkSet({ Status: "Running", RequestedAt: new Date().toISOString(), DecidedByName: (myEmployeeRecord() || {}).name || "" });
+  try { await loadLeaveUsage(); } catch (e) { /* the sync reads what it has */ }
+  await shiftsLeaveSync(undefined, false, true);
 }
 const SHL_DECISION_LABEL = { Vacation: "Deduct Vacation", Special: "No deduction", WithoutPay: "W/O Pay" };
 // Emergency Leave days waiting for HR: saved in the adjustments list (so they survive a refresh), plus any that could not be saved (kept in memory).
@@ -19666,7 +19721,8 @@ function renderLeaveSync(box) {
   const todo = shLeaveTodo().filter(mine), chk = S.check.filter(mine);
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
-      <div><h3 class="u-mb-2">Leave from Shifts${S.only ? " — " + escapeHtml(S.only) : ""}</h3><div class="u-small">Reads this year's approved time off from the linked Shifts teams and records it in HR Leave Usage, so credits and the profile history update. Days already recorded are skipped.</div></div>
+      <div><h3 class="u-mb-2">Leave from Shifts${S.only ? " — " + escapeHtml(S.only) : ""}</h3><div class="u-small">Reads this year's approved time off from the linked Shifts teams and records it in HR Leave Usage, so credits and the profile history update. Days already recorded are skipped.</div>
+      <div class="u-small" style="margin-top:2px;">${escapeHtml(shLastSyncText())}. It also runs by itself once a day when someone with HR access opens the portal.</div></div>
       <button class="btn btn-secondary u-pad-4-10" onclick="shLeaveClose()">✕</button>
     </div>
     ${S.busy ? `<div class="u-small" style="padding:10px 0;">${escapeHtml(S.msg || "Working…")}</div>` : ""}
