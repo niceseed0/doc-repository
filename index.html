@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-125";
+const BUILD_ID = "2026-12-14-126";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -20082,7 +20082,17 @@ function mySchedLeaveHtml(me) {
     else if (ls.phase === "annual") credits = `<div class="ms-leave">${mySchedMeter("plane", "Vacation", ls.vl.left, ls.vl.base)}${mySchedMeter("thermo", "Sick", ls.sl.left, ls.sl.base)}${ls.birthday ? mySchedMeter("", "Birthday", ls.birthday.left, ls.birthday.total) : ""}</div>`;
   } catch (e) { credits = ""; }
   const today = toLocalYMD(new Date()), horizon = toLocalYMD(new Date(Date.now() + 120 * 86400000));
-  const rows = timeOffRows.filter(r => r.empId === String(me.id) && (r.end || r.start) >= today && r.start <= horizon).sort((a, b) => a.start.localeCompare(b.start));
+  const rows = timeOffRows.filter(r => r.empId === String(me.id) && (r.end || r.start) >= today && r.start <= horizon);
+  // Leave synced from Shifts (HR Leave Usage rows starting with "[Shifts]"): merge consecutive days of the same reason into one line.
+  const shDays = leaveUsage.filter(u => u.employeeId === String(me.id) && String(u.notes || "").startsWith(SHL_PREFIX) && dateOnly(u.date) >= today && dateOnly(u.date) <= horizon)
+    .map(u => ({ d: dateOnly(u.date), k: u.type === "Sick" ? "sick" : "leave", label: (shLeaveParse(u.notes) || {}).reason || "Leave" })).sort((a, b) => a.d.localeCompare(b.d));
+  let prev = null;
+  shDays.forEach(x => {
+    const dup = rows.some(r => r.start <= x.d && (r.end || r.start) >= x.d); if (dup) return;
+    if (prev && prev.kind === x.k && prev.label === x.label && ymdAdd(prev.end, 1) === x.d) prev.end = x.d;
+    else { prev = { kind: x.k, label: x.label, start: x.d, end: x.d }; rows.push(prev); }
+  });
+  rows.sort((a, b) => a.start.localeCompare(b.start));
   const kindColor = { leave: "var(--yellow)", sick: "var(--red, #ef4444)", holiday: "var(--accent)", rest: "var(--text3)" };
   const list = rows.length ? rows.slice(0, 6).map(r => {
     const range = r.end && r.end !== r.start ? `${mySchedMD(r.start)} – ${mySchedMD(r.end)}` : mySchedMD(r.start);
