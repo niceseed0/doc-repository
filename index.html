@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-135";
+const BUILD_ID = "2026-12-14-136";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -4121,10 +4121,10 @@ function confirmNteAcknowledge(itemId) {
 }
 
 // ── Bulk "late" NTEs (Attendance → Late NTEs) ─────────────────────────────────
-// Criteria (handbook 1.1.1 Habitual Tardiness): 10 or more late days in the month, OR more than 100 late minutes.
+// Criteria (handbook 1.1.1 Habitual Tardiness): MORE than 10 late days in the month, OR MORE than 100 late minutes. Both → 1.2.2.
 // One NTE per person per month: its reference is NTE-LATE<yyyymm>-<employeeId>, so a second run never duplicates it.
 // The late-date table lives inside Statement of Facts between [[LATE-TABLE]] markers and is drawn as a real table.
-const NTE_LATE_TIMES = 10, NTE_LATE_MIN = 100;
+const NTE_LATE_TIMES = 10, NTE_LATE_MIN = 100; // "more than" 10 late days / "more than" 100 late minutes (handbook wording)
 let nteBulk = { month: "", rows: [], busy: false, msg: "", open: -1 };
 function nteMonthLabel(month) { const [y, m] = month.split("-").map(Number); return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }); }
 function nteLongDate(ymd) { return new Date(ymd + "T00:00:00Z").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }); }
@@ -4141,15 +4141,29 @@ function nteFactsHtml(text, print) {
   const tbl = `<table style="border-collapse:collapse; margin:4px 0 12px; min-width:260px;"><tr><td style="${cell} font-weight:600;">Date</td><td style="${cell} font-weight:600; text-align:center;">Minutes Late</td></tr>${rows.map((r, i) => `<tr><td style="${cell}${i === last ? " font-weight:600;" : ""}">${escapeHtml(r[0] || "")}</td><td style="${cell} text-align:center;${i === last ? " font-weight:600;" : ""}">${escapeHtml(r[1] || "")}</td></tr>`).join("")}</table>`;
   return para(t.slice(0, m.index)) + tbl + para(t.slice(m.index + m[0].length));
 }
+const NTE_GROUPS = { A: { label: "A. More than 10 late days", sub: "100 minutes or less" }, B: { label: "B. More than 100 late minutes", sub: "10 days or fewer" }, C: { label: "C. Both limits", sub: "more than 10 days and more than 100 minutes" } };
+const NTE_LATE_CODES = ["1.1.1", "1.2.1", "1.2.2", "1.3.1"];
+function nteLateStats(e, month) {
+  const [from, to] = monthBounds(month), days = attMonthDays(e.id, from, to, toLocalYMD(new Date()));
+  const late = Object.keys(days).filter(d => days[d].k === "late").sort().map(d => ({ d, m: Number(days[d].m) || 0 }));
+  return { late, times: late.length, minutes: late.reduce((n, x) => n + x.m, 0) };
+}
+function nteMonthAdd(month, n) { const [y, m] = month.split("-").map(Number), d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
 function nteBulkBuild(month) {
-  const [from, to] = monthBounds(month), today = toLocalYMD(new Date()), prefix = "NTE-LATE" + month.replace("-", "") + "-", rows = [];
+  const prefix = "NTE-LATE" + month.replace("-", "") + "-", rows = [];
   activeStaff().forEach(e => {
-    const days = attMonthDays(e.id, from, to, today);
-    const late = Object.keys(days).filter(d => days[d].k === "late").sort().map(d => ({ d, m: Number(days[d].m) || 0 }));
-    const minutes = late.reduce((n, x) => n + x.m, 0);
-    if (!(late.length >= NTE_LATE_TIMES || minutes > NTE_LATE_MIN)) return;
+    const s = nteLateStats(e, month), overT = s.times > NTE_LATE_TIMES, overM = s.minutes > NTE_LATE_MIN;
+    if (!overT && !overM) return;
+    const g = overT && overM ? "C" : overT ? "A" : "B";
     const ex = nteCases.find(c => String(c.employeeId) === String(e.id) && String(c.refNo || "").startsWith(prefix)) || null;
-    rows.push({ e, late, times: late.length, minutes, ex, sel: !ex || ex.status === "Draft" });
+    // Repeat check (handbook 1.2.1: same offence again within 365 days; 1.3.1: both limits two months in a row)
+    const prev = nteLateStats(e, nteMonthAdd(month, -1)), prevBoth = prev.times > NTE_LATE_TIMES && prev.minutes > NTE_LATE_MIN;
+    let repeatMonth = ""; for (let k = 1; k <= 12 && !repeatMonth; k++) { const m = nteMonthAdd(month, -k), p = nteLateStats(e, m); if (p.times > NTE_LATE_TIMES || p.minutes > NTE_LATE_MIN) repeatMonth = m; }
+    let code = g === "C" ? "1.2.2" : "1.1.1", note = "";
+    if (g === "C" && prevBoth) { code = "1.3.1"; note = "2nd month in a row"; }
+    else if (repeatMonth) { note = "Repeat: late limit also reached in " + nteMonthLabel(repeatMonth); if (g !== "C") code = "1.2.1"; }
+    if (ex && ex.violationCodes && ex.violationCodes[0]) code = ex.violationCodes[0];
+    rows.push({ e, g, late: s.late, times: s.times, minutes: s.minutes, ex, code, note, sel: !ex || ex.status === "Draft" });
   });
   return rows.sort((a, b) => a.e.name.localeCompare(b.e.name));
 }
@@ -4159,41 +4173,58 @@ function openNteBulk(month) {
   nteBulk.rows = nteBulkBuild(nteBulk.month);
   hrView = { mode: "nteBulk" }; document.getElementById("hrModal").classList.add("open"); renderHRModal();
 }
-function nteBulkShift(n) { const [y, m] = nteBulk.month.split("-").map(Number), d = new Date(y, m - 1 + n, 1); nteBulk.month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; nteBulk.rows = nteBulkBuild(nteBulk.month); nteBulk.open = -1; nteBulk.msg = ""; renderHRModal(); }
+function nteBulkShift(n) { nteBulk.month = nteMonthAdd(nteBulk.month, n); nteBulk.rows = nteBulkBuild(nteBulk.month); nteBulk.open = -1; nteBulk.msg = ""; renderHRModal(); }
 function nteBulkToggle(i, on) { const r = nteBulk.rows[i]; if (r && (!r.ex || r.ex.status === "Draft")) r.sel = !!on; renderHRModal(); }
-function nteBulkAll(on) { nteBulk.rows.forEach(r => { if (!r.ex || r.ex.status === "Draft") r.sel = !!on; }); renderHRModal(); }
+function nteBulkGroup(g, on) { nteBulk.rows.forEach(r => { if (r.g === g && (!r.ex || r.ex.status === "Draft")) r.sel = !!on; }); renderHRModal(); }
+function nteBulkCode(i, code) { const r = nteBulk.rows[i]; if (r && NTE_LATE_CODES.includes(code)) { r.code = code; renderHRModal(); } }
 function nteBulkPreview(i) { nteBulk.open = nteBulk.open === i ? -1 : i; renderHRModal(); }
+function nteCodeChip(code) {
+  const v = HANDBOOK_VIOLATIONS.find(x => x.c === code), sec = v ? v.s : "";
+  const col = /GRAVE/.test(sec) ? "var(--red, #ef4444)" : /SERIOUS/.test(sec) ? "var(--yellow)" : "var(--accent)";
+  return `<span style="font-size:11.5px; font-weight:600; padding:2px 9px; border-radius:999px; color:${col}; border:1px solid ${col}; white-space:nowrap;">${escapeHtml(code)} ${escapeHtml(sec ? sec.charAt(0) + sec.slice(1).toLowerCase() : "")}${v && v.p ? " · " + v.p + " pt" + (v.p === "1" ? "" : "s") : ""}</span>`;
+}
 function renderNteBulk(box) {
   box.style.width = "min(900px, 96vw)";
-  const b = nteBulk, closed = attClosed.get(b.month), n = b.rows.filter(r => r.sel).length;
+  const b = nteBulk, closed = attClosed.get(b.month), n = b.rows.filter(r => r.sel).length, lockOf = r => r.ex && r.ex.status !== "Draft";
   const stat = r => !r.ex ? `<span style="color:var(--text3);">New</span>` : r.ex.status === "Draft" ? `<span style="color:var(--yellow);">Draft saved</span>` : `<span style="color:var(--green);">${escapeHtml(nteStatusLabel(r.ex.status).text)}</span>`;
+  const group = g => {
+    const idx = b.rows.map((r, i) => ({ r, i })).filter(x => x.r.g === g); if (!idx.length) return "";
+    const sel = idx.filter(x => !lockOf(x.r)), allOn = sel.length && sel.every(x => x.r.sel), def = g === "C" ? "1.2.2" : "1.1.1";
+    return `<div style="margin-top:10px; border:1px solid var(--border); border-radius:8px; overflow:hidden;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 12px; background:var(--surface2); flex-wrap:wrap;">
+        <label style="display:flex; align-items:center; gap:8px; margin:0; cursor:pointer;"><input type="checkbox" ${allOn ? "checked" : ""} ${sel.length ? "" : "disabled"} onchange="nteBulkGroup('${g}', this.checked)" /><b style="font-size:13px;">${NTE_GROUPS[g].label}</b><span style="font-size:11.5px; color:var(--text3);">${NTE_GROUPS[g].sub} · ${idx.length} ${idx.length === 1 ? "person" : "people"}</span></label>
+        ${nteCodeChip(def)}</div>
+      <table style="width:100%; border-collapse:collapse; font-size:12.5px; table-layout:fixed;"><colgroup><col style="width:34px"><col><col style="width:56px"><col style="width:70px"><col style="width:96px"><col style="width:84px"><col style="width:60px"></colgroup>
+      ${idx.map(({ r, i }) => `<tr style="border-top:1px solid var(--border); ${lockOf(r) ? "opacity:.6;" : ""}"><td style="padding:7px 0 7px 12px;"><input type="checkbox" ${r.sel ? "checked" : ""} ${lockOf(r) ? "disabled" : ""} onchange="nteBulkToggle(${i}, this.checked)" /></td>
+        <td style="min-width:0;"><span style="font-weight:600;">${escapeHtml(r.e.name)}</span> <span style="color:var(--text3); font-size:11.5px;">${escapeHtml(displayTeam(r.e))}</span>${r.note ? `<div style="font-size:11px; color:var(--yellow);">${escapeHtml(r.note)}</div>` : ""}</td>
+        <td style="text-align:right; ${r.times > NTE_LATE_TIMES ? "font-weight:700; color:var(--yellow);" : "color:var(--text2);"}">${r.times}</td><td style="text-align:right; ${r.minutes > NTE_LATE_MIN ? "font-weight:700; color:var(--yellow);" : "color:var(--text2);"}">${r.minutes}</td>
+        <td style="text-align:right;"><select ${lockOf(r) ? "disabled" : ""} onchange="nteBulkCode(${i}, this.value)" style="font-size:12px; padding:2px 4px; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:6px;">${NTE_LATE_CODES.map(c => `<option value="${c}" ${c === r.code ? "selected" : ""}>${c}</option>`).join("")}</select></td>
+        <td style="text-align:right; padding-right:6px;">${stat(r)}</td><td style="text-align:right; padding-right:10px;"><span onclick="nteBulkPreview(${i})" style="cursor:pointer; color:var(--accent); font-size:12px;">${b.open === i ? "Hide" : "Preview"}</span></td></tr>
+        ${b.open === i ? `<tr><td></td><td colspan="6" style="padding:6px 10px 12px 0;"><div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px; font-size:12.5px;">${nteFactsHtml(nteLateFacts(b.month, r.late, r.minutes))}${renderNteViolationBlock([r.code])}<div style="color:var(--text3); font-size:11.5px; margin-top:6px;">The usual NTE wording follows.</div></div></td></tr>` : ""}`).join("")}
+      </table></div>`;
+  };
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
       <div><div class="u-link-row" onclick="hrView={mode:'attendance'}; renderHRModal();">&#9664; Attendance</div>
         <h3 class="u-mb-2">Late NTEs — ${escapeHtml(nteMonthLabel(b.month))}</h3>
-        <div class="u-small">${NTE_LATE_TIMES} or more late days, or more than ${NTE_LATE_MIN} late minutes in the month (handbook 1.1.1). Lates that were adjusted or offset are not counted. The Statement of Facts and the late-date table are filled in for each person.</div></div>
+        <div class="u-small">More than ${NTE_LATE_TIMES} late days, or more than ${NTE_LATE_MIN} late minutes in the month (handbook 1.1.1). Lates that were adjusted or offset are not counted. The violation is suggested from the handbook and can be changed per person.</div></div>
       <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
     </div>
     <div style="display:flex; align-items:center; gap:10px; margin:10px 0; flex-wrap:wrap;">
       <button class="btn btn-secondary btn-sm" onclick="nteBulkShift(-1)">&#9664;</button><b style="font-size:14px;">${escapeHtml(b.month)}</b><button class="btn btn-secondary btn-sm" onclick="nteBulkShift(1)">&#9654;</button>
       <span style="font-size:11.5px; font-weight:700; padding:2px 9px; border-radius:999px; ${closed ? "color:var(--green); border:1px solid var(--green);" : "color:var(--yellow); border:1px solid var(--yellow);"}">${closed ? "✓ Month closed" : "Month still open — numbers can change"}</span>
+      <span style="font-size:11.5px; color:var(--text3);">${b.rows.length} ${b.rows.length === 1 ? "person" : "people"}</span>
     </div>
-    ${b.rows.length ? `<div style="max-height:40vh; overflow:auto;"><table style="width:100%; border-collapse:collapse; font-size:12.5px;">
-      <thead><tr style="color:var(--text3); text-align:left; position:sticky; top:0; background:var(--surface);"><th style="padding:6px 8px; width:28px;"><input type="checkbox" ${b.rows.every(r => r.sel || (r.ex && r.ex.status !== "Draft")) ? "checked" : ""} onchange="nteBulkAll(this.checked)" /></th><th>Employee</th><th>Team</th><th style="text-align:right;">Times</th><th style="text-align:right;">Minutes</th><th style="text-align:right; padding-right:8px;">Status</th><th></th></tr></thead>
-      <tbody>${b.rows.map((r, i) => { const lock = r.ex && r.ex.status !== "Draft";
-        return `<tr style="border-top:1px solid var(--border); ${lock ? "opacity:.6;" : ""}"><td style="padding:7px 8px;"><input type="checkbox" ${r.sel ? "checked" : ""} ${lock ? "disabled" : ""} onchange="nteBulkToggle(${i}, this.checked)" /></td>
-        <td style="font-weight:600;">${escapeHtml(r.e.name)}</td><td style="color:var(--text2);">${escapeHtml(displayTeam(r.e))}</td>
-        <td style="text-align:right; ${r.times >= NTE_LATE_TIMES ? "font-weight:700; color:var(--yellow);" : ""}">${r.times}</td><td style="text-align:right; ${r.minutes > NTE_LATE_MIN ? "font-weight:700; color:var(--yellow);" : ""}">${r.minutes}</td>
-        <td style="text-align:right; padding-right:8px;">${stat(r)}</td><td style="text-align:right;"><span onclick="nteBulkPreview(${i})" style="cursor:pointer; color:var(--accent); font-size:12px;">${b.open === i ? "Hide" : "Preview"}</span></td></tr>
-        ${b.open === i ? `<tr><td></td><td colspan="6" style="padding:6px 8px 12px;"><div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px; font-size:12.5px;">${nteFactsHtml(nteLateFacts(b.month, r.late, r.minutes))}<div style="color:var(--text3); font-size:11.5px;">Handbook violation 1.1.1 (Habitual Tardiness) and the usual NTE wording are added automatically.</div></div></td></tr>` : ""}`; }).join("")}</tbody></table></div>
+    ${b.rows.length ? `<div style="display:grid; grid-template-columns:34px 1fr 56px 70px 96px 84px 60px; font-size:11px; color:var(--text3); padding:0 0 0 0;"><span></span><span>Employee</span><span style="text-align:right;">Times</span><span style="text-align:right;">Minutes</span><span style="text-align:right;">Violation</span><span></span><span></span></div>
+    <div style="max-height:42vh; overflow:auto;">${group("A")}${group("B")}${group("C")}</div>
     <div class="form-group" style="margin-top:12px;"><label>Your signature (used once for all submitted NTEs)</label>${signaturePadHtml("nteBulkSig")}</div>
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
       <button class="btn btn-secondary" ${b.busy || !n ? "disabled" : ""} onclick="nteBulkRun(false)">Save ${n} as drafts</button>
       <button class="btn btn-primary" ${b.busy || !n ? "disabled" : ""} onclick="nteBulkRun(true)">Create and submit ${n} for approval</button>
       <span class="u-cap-11">${escapeHtml(b.msg)}</span>
     </div>
-    <div class="u-cap-11" style="margin-top:6px;">Approval works as before: each NTE appears in the approver's queue and is approved and signed one by one. A person who already has an NTE for this month is never added twice.</div>`
-    : `<div style="font-size:13px; color:var(--text3); padding:16px 0;">Nobody reached ${NTE_LATE_TIMES} late days or ${NTE_LATE_MIN + 1}+ late minutes in this month.</div>`}`;
+    <div class="u-cap-11" style="margin-top:6px;">Approval works as before: each NTE appears in the approver's queue and is approved and signed one by one. A person who already has an NTE for this month is never added twice. “Repeat” hints use this portal's attendance data for the previous 12 months only, so check older cases yourself.</div>`
+    : `<div style="font-size:13px; color:var(--text3); padding:16px 0;">Nobody went over ${NTE_LATE_TIMES} late days or ${NTE_LATE_MIN} late minutes in this month.</div>`}`;
   if (b.rows.length) initSignaturePad("nteBulkSig");
 }
 async function nteBulkRun(submit) {
@@ -4209,8 +4240,8 @@ async function nteBulkRun(submit) {
       let c = r.ex;
       if (!c) {
         const refNo = "NTE-LATE" + b.month.replace("-", "") + "-" + r.e.id, facts = nteLateFacts(b.month, r.late, r.minutes);
-        const created = await graphFetch(`/sites/${siteId}/lists/${nteCasesListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: r.e.name, EmployeeId: String(r.e.id), Position: r.e.position || "", Department: r.e.team || displayTeam(r.e) || "", NTERefNo: refNo, RequestedBy: requestedBy, RequestedDate: requestedDate, StatementOfFacts: facts, ViolationCodes: "1.1.1", Status: "Draft" } }) });
-        c = { itemId: created.id, title: r.e.name, employeeId: String(r.e.id), position: r.e.position || "", department: r.e.team || displayTeam(r.e) || "", refNo, requestedBy, requestedDate, statementOfFacts: facts, violationCodes: ["1.1.1"], status: "Draft", approvedBy: "", approvedDate: null, issuedDate: null, responseDueDate: null, acknowledgement: "", acknowledgedDate: null, employeeResponse: "", responseDate: null, reviewedBy: "", reviewedDate: null, outcome: "", suspensionStart: null, suspensionEnd: null, rejectionReason: "", requesterSignature: null, approverSignature: null, recipientSignature: null, closerSignature: null };
+        const created = await graphFetch(`/sites/${siteId}/lists/${nteCasesListId}/items`, { method: "POST", body: JSON.stringify({ fields: { Title: r.e.name, EmployeeId: String(r.e.id), Position: r.e.position || "", Department: r.e.team || displayTeam(r.e) || "", NTERefNo: refNo, RequestedBy: requestedBy, RequestedDate: requestedDate, StatementOfFacts: facts, ViolationCodes: r.code, Status: "Draft" } }) });
+        c = { itemId: created.id, title: r.e.name, employeeId: String(r.e.id), position: r.e.position || "", department: r.e.team || displayTeam(r.e) || "", refNo, requestedBy, requestedDate, statementOfFacts: facts, violationCodes: [r.code], status: "Draft", approvedBy: "", approvedDate: null, issuedDate: null, responseDueDate: null, acknowledgement: "", acknowledgedDate: null, employeeResponse: "", responseDate: null, reviewedBy: "", reviewedDate: null, outcome: "", suspensionStart: null, suspensionEnd: null, rejectionReason: "", requesterSignature: null, approverSignature: null, recipientSignature: null, closerSignature: null };
         nteCases.unshift(c); r.ex = c;
       }
       if (submit && c.status === "Draft") {
