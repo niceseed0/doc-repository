@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-139";
+const BUILD_ID = "2026-12-14-140";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18369,8 +18369,9 @@ function empLiveStatus0(e, nowD) {
     const pw = schedWindow(schedMap.get(id) || null, today);
     if (pw) { const s = liveDayStart(today) + hmToMin(pw.s) * 60000; let en = liveDayStart(today) + hmToMin(pw.e) * 60000; if (en <= s) en += 86400000; W = { s, e: en }; }
   }
-  const cardsOk = tids.some(t => { const k = c.teamCards.get(t); return k && k.ok && k.n > 0; });
-  const cd = (c.cd.get(id) || []).map(k => ({ i: Date.parse(k.inAt), o: k.outAt ? Date.parse(k.outAt) : 0, st: k.state }));
+  const cardsOk = !empNoClock(e) && tids.some(t => { const k = c.teamCards.get(t); return k && k.ok && k.n > 0; });
+  const noClock = empNoClock(e);
+  const cd = (noClock ? [] : c.cd.get(id) || []).map(k => ({ i: Date.parse(k.inAt), o: k.outAt ? Date.parse(k.outAt) : 0, st: k.state }));
   const inNow = cd.find(k => k.i <= ms && (!k.o || k.o > ms) && ms - k.i < 20 * 3600000 && k.st !== "clockedOut");
   if (inNow) return { status: "working", detail: "In since " + T(inNow.i), phase: "working" };
   if (!W) return rest ? { status: "off", detail: "Rest day", phase: "dayoff" } : r0;
@@ -18739,7 +18740,7 @@ function schedMgrRowsHtml() {
   if (!rows.length) return `<div style="font-size:12.5px; color:var(--text3); padding:12px 0;">No one found.</div>`;
   return rows.map(({ e, sum, sh }) => `<div style="display:flex; align-items:center; gap:10px; padding:8px 4px; border-top:1px solid var(--border);">
     <div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:600;">${escapeHtml(e.name)}</div>
-      <div class="u-t2-11">${escapeHtml(displayTeam(e))}${e.position ? " — " + escapeHtml(e.position) : ""}</div></div>
+      <div class="u-t2-11">${escapeHtml(displayTeam(e))}${e.position ? " — " + escapeHtml(e.position) : ""}</div>${isPermissionAdmin && live.state === "ready" ? `<div onclick="noClockToggle('${escapeAttr(e.id)}')" style="font-size:11px; cursor:pointer; margin-top:1px; color:${empNoClock(e) ? "var(--yellow)" : "var(--text3)"};" title="Turn off to show this person from their working schedule only (no clock-in check, never “Not in yet”)">${empNoClock(e) ? "Schedule only (no clock-in) · change" : "Clock-in tracked · change"}</div>` : ""}</div>
     <div style="text-align:right; max-width:50%;"><div style="font-size:12px; color:${sum || sh ? "var(--text2)" : "var(--yellow)"}; font-weight:${sum || sh ? 400 : 700};">${sum ? escapeHtml(sum) : sh ? "Schedule is in Shifts" : "No schedule"}</div>${schedTodayChipHtml(e)}</div>
     <button class="btn ${sum ? "btn-secondary" : "btn-primary"} btn-sm" style="min-width:56px;" onclick="openMySchedule('${escapeAttr(e.id)}','manage')">${sum ? "Edit" : "Set"}</button></div>`).join("");
 }
@@ -19262,6 +19263,14 @@ async function shiftsSettingSave(patch) {
   }
 }
 async function shiftsMapSave(map) { return shiftsSettingSave({ shiftsmap: map }); }
+// People who do not clock in (e.g. the Managing Director): shown from their working schedule only, never "Not in yet". Setting key "noclock": [employee ids].
+function noClockList() { const q = recurringTaskSettings.quarterlyDeadlines || {}; return Array.isArray(q.noclock) ? q.noclock.map(String) : []; }
+function empNoClock(e) { return !!e && noClockList().includes(String(e.id)); }
+async function noClockToggle(empId) {
+  if (!isPermissionAdmin) { toast("Only the admin can change this.", "error"); return; }
+  const id = String(empId), cur = noClockList(), next = cur.includes(id) ? cur.filter(x => x !== id) : cur.concat(id);
+  if (await shiftsSettingSave({ noclock: next })) { refreshHomeStatus(); const el = document.getElementById("schedMgrRows"); if (el) el.innerHTML = schedMgrRowsHtml(); }
+}
 function shiftsNotifyGet() { const q = recurringTaskSettings.quarterlyDeadlines || {}; return (q.shiftsnotify && typeof q.shiftsnotify === "object" && !Array.isArray(q.shiftsnotify)) ? q.shiftsnotify : {}; }
 async function shiftsNotifySet(idx, on) {
   const pt = shiftsPortalTeams()[idx]; if (!pt) return;
@@ -20426,7 +20435,7 @@ async function mySchedShiftsLoad(force) {
   c.busy = false; refreshHomeStatus();
 }
 function mySchedClockHtml(phase) {
-  const c = mySchedShifts.clock; if (!c) return "";
+  const c = mySchedShifts.clock; if (!c || empNoClock(myEmployeeRecord())) return "";
   const T = ms => fmt12(shHM(new Date(ms).toISOString())), last = c.cards[c.cards.length - 1], span = t => `<span style="font-size:12.5px; font-weight:600; color:${t[1]};">${escapeHtml(t[0])}</span>`;
   if (last) {
     const open = !last.o && last.st !== "clockedOut";
