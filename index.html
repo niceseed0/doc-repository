@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-120";
+const BUILD_ID = "2026-12-14-121";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6835,6 +6835,26 @@ function reportTeamRowHtml(r) {
       : `<span class="u-cap-11">Not submitted</span>`}
   </div>`;
 }
+// Data check: every row in HR Recurring Tasks for one report type, exactly as stored — to see who closed what, under which week, with which link.
+let recDiagState = { type: "WeeklyPMReport", team: "", weeks: 3 };
+function openRecDiag(type) { recDiagState = { type, team: "", weeks: 3 }; hrView = { mode: "recDiag" }; document.getElementById("hrModal").classList.add("open"); renderHRModal(); }
+function renderRecDiag(box) {
+  box.style.width = "min(980px, 96vw)";
+  const st = recDiagState, cur = toLocalYMD(mondayOf(new Date()));
+  const all = recurringTasks.filter(t => t.taskType === st.type);
+  const keys = [...new Set(all.map(t => t.weekKey))].sort().reverse().slice(0, st.weeks + 1);
+  const teams = [...new Set(all.map(t => t.team))].sort();
+  const rows = all.filter(t => keys.includes(t.weekKey) && (!st.team || t.team === st.team)).sort((a, b) => a.team.localeCompare(b.team) || b.weekKey.localeCompare(a.weekKey) || (a.status === "Closed" ? -1 : 1));
+  const cell = "padding:4px 8px; border-top:1px solid var(--border); vertical-align:top;";
+  box.innerHTML = `
+    <div class="u-row-between"><div><h3 class="u-mb-2">Data check — ${escapeHtml(st.type === "WeeklyPMReport" ? "Weekly PM Report" : "Attendance Dashboard")}</h3><div class="u-small">Rows exactly as stored in HR Recurring Tasks. Current week key: ${escapeHtml(cur)}. Several rows for the same team and week are marked ⚠.</div></div><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
+    <div style="margin:10px 0; display:flex; gap:8px; align-items:center;"><select onchange="recDiagState.team=this.value; renderHRModal()" style="width:auto;"><option value="">All teams</option>${teams.map(x => `<option value="${escapeAttr(x)}" ${x === st.team ? "selected" : ""}>${escapeHtml(x)}</option>`).join("")}</select>
+      <span class="u-small">Latest ${keys.length} week keys: ${keys.map(escapeHtml).join(", ")}</span></div>
+    <div style="max-height:60vh; overflow:auto;"><table style="width:100%; border-collapse:collapse; font-size:11.5px;">
+      <thead><tr style="text-align:left; color:var(--text3); position:sticky; top:0; background:var(--surface);"><th style="padding:4px 8px;">Team</th><th>Week key</th><th>Status</th><th>Due</th><th>Closed by</th><th>Closed on</th><th>Report link</th><th>Item</th></tr></thead>
+      <tbody>${rows.map(t => { const dup = all.filter(x => x.team === t.team && x.cluster === t.cluster && x.weekKey === t.weekKey).length > 1; return `<tr><td style="${cell}">${dup ? "⚠ " : ""}${escapeHtml(t.team)}</td><td style="${cell}">${escapeHtml(t.weekKey)}</td><td style="${cell} color:${t.status === "Closed" ? "var(--green)" : "var(--text2)"};">${escapeHtml(t.status)}</td><td style="${cell}">${escapeHtml(dateOnly(t.dueDate))}</td><td style="${cell}">${escapeHtml(t.completedByName || t.completedBy || "")}</td><td style="${cell}">${escapeHtml(t.completedDate ? dateOnly(t.completedDate) : "")}</td><td style="${cell} word-break:break-all; max-width:260px;">${t.reportLink ? `<a href="${escapeAttr(t.reportLink)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);">${escapeHtml(t.reportLink.length > 60 ? t.reportLink.slice(0, 57) + "…" : t.reportLink)}</a>` : `<span class="u-muted">—</span>`}</td><td style="${cell}">${escapeHtml(t.itemId)}</td></tr>`; }).join("") || `<tr><td colspan="8" class="u-small" style="padding:12px;">No rows.</td></tr>`}</tbody></table></div>
+    <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-secondary" onclick="closeHRModal()">Close</button></div>`;
+}
 // Ask a team to submit a report again (wrong file, wrong week…): the task goes back to Open and shows in the team's to-do list. The old link stays on the item until a new one replaces it.
 async function recRequestResubmit(itemId) {
   if (!(canViewWeeklyReportOverview() || canEditRecurringTaskDueDate())) return;
@@ -6955,7 +6975,8 @@ function renderWeeklyReportOverview() {
         </div>`;
       }).join("")}
     </div>
-    <div onclick="toggleWprHistory()" style="cursor:pointer; font-size:12px; color:var(--accent); margin-top:12px;">${wprShowHistory ? "Hide" : "Show"} Previous Reports ${wprShowHistory ? "&#9650;" : "&#9660;"}</div>
+    ${canEditRecurringTaskDueDate() ? `<div onclick="openRecDiag('WeeklyPMReport')" style="cursor:pointer; font-size:12px; color:var(--text2); margin-top:12px; text-align:right;">Check data (HR/Admin)</div>` : ""}
+    <div onclick="toggleWprHistory()" style="cursor:pointer; font-size:12px; color:var(--accent); margin-top:6px;">${wprShowHistory ? "Hide" : "Show"} Previous Reports ${wprShowHistory ? "&#9650;" : "&#9660;"}</div>
     ${wprShowHistory ? renderWeeklyReportHistory() : ""}
   </div>`;
 }
@@ -7072,6 +7093,7 @@ function renderAttendanceOverview() {
         <div style="display:flex; flex-direction:column; gap:10px;">${attendanceClusterBarsHtml(p.key)}</div>
       </div>`).join("")}
     </div>
+    ${canEditRecurringTaskDueDate() ? `<div onclick="openRecDiag('AttendanceDashboard')" style="cursor:pointer; font-size:12px; color:var(--text2); margin-top:12px; text-align:right;">Check data (HR/Admin)</div>` : ""}
     <div onclick="toggleAdHistory()" style="cursor:pointer; font-size:12px; color:var(--accent); margin-top:14px;">${adShowHistory ? "Hide" : "Show"} Previous Reports ${adShowHistory ? "&#9650;" : "&#9660;"}</div>
     ${adShowHistory ? renderAttendanceHistory() : ""}
   </div>`;
@@ -15847,6 +15869,7 @@ function renderHRModal() {
   if (hrView.mode === "recNew") { renderRecognitionNewForm(box); return; }
   if (hrView.mode === "recDetail") { renderRecognitionDetail(box); return; }
   if (hrView.mode === "taskDetail") { renderTaskDetail(box); return; }
+  if (hrView.mode === "recDiag") { renderRecDiag(box); return; }
   if (hrView.mode === "gtNew") { renderGeneralTaskNewForm(box); return; }
   if (hrView.mode === "gtList") { renderGeneralTaskList(box); return; }
   if (hrView.mode === "gtDetail") { renderGeneralTaskDetail(box); return; }
