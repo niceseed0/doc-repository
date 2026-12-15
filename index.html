@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-15-144";
+const BUILD_ID = "2026-12-15-145";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18216,7 +18216,7 @@ async function liveSnapRead() {
   }
   if (!liveSnapId) return null;
   const it = await graphFetch(`/sites/${siteId}/lists/${attAdjListId}/items/${liveSnapId}?$expand=fields($select=Note,RequestedAt,DecidedAt,DecidedByName)`);
-  const f = it.fields || {}, j = JSON.parse(f.Note || "null"); if (!j || !j.cd) return null;
+  const f = it.fields || {}, j = JSON.parse(f.Note || "null"); if (!j || !j.cd || j.v !== 2) return null; // snapshots from older builds lack the rest-day flag
   return { j, cardAt: Date.parse(f.RequestedAt) || 0, schedAt: Date.parse(f.DecidedAt) || 0, by: f.DecidedByName || "" };
 }
 function liveSnapDecode(s) {
@@ -18234,7 +18234,7 @@ function liveSnapEncode(c) {
   const cd = rows(c.cd, x => { const d = shYmd(x.inAt); return d >= y && d <= today ? [sec(x.inAt), x.outAt ? sec(x.outAt) : 0, x.state === "clockedOut" ? "o" : x.state === "onBreak" ? "b" : "i"] : null; });
   const of = rows(c.of, o => (o.a <= today && o.z >= today) ? [sec(o.start), sec(o.end), o.rest ? 1 : 0] : null);
   const tc = {}; c.teamCards.forEach((v, t) => { tc[t] = [v.ok ? 1 : 0, v.n]; });
-  return JSON.stringify({ v: 1, sh, cd, of, tc });
+  return JSON.stringify({ v: 2, sh, cd, of, tc });
 }
 async function liveSnapWrite(c) {
   if (!attAdjListId || !c.sh) return;
