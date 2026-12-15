@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-14-142";
+const BUILD_ID = "2026-12-15-144";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -18223,7 +18223,7 @@ function liveSnapDecode(s) {
   const iso = sec => new Date(sec * 1000).toISOString(), g = (arr, mk) => { const m = new Map(); (arr || []).forEach(r => { const id = String(r[0]); (m.get(id) || m.set(id, []).get(id)).push(mk(r)); }); return m; };
   const sh = g(s.j.sh, r => ({ start: iso(r[1]), end: r[2] ? iso(r[2]) : "", label: r[3] ? "Rest day" : "Shift" }));
   const cd = g(s.j.cd, r => ({ inAt: iso(r[1]), outAt: r[2] ? iso(r[2]) : "", state: r[3] === "o" ? "clockedOut" : r[3] === "b" ? "onBreak" : "clockedIn" }));
-  const of = g(s.j.of, r => ({ start: iso(r[1]), end: iso(r[2]), a: shYmd(iso(r[1])), z: shYmd(iso(r[2] - 60)) }));
+  const of = g(s.j.of, r => ({ start: iso(r[1]), end: iso(r[2]), a: shYmd(iso(r[1])), z: shYmd(iso(r[2] - 60)), rest: r[3] === 1 }));
   const tc = new Map(Object.entries(s.j.tc || {}).map(([t, v]) => [t, { ok: !!v[0], n: v[1] }]));
   return { sh, cd, of, tc };
 }
@@ -18232,7 +18232,7 @@ function liveSnapEncode(c) {
   const rows = (m, f) => { const out = []; m.forEach((arr, id) => arr.forEach(x => { const r = f(x); if (r) { out.push([Number(id) || id, ...r]); emp.add(id); } })); return out; };
   const sh = rows(c.sh, x => { const d = shYmd(x.start); return d >= y && d <= today ? [sec(x.start), x.end ? sec(x.end) : 0, shIsRestName(x.label) ? 1 : 0] : null; });
   const cd = rows(c.cd, x => { const d = shYmd(x.inAt); return d >= y && d <= today ? [sec(x.inAt), x.outAt ? sec(x.outAt) : 0, x.state === "clockedOut" ? "o" : x.state === "onBreak" ? "b" : "i"] : null; });
-  const of = rows(c.of, o => (o.a <= today && o.z >= today) ? [sec(o.start), sec(o.end)] : null);
+  const of = rows(c.of, o => (o.a <= today && o.z >= today) ? [sec(o.start), sec(o.end), o.rest ? 1 : 0] : null);
   const tc = {}; c.teamCards.forEach((v, t) => { tc[t] = [v.ok ? 1 : 0, v.n]; });
   return JSON.stringify({ v: 1, sh, cd, of, tc });
 }
@@ -18272,7 +18272,7 @@ async function liveLoad(force) {
         try {
           const jobs = [];
           if (doSched) jobs.push(shiftsGetAll(`/teams/${tid}/schedule/shifts`, 400, `sharedShift/startDateTime ge ${wLo} and sharedShift/startDateTime lt ${wHi}`).then(r => r.items.forEach(x => { const sh = x.sharedShift; if (sh && sh.startDateTime) shiftsArr.push({ tid, userId: x.userId, start: sh.startDateTime, end: sh.endDateTime || "", label: sh.displayName || sh.notes || "" }); })),
-            shiftsGetAll(`/teams/${tid}/schedule/timesOff`, 300, `sharedTimeOff/startDateTime ge ${oLo} and sharedTimeOff/startDateTime lt ${wHi}`).then(r => r.items.forEach(x => { const o = x.sharedTimeOff; if (o && o.startDateTime) offsArr.push({ tid, userId: x.userId, start: o.startDateTime, end: o.endDateTime }); })));
+            shiftsGet(`/teams/${tid}/schedule/timeOffReasons`).catch(() => ({ value: [] })).then(rr => { const restIds = new Set((rr.value || []).filter(x => shIsRestName(x.displayName)).map(x => x.id)); return shiftsGetAll(`/teams/${tid}/schedule/timesOff`, 300, `sharedTimeOff/startDateTime ge ${oLo} and sharedTimeOff/startDateTime lt ${wHi}`).then(r => r.items.forEach(x => { const o = x.sharedTimeOff; if (o && o.startDateTime) offsArr.push({ tid, userId: x.userId, start: o.startDateTime, end: o.endDateTime, rest: restIds.has(o.timeOffReasonId) }); })); }));
           jobs.push(shiftsGetAll(`/teams/${tid}/schedule/timeCards`, 400, `clockInEvent/dateTime ge ${wLo} and clockInEvent/dateTime lt ${wHi}`).then(r => { teamCards.set(tid, { ok: true, n: r.items.length }); r.items.forEach(x => { if (x.clockInEvent && x.clockInEvent.dateTime) cardsArr.push({ tid, userId: x.userId, inAt: x.clockInEvent.dateTime, outAt: (x.clockOutEvent && x.clockOutEvent.dateTime) || "", state: x.state || "" }); }); }));
           await Promise.all(jobs); okAny = true;
         } catch (e) { fails.push({ tid, text: tname + ": " + e.message }); teamCards.set(tid, { ok: false, n: 0 }); }
@@ -18359,6 +18359,7 @@ function empLiveStatus0(e, nowD) {
   if (r0.status === "leave" || r0.status === "sick") return r0; // recorded by HR in the portal
   const ms = (nowD || new Date()).getTime(), today = shYmd(new Date(ms).toISOString()), id = String(e.id), T = t => fmt12(shHM(new Date(t).toISOString()));
   const off = (c.of.get(id) || []).find(o => o.a <= today && today <= o.z);
+  if (off && off.rest) return { status: "off", detail: "Rest day", phase: "dayoff" }; // a rest day entered as "time off" in Shifts is not leave
   if (off) { const u = leaveUsage.find(r => r.employeeId === id && dateOnly(r.date) === today && String(r.notes || "").startsWith(SHL_PREFIX)), lab = u ? ((shLeaveParse(u.notes) || {}).reason || "Time off") : "Time off", sick = !!(u && (u.type === "Sick" || /sick/i.test(lab)));
     return { status: sick ? "sick" : "leave", detail: sick ? "Sick Leave" : lab, phase: sick ? "sick" : "leave" }; }
   const shs = c.sh.get(id) || [], work = shs.filter(x => !shIsRestName(x.label)).map(x => ({ s: Date.parse(x.start), e: x.end ? Date.parse(x.end) : Date.parse(x.start) + 9 * 3600000 }));
@@ -18369,7 +18370,8 @@ function empLiveStatus0(e, nowD) {
     const pw = schedWindow(schedMap.get(id) || null, today);
     if (pw) { const s = liveDayStart(today) + hmToMin(pw.s) * 60000; let en = liveDayStart(today) + hmToMin(pw.e) * 60000; if (en <= s) en += 86400000; W = { s, e: en }; }
   }
-  const cardsOk = !empNoClock(e) && tids.some(t => { const k = c.teamCards.get(t); return k && k.ok && k.n > 0; });
+  const cardsFresh = ms - c.cardAt < 2.5 * LIVE_CARD_MIN * 60000; // old clock-in data + a newer clock would wrongly say "not in yet"
+  const cardsOk = cardsFresh && !empNoClock(e) && tids.some(t => { const k = c.teamCards.get(t); return k && k.ok && k.n > 0; });
   const noClock = empNoClock(e);
   const cd = (noClock ? [] : c.cd.get(id) || []).map(k => ({ i: Date.parse(k.inAt), o: k.outAt ? Date.parse(k.outAt) : 0, st: k.state }));
   const inNow = cd.find(k => k.i <= ms && (!k.o || k.o > ms) && ms - k.i < 20 * 3600000 && k.st !== "clockedOut");
@@ -18625,7 +18627,10 @@ function startScheduleData() {
   attAdjLoading.then(() => setTimeout(() => shLeaveAutoCheck(0), 5000));
   schedTimer = setInterval(reload, SCHED_REFRESH_MIN * 60000);
   setTimeout(() => liveLoad(), 6000);
-  setInterval(() => { if (document.visibilityState === "visible" && activeTab === "Welcome" && !hrView) { liveLoad(); mySchedShiftsLoad(); } }, 60000);
+  const liveTick = () => { if (document.visibilityState === "visible" && activeTab === "Welcome" && (!hrView || hrView.mode === "statusList")) { liveLoad(); mySchedShiftsLoad(); } };
+  setInterval(liveTick, 60000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") liveTick(); });
+  window.addEventListener("focus", liveTick);
   schedClock = setInterval(refreshHomeStatus, 60000); // the status changes as the clock moves
 }
 
@@ -18639,6 +18644,7 @@ function openStatusList(key, scope) {
   hrView = { mode: "statusList", key, scope: scope || "all" };
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
+  liveLoad(); // refreshes only when the clock-in data is older than the refresh time
 }
 let statusListOpen = new Set();
 // Re-drawing the list must not move the page: keep the clicked team where it is on screen (and keep every scroll position).
