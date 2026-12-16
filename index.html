@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-16-150";
+const BUILD_ID = "2026-12-16-151";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -13054,9 +13054,9 @@ function mrCard() {
 const IT_STATUS = ["In use", "Spare", "Broken", "In repair"];
 const IT_CONDITION = ["Good", "Fair", "Needs repair"];
 // key -> SharePoint column
-const IT_F = { name: "Title", seat: "Seat", zone: "Zone", userName: "UserName", team: "Team", pcName: "PCName", deviceType: "DeviceType", cpu: "CPU", ram: "RAM", disk: "Disk", gpu: "GPU", os: "OS",
+const IT_F = { name: "Title", zone: "Zone", userName: "UserName", team: "Team", pcName: "PCName", deviceType: "DeviceType", cpu: "CPU", ram: "RAM", disk: "Disk", gpu: "GPU", os: "OS",
   monitor: "Monitor", other: "OtherDevices", serial: "SerialNo", status: "Status", notes: "Notes", category: "Category", qty: "Quantity", condition: "Condition", location: "StorageLocation" };
-const IT_WS_FIELDS = [["name", "Workstation name (optional)"], ["seat", "Seat key (floor plan, e.g. D-0001)"], ["zone", "Zone / area"], ["userName", "User", "user"], ["team", "Team"], ["pcName", "PC name (hostname)"],
+const IT_WS_FIELDS = [["name", "Workstation (seat) *"], ["team", "Team", "team"], ["userName", "Users", "users"], ["pcName", "PC name (hostname)"],
   ["deviceType", "Device type", ["Desktop", "Laptop", "Other"]], ["cpu", "CPU"], ["ram", "RAM"], ["disk", "Storage"], ["gpu", "GPU"], ["os", "OS"], ["monitor", "Monitor(s)"],
   ["other", "Other devices"], ["serial", "Serial no."], ["status", "Status", IT_STATUS], ["notes", "Notes", "area"]];
 const IT_ST_FIELDS = [["name", "Item *"], ["category", "Category"], ["qty", "Quantity", "number"], ["condition", "Condition", IT_CONDITION], ["location", "Stored at"], ["serial", "Serial no."], ["notes", "Notes", "area"]];
@@ -13100,7 +13100,7 @@ function itMatches(i) {
   if (itState.zone && i.zone !== itState.zone) return false;
   if (itState.status && (i.status || "") !== itState.status) return false;
   if (!q) return true;
-  return [i.name, i.seat, i.userName, i.team, i.pcName, i.cpu, i.serial, i.category, i.location, i.zone].some(v => String(v || "").toLowerCase().includes(q));
+  return [i.name, i.userName, i.team, i.pcName, i.cpu, i.serial, i.category, i.location, i.zone].some(v => String(v || "").toLowerCase().includes(q));
 }
 function itResultsHtml() {
   if (itState.tab === "st") {
@@ -13158,7 +13158,7 @@ const FP_COLORS = { "LIVEOPS": ["#CECBF6", "#26215C"], "QA": ["#9FE1CB", "#04342
   "IT": ["#E6F1FB", "#0C447C"], "HR": ["#FBEAF0", "#72243E"], "Management": ["#FAEEDA", "#633806"], "Unassigned": ["#F1EFE8", "#444441"] };
 const FP_TEAMS = Object.keys(FP_COLORS);
 function fpNorm(s) { return String(s || "").trim().toUpperCase().replace(/\s+/g, " "); }
-function fpRecFor(key) { const k = fpNorm(key); return itOfType("Workstation").find(i => fpNorm(i.seat) === k) || null; }
+function fpRecFor(key) { const k = fpNorm(key); return itOfType("Workstation").find(i => fpNorm(i.name) === k) || null; }
 function fpSvg() {
   const CW = 38, G = 1, RH = 21, X = c => 34 + c * 39;
   const seatRows = new Set(FP_SEATS.map(s => s.r));
@@ -13224,11 +13224,16 @@ function fpSvg() {
     const dim = ft && !(rec && rec.team === ft);
     const stroke = s.k === sel ? "var(--accent)" : rec ? (rec.status === "Broken" ? "#E24B4A" : rec.status === "In repair" ? "#BA7517" : "rgba(0,0,0,.25)") : "rgba(0,0,0,.25)";
     const cx = x + w / 2, cyy = yy + h / 2;
-    const who = rec ? (rec.userName || rec.pcName || rec.name || "") : "";
-    const fs = who.length > 12 ? 5.5 : who.length > 9 ? 6.5 : 7.5;
+    const names = rec ? (String(rec.userName || "").split(/\s*[,;]\s*/).filter(Boolean)) : [];
+    if (rec && !names.length) names.push(rec.pcName || "—");
+    const fs = names.length > 1 ? 5.5 : (names[0] || "").length > 9 ? 6.5 : 7.5;
+    const cut = n => n.length > 12 ? n.slice(0, 11) + "…" : n;
     let inner = "";
-    if (who) inner = rot ? `<text x="${cx}" y="${cyy}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${cx} ${cyy})" font-size="${fs}" font-weight="600" fill="${col[1]}">${escapeHtml(who.slice(0, 16))}</text>`
-      : `<text x="${cx}" y="${cyy + 2.5}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${col[1]}">${escapeHtml(who.length > 15 ? who.slice(0, 14) + "…" : who)}</text>`;
+    if (names.length) {
+      const lines = names.length > 2 ? [cut(names[0]), cut(names[1]), "+" + (names.length - 2)] .slice(0, 2).map((t, q) => q === 1 && names.length > 2 ? t + " +" + (names.length - 2) : t) : names.map(cut);
+      inner = rot ? `<text x="${cx}" y="${cyy}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${cx} ${cyy})" font-size="${fs}" font-weight="600" fill="${col[1]}">${escapeHtml(lines.join(" / ").slice(0, 22))}</text>`
+        : lines.map((t, q) => `<text x="${cx}" y="${cyy + (lines.length > 1 ? (q ? 6.5 : -1.5) : 2.5)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${col[1]}">${escapeHtml(t)}</text>`).join("");
+    }
     o.push(`<g onclick="itSeatPick(${n})" style="cursor:pointer;${dim ? "opacity:.22;" : ""}"><title>${escapeHtml(s.k)}</title><rect x="${x}" y="${yy}" width="${w}" height="${h}" rx="2" fill="${col[0]}" stroke="${stroke}" stroke-width="${s.k === sel ? 2 : 1}" ${rec ? "" : 'stroke-dasharray="3 2"'}/>${inner}</g>`);
   });
   return `<svg viewBox="0 0 482 ${H}" width="100%" style="max-width:520px; display:block; margin:0 auto;" role="img" aria-label="Office floor plan">
@@ -13259,25 +13264,25 @@ function itSeatPanel() {
   const rec = fpRecFor(k);
   const row = (l, v) => v ? `<div style="display:flex; gap:10px; padding:4px 0; border-bottom:1px solid var(--border); font-size:12.5px;"><span style="width:96px; color:var(--text3); flex:none;">${l}</span><span style="flex:1; white-space:pre-wrap; word-break:break-word;">${escapeHtml(v)}</span></div>` : "";
   const team = (rec && rec.team) || "", cl = FP_CLUSTER[team] || "";
-  const head = `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;"><div style="font-size:14px; font-weight:700;">Seat ${escapeHtml(k)}</div><button class="btn btn-secondary btn-sm" onclick="itSeatPick(${FP_SEATS.indexOf(s)})">Close</button></div>`;
+  const head = `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;"><div style="font-size:14px; font-weight:700;">${escapeHtml(k)}</div><button class="btn btn-secondary btn-sm" onclick="itSeatPick(${FP_SEATS.indexOf(s)})">Close</button></div>`;
   if (!rec) return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-top:10px;">${head}
         <div style="font-size:12px; color:var(--text3); margin:8px 0;">No PC is linked to this seat yet.</div>
     <button class="btn btn-primary btn-sm" onclick="openItForm(null,'Workstation','${escapeAttr(k)}')">+ Add PC to this seat</button></div>`;
   return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-top:10px;">${head}
-    ${row("User", rec.userName || "— vacant")}${row("Team", team)}${row("Cluster", cl)}${row("Workstation", rec.name)}${row("PC name", rec.pcName)}${row("Device", rec.deviceType)}
+    ${row("Users", String(rec.userName || "— vacant").replace(/\s*[,;]\s*/g, ", "))}${row("Team", team)}${row("Cluster", cl)}${row("Seat", rec.name)}${row("PC name", rec.pcName)}${row("Device", rec.deviceType)}
     ${row("CPU", rec.cpu)}${row("RAM", rec.ram)}${row("Storage", rec.disk)}${row("GPU", rec.gpu)}${row("OS", rec.os)}${row("Monitor(s)", rec.monitor)}${row("Other devices", rec.other)}${row("Serial no.", rec.serial)}${row("Status", rec.status)}${row("Notes", rec.notes)}
     <div style="display:flex; gap:8px; margin-top:10px;"><button class="btn btn-secondary btn-sm" onclick="openItDetail('${rec.itemId}')">Open record</button><button class="btn btn-primary btn-sm" onclick="openItForm('${rec.itemId}')">Edit</button></div></div>`;
 }
 function itFloorHtml() {
   const ws = itOfType("Workstation");
   const keys = new Set(FP_SEATS.map(s => fpNorm(s.k)));
-  const placed = ws.filter(i => keys.has(fpNorm(i.seat))).length, noSeat = ws.filter(i => !fpNorm(i.seat)).length, unknown = ws.length - placed - noSeat;
+  const placed = ws.filter(i => keys.has(fpNorm(i.name))).length, unknown = ws.length - placed;
   const chips = FP_TEAMS.map(t => { const c = FP_COLORS[t]; const on = itState.fpTeam === t;
     return `<button onclick="itFpTeam('${escapeAttr(t)}')" style="cursor:pointer; border:${on ? "2px solid var(--accent)" : "1px solid rgba(0,0,0,.2)"}; background:${c[0]}; color:${c[1]}; border-radius:999px; font-size:11px; padding:2px 9px;">${escapeHtml(t)}</button>`; }).join("");
   return `<div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:8px;">${chips}</div>
     ${fpSvg()}
     ${itSeatPanel()}
-    <div style="font-size:11px; color:var(--text3); margin-top:8px;">${placed} of ${ws.length} workstations are placed on the plan${noSeat ? ` · ${noSeat} have no seat set` : ""}${unknown > 0 ? ` · ${unknown} use a seat key that is not on the plan` : ""}. Click an empty seat to add its PC and user. Orange marks are doors.</div>
+    <div style="font-size:11px; color:var(--text3); margin-top:8px;">${placed} of ${ws.length} workstations are placed on the plan${unknown > 0 ? ` · ${unknown} not on the plan (name does not match a seat)` : ""}. Click an empty seat to add its PC and user. Orange marks are doors.</div>
     ${isPermissionAdmin && ws.length ? `<div style="margin-top:10px;"><button class="btn btn-secondary btn-sm" onclick="itResetWorkstations()">Reset all workstation / user info</button></div>` : ""}`;
 }
 function openItDetail(id) {
@@ -13313,8 +13318,8 @@ function openItForm(id, type, seat) {
   const t = ex ? ex.type : (type || "Workstation");
   const draft = {};
   (t === "Storage" ? IT_ST_FIELDS : IT_WS_FIELDS).forEach(([k]) => { draft[k] = ex ? (k === "qty" ? String(ex.qty) : ex[k]) : (k === "status" ? "In use" : k === "condition" ? "Good" : k === "qty" ? "1" : k === "deviceType" ? "Desktop" : ""); });
-  if (seat && !ex) draft.seat = seat;
-  hrView = { mode: "itForm", id: ex ? ex.itemId : null, type: t, draft, fromFp: itState.tab === "fp" };
+  if (seat && !ex) draft.name = seat;
+  hrView = { mode: "itForm", id: ex ? ex.itemId : null, type: t, draft, fromFp: itState.tab === "fp" || !!seat, lockName: t === "Workstation" && !!(seat || (ex && FP_SEATS.some(x => fpNorm(x.k) === fpNorm(ex.name)))) };
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
 }
@@ -13324,6 +13329,19 @@ function itUserChanged() {
   const e = employees.find(x => String(x.name || "").toLowerCase() === String(u.value || "").trim().toLowerCase());
   if (e && e.team) t.value = e.team;
 }
+function itSelUsers() { const el = document.getElementById("itf_userName"); return String((el && el.value) || "").split(/\s*[,;]\s*/).filter(Boolean); }
+function itUsersSet(arr) { const el = document.getElementById("itf_userName"); if (el) el.value = arr.join(", "); itUsersInit(); }
+function itUsersInit() {
+  const box = document.getElementById("itUsersBox"); if (!box) return;
+  const tEl = document.getElementById("itf_team"), team = tEl ? tEl.value : "";
+  const sel = itSelUsers();
+  const pool = employees.filter(e => e.status !== "Resigned" && (!team || e.team === team) && !sel.includes(e.name)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  box.innerHTML = `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:5px;">${sel.map((n, i) => `<span style="background:var(--accent-soft); border-radius:999px; padding:2px 4px 2px 9px; font-size:12px; display:inline-flex; gap:4px; align-items:center;">${escapeHtml(n)}<button type="button" onclick="itUserRemove(${i})" style="border:0; background:none; color:inherit; cursor:pointer; font-size:13px; line-height:1;">×</button></span>`).join("") || `<span style="font-size:12px; color:var(--text3);">No user yet</span>`}</div>
+    <select onchange="itUserAdd(this.value)"><option value="">${team ? "Add user from " + escapeHtml(team) + "…" : "Pick a team first, or add any user…"}</option>${pool.map(e => `<option>${escapeHtml(e.name)}</option>`).join("")}</select>`;
+}
+function itUserAdd(n) { if (!n) return; const a = itSelUsers(); if (!a.includes(n)) a.push(n); itUsersSet(a); }
+function itUserRemove(i) { const a = itSelUsers(); a.splice(i, 1); itUsersSet(a); }
+function itTeamChanged() { itUsersInit(); }
 function renderItForm(box) {
   box.style.width = "min(600px, 94vw)";
   const h = hrView;
@@ -13334,6 +13352,9 @@ function renderItForm(box) {
     if (Array.isArray(kind)) inp = `<select id="${id}">${kind.map(o => `<option ${o === v ? "selected" : ""}>${escapeHtml(o)}</option>`).join("")}</select>`;
     else if (kind === "area") inp = `<textarea id="${id}" style="min-height:56px;" maxlength="1000">${escapeHtml(v)}</textarea>`;
     else if (kind === "number") inp = `<input id="${id}" type="number" min="0" value="${escapeAttr(v)}" />`;
+    else if (kind === "team") { const teams = Array.from(new Set(employees.filter(e => e.status !== "Resigned" && e.team).map(e => e.team))).sort(); inp = `<select id="${id}" onchange="itTeamChanged()"><option value=""></option>${teams.concat(v && !teams.includes(v) ? [v] : []).map(o => `<option ${o === v ? "selected" : ""}>${escapeHtml(o)}</option>`).join("")}</select>`; }
+    else if (kind === "users") inp = `<div id="itUsersBox"></div><input type="hidden" id="${id}" value="${escapeAttr(v)}" />`;
+    else if (k === "name" && h.lockName) inp = `<input id="${id}" type="text" value="${escapeAttr(v)}" readonly style="opacity:.75;" />`;
     else if (kind === "user") inp = `<input id="${id}" type="text" list="itUserList" value="${escapeAttr(v)}" onchange="itUserChanged()" autocomplete="off" /><datalist id="itUserList">${employees.filter(e => e.status !== "Resigned").map(e => `<option value="${escapeAttr(e.name)}"></option>`).join("")}</datalist>`;
     else inp = `<input id="${id}" type="text" maxlength="200" value="${escapeAttr(v)}" />`;
     return `<div class="form-group"><label>${escapeHtml(label)}</label>${inp}</div>`;
@@ -13344,6 +13365,7 @@ function renderItForm(box) {
       <button class="btn btn-secondary u-pad-4-10" onclick="openItInventory()">✕</button>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:0 12px; max-height:62vh; overflow-y:auto;">${defs.map(field).join("")}</div>
+    ${h.type !== "Storage" ? `<img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" style="display:none" onload="itUsersInit()" alt="" />` : ""}
     <div class="modal-actions">
       <button class="btn btn-secondary" onclick="openItInventory()">Cancel</button>
       <button class="btn btn-primary" onclick="saveItItem()">Save</button>
@@ -13354,16 +13376,15 @@ async function saveItItem() {
   const defs = h.type === "Storage" ? IT_ST_FIELDS : IT_WS_FIELDS;
   const vals = {};
   defs.forEach(([k]) => { const el = document.getElementById(`itf_${k}`); vals[k] = el ? String(el.value || "").trim() : (h.draft[k] || ""); });
-  if (!vals.name && h.type !== "Storage") vals.name = vals.pcName || vals.userName || vals.seat;
-  if (!vals.name) { toast("Please enter a name.", "error"); return; }
+    if (!vals.name) { toast("Please enter a name.", "error"); return; }
   if (h.type === "Storage" && vals.qty !== "" && (isNaN(parseInt(vals.qty, 10)) || parseInt(vals.qty, 10) < 0)) { toast("Quantity must be a number.", "error"); return; }
   const fields = { RecordType: h.type, UpdatedByName: srMyName(), UpdatedDate: new Date().toISOString() };
   const ex = h.id ? itItems.find(x => x.itemId === h.id) : null;
   // the Seat column is only sent when it is used, so saving still works before the column has been added to the list
-  defs.forEach(([k]) => { if (k === "seat" && !vals.seat && !(ex && ex.seat)) return; fields[IT_F[k]] = vals[k]; });
-  if (h.type !== "Storage" && vals.seat) {
-    const dup = itOfType("Workstation").find(x => x !== ex && fpNorm(x.seat) === fpNorm(vals.seat));
-    if (dup) { toast(`Seat ${vals.seat} is already used by "${dup.name}".`, "error"); return; }
+  defs.forEach(([k]) => { fields[IT_F[k]] = vals[k]; });
+  if (h.type !== "Storage") {
+    const dup = itOfType("Workstation").find(x => x !== ex && fpNorm(x.name) === fpNorm(vals.name));
+    if (dup) { toast(`"${vals.name}" already exists.`, "error"); return; }
   }
   setSyncing(true);
   try {
@@ -17398,13 +17419,15 @@ function rqViewIt() {
   const kp = (l, n, c) => `<div class="rqx-card kp"><small>${l}</small><div class="n"${c ? ` style="color:${c}"` : ""}>${n}</div></div>`;
   const pill = s => `<span class="rqx-pill ${s === "In use" ? "ok" : (s === "Broken" || s === "In repair") ? "warn" : ""}">${escapeHtml(s || "—")}</span>`;
   const wsRows = ws.slice().sort((a, b) => ((b.status === "Broken") - (a.status === "Broken")) || String(a.name).localeCompare(String(b.name))).slice(0, 6)
-    .map(w => `<button type="button" class="rqx-item" onclick="openItInventory('ws')"><span class="ti">${icon("laptop")}</span><span class="w"><b>${escapeHtml(w.name)}</b><small>${escapeHtml([w.userName || "Unassigned", w.zone].filter(Boolean).join(" · "))}</small></span>${pill(w.status)}</button>`).join("");
+    .map(w => `<button type="button" class="rqx-item" onclick="openItInventory('ws')"><span class="ti">${icon("laptop")}</span><span class="w"><b>${escapeHtml(w.name)}</b><small>${escapeHtml([w.userName || "Unassigned", w.team].filter(Boolean).join(" · "))}</small></span>${pill(w.status)}</button>`).join("");
   const stRows = st.slice(0, 6).map(s => `<button type="button" class="rqx-item" onclick="openItInventory('st')"><span class="ti">${icon("box")}</span><span class="w"><b>${escapeHtml(s.name)}</b><small>${escapeHtml([s.category, s.qty ? "Qty " + s.qty : ""].filter(Boolean).join(" · "))}</small></span>${s.condition ? `<span class="rqx-pill">${escapeHtml(s.condition)}</span>` : ""}</button>`).join("");
-  return `<div class="rqx-kp">${kp("Workstations", ws.length)}${kp("In use", cnt("In use"))}${kp("Spare", cnt("Spare"))}${kp("Broken or in repair", cnt("Broken") + cnt("In repair"), (cnt("Broken") + cnt("In repair")) ? "var(--yellow)" : "")}</div>
-  <div class="rqx-cols two">
-    <div class="rqx-card"><h3>Workstations <small>broken first</small></h3><div class="rqx-list flat">${wsRows || `<div class="rqx-empty">No workstations yet.</div>`}</div><div class="rqx-chips"><button type="button" class="rqx-chip" onclick="openItInventory('ws')">Open full list</button></div></div>
-    <div class="rqx-card"><h3>Storage <small>unused items</small></h3><div class="rqx-list flat">${stRows || `<div class="rqx-empty">Nothing stored yet.</div>`}</div><div class="rqx-chips"><button type="button" class="rqx-chip" onclick="openItInventory('st')">Open full list</button></div></div>
-  </div>`;
+  return `<div class="rqx-cols two" style="grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start;">
+    <div class="rqx-card" style="padding:12px;"><h3 style="padding:2px 2px 8px;">Floor plan <small>click a seat</small></h3><div id="itFp">${itFloorHtml()}</div></div>
+    <div class="rqx-stack">
+      <div class="rqx-kp" style="grid-template-columns:1fr 1fr; margin-bottom:0;">${kp("Workstations", ws.length)}${kp("In use", cnt("In use"))}${kp("Spare", cnt("Spare"))}${kp("Broken or in repair", cnt("Broken") + cnt("In repair"), (cnt("Broken") + cnt("In repair")) ? "var(--yellow)" : "")}</div>
+      <div class="rqx-card"><h3>Workstations <small>broken first</small></h3><div class="rqx-list flat">${wsRows || `<div class="rqx-empty">No workstations yet.</div>`}</div><div class="rqx-chips"><button type="button" class="rqx-chip" onclick="openItInventory('ws')">Open full list</button></div></div>
+      <div class="rqx-card"><h3>Storage <small>unused items</small></h3><div class="rqx-list flat">${stRows || `<div class="rqx-empty">Nothing stored yet.</div>`}</div><div class="rqx-chips"><button type="button" class="rqx-chip" onclick="openItInventory('st')">Open full list</button></div></div>
+    </div></div>`;
 }
 // Manpower change: ask the type first, then open the matching form.
 function rqOpenMpChooser() {
