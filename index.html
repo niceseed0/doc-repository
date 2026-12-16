@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-16-154";
+const BUILD_ID = "2026-12-16-155";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6779,11 +6779,15 @@ function calendarEventsForRecurring(ymd) {
   // One row per report type and due date: a PM who owns several teams used to see the same title once per team.
   const groups = new Map();
   visibleRecurringTasks().filter(t => t.dueDate === ymd).forEach(t => { const k = t.taskType + "|" + t.title; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
-  return Array.from(groups.values()).map(arr => {
-    const done = arr.filter(t => t.status === "Closed").length, all = done === arr.length;
-    if (arr.length === 1) { const t = arr[0]; return { title: `${t.title} — ${t.team} (${t.cluster})${all ? " ✓" : ""}`, type: all ? "task" : "deadline", onclick: `openRecurringTask('${t.itemId}')` }; }
-    const teams = Array.from(new Set(arr.map(t => t.team))).join(", ");
-    return { title: `${arr[0].title} (${done}/${arr.length}${all ? " ✓" : ""}) — ${teams}`, type: all ? "task" : "deadline", onclick: `switchSection('tasks')` };
+  return Array.from(groups.values()).map(rows => {
+    // leftover duplicate rows (same team, same period) count once; a team is done if any of its rows is closed
+    const byTeam = new Map();
+    rows.forEach(t => { const k = subteamKey(t.team, t.cluster); const c = byTeam.get(k); if (!c || (t.status === "Closed" && c.status !== "Closed")) byTeam.set(k, t); });
+    const arr = Array.from(byTeam.values()), done = arr.filter(t => t.status === "Closed").length, all = done === arr.length;
+    const target = arr.find(t => t.status !== "Closed") || arr[0];
+    if (arr.length === 1) { const t = arr[0]; return { title: `${t.title} — ${t.team} (${t.cluster})${all ? " ✓" : ""}`, type: all ? "task" : "deadline", onclick: `openRecurringTask('${target.itemId}')` }; }
+    const teams = arr.map(t => t.team).join(", ");
+    return { title: `${arr[0].title} (${done}/${arr.length}${all ? " ✓" : ""}) — ${teams}`, type: all ? "task" : "deadline", onclick: `openRecurringTask('${target.itemId}')` };
   });
 }
 
