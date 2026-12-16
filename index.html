@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-16-153";
+const BUILD_ID = "2026-12-16-154";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6776,9 +6776,15 @@ function calendarEventsForRecurring(ymd) {
       .filter(g => g.dueDate === ymd)
       .map(g => ({ title: `${g.title} (${g.done}/${g.total})${g.done === g.total ? " ✓" : ""}`, type: g.done === g.total ? "task" : "deadline" }));
   }
-  return visibleRecurringTasks()
-    .filter(t => t.dueDate === ymd)
-    .map(t => ({ title: `${t.title} — ${t.team} (${t.cluster})${t.status === "Closed" ? " ✓" : ""}`, type: t.status === "Closed" ? "task" : "deadline", onclick: `openRecurringTask('${t.itemId}')` }));
+  // One row per report type and due date: a PM who owns several teams used to see the same title once per team.
+  const groups = new Map();
+  visibleRecurringTasks().filter(t => t.dueDate === ymd).forEach(t => { const k = t.taskType + "|" + t.title; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
+  return Array.from(groups.values()).map(arr => {
+    const done = arr.filter(t => t.status === "Closed").length, all = done === arr.length;
+    if (arr.length === 1) { const t = arr[0]; return { title: `${t.title} — ${t.team} (${t.cluster})${all ? " ✓" : ""}`, type: all ? "task" : "deadline", onclick: `openRecurringTask('${t.itemId}')` }; }
+    const teams = Array.from(new Set(arr.map(t => t.team))).join(", ");
+    return { title: `${arr[0].title} (${done}/${arr.length}${all ? " ✓" : ""}) — ${teams}`, type: all ? "task" : "deadline", onclick: `switchSection('tasks')` };
+  });
 }
 
 // ── alerts ───────────────────────────────────────────────────────────────────
@@ -13228,9 +13234,9 @@ function fpSvg() {
   const txt = (x, yy, s, cls, ex) => o.push(`<text x="${x}" y="${yy}" text-anchor="middle" class="${cls || "fp-lb"}" ${ex || ""}>${escapeHtml(s)}</text>`);
   const top = ry[7] - 2, bot = ry[12] + RH + 2;
   // top rooms
-  rect(4, top, 52, bot - top, "fp-rm"); txt(30, top + 11, "SJ"); 
-  rect(57, top, 52, bot - top, "fp-rm"); txt(83, top + 11, "RA");
-  rect(110, top, 77, bot - top, "fp-rm"); txt(148, top + 11, "Conference"); door(110 + 77 - 30, bot, 110 + 77 - 6, bot);
+  rect(4, top, 52, bot - top, "fp-rm"); txt(30, top + 11, "CEO's"); txt(30, top + 20, "Office"); 
+  rect(57, top, 52, bot - top, "fp-rm"); txt(83, top + 11, "Managing"); txt(83, top + 20, "Director's"); txt(83, top + 29, "Office");
+  rect(110, top, 77, bot - top, "fp-rm"); txt(148, top + 11, "Conference Room"); door(110 + 77 - 30, bot, 110 + 77 - 6, bot);
   const wallX = X(7) + 19;
   rect(X(4) - 2, top, wallX - (X(4) - 2), bot - top, "fp-rm");
   rect(wallX, top, RE - wallX, bot - top, "fp-rm");
