@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-16-148";
+const BUILD_ID = "2026-12-16-149";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -13149,7 +13149,7 @@ function renderItInv(box) {
 }
 // ── Office floor plan (seat plan) ────────────────────────────────────────────
 // [column index, row, seat key, layout team]. The seat key is what the "Seat" column of an IT Inventory workstation must contain.
-const FP_SEATS = [[4,7,"JASPER","LIVEOPS"],[5,7,"DENISE","LIVEOPS"],[6,7,"ARVIE","LIVEOPS"],[9,8,"MS MALOU","Management"],[4,9,"DANICA","LIVEOPS"],[5,9,"ROLI","LIVEOPS"],[6,9,"JANELLE","LIVEOPS"],[10,9,"SIR BRYAN","Management"],[4,10,"SAM","LIVEOPS"],[5,10,"ALEX","LIVEOPS"],[6,10,"RHONA","LIVEOPS"],[8,10,"RUFFA","LIVEOPS"],[4,12,"LORNA","LIVEOPS"],[5,12,"KAT","LIVEOPS"],[8,12,"RAI","LIVEOPS"],[9,12,"SHAREN","HR"],[2.5,9.2,"CONF-PC","IT"],[0,16,"LORENZ","Unassigned"],[4,16,"D-0001","QA"],[5,16,"D-0002","QA"],[6,16,"D-0003","QA"],[7,16,"D-0004","QA"],[8,16,"D-0005","QA"],[9,16,"D-0006","QA"],[10,16,"D-0007","QA"],[4,18,"D-0009","QA"],[5,18,"D-0010","QA"],[6,18,"D-0011","QA"],[7,18,"D-0012","QA"],[8,18,"D-0008","QA"],[4,19,"D-0013","QA"],[5,19,"D-0014","QA"],[6,19,"D-0015","QA"],[7,19,"D-0016","QA"],[4,21,"D-0017","QA"],[5,21,"D-0018","OPS/MOD"],[6,21,"D-0019","OPS/MOD"],[7,21,"D-0020","OPS/MOD"],[4,22,"SIR GARY","Management"],[5,22,"D-0022","OPS/MOD"],[6,22,"D-0023","OPS/MOD"],[7,22,"D-0024","OPS/MOD"],[8,22,"D-0025","OPS/MOD"],[9,22,"D-0026","OPS/MOD"],[4,24,"D-0027","BNEA"],[5,24,"D-0028","BNEA"],[6,24,"D-0029","BNEA"],[7,24,"D-0030","BNEA"],[8,24,"D-0031","BNEA"],[9,24,"D-0032","BNEA"],[4,25,"D-0033","ESTSOFT"],[5,25,"D-0034","ESTSOFT"],[6,25,"D-0035","ESTSOFT"],[7,25,"D-0036","ESTSOFT"],[8,25,"D-0037","CXQA"],[9,25,"D-0038","BNEA"],[4,27,"D-0039","KONGS STUDIO"],[5,27,"D-0040","KONGS STUDIO"],[6,27,"D-0041","KONGS STUDIO"],[7,27,"D-0042","KONGS STUDIO"],[8,27,"D-0043","BNEA ASIA"],[9,27,"D-0044","BNEA ASIA"],[4,28,"D-0045","JOYCITY"],[5,28,"D-0046","JOYCITY"],[6,28,"D-0047","JOYCITY"],[7,28,"D-0048","KRAFTON"],[8,28,"D-0049","KRAFTON"],[9,28,"SIR JUNGHO","Management"],[4,30,"D-0051","LINEGAMES"],[5,30,"D-0052","JOYCITY"],[6,30,"D-0053","JOYCITY"],[7,30,"D-0054","JOYCITY"],[8,30,"D-0055","KRAFTON"],[9,30,"D-0056","KRAFTON"],[4,31,"D-0057","WEBZEN"],[5,31,"D-0058","WEBZEN"],[6,31,"D-0059","JOYCITY"],[7,31,"D-0060","RED BRICK HOUSE"],[8,31,"D-0061","RED BRICK HOUSE"],[9,31,"D-0062","RED BRICK HOUSE"],[8,36,"D-0064","LINEGAMES"],[9,36,"D-0063","LINEGAMES"],[4,37,"D-0074","WEBZEN"],[5,37,"D-0071","PEARL ABYSS"],[8,37,"D-0066","LINEGAMES"],[9,37,"D-0065","LINEGAMES"],[4,38,"IT-1","IT"],[5,38,"D-0072","PEARL ABYSS"],[4,39,"IT-2","IT"],[5,39,"D-0073","PEARL ABYSS"],[8,39,"D-0068","LINEGAMES"],[9,39,"D-0067","LINEGAMES"],[8,40,"D-0070","LINEGAMES"],[9,40,"D-0069","LINEGAMES"],[4,43,"D-0077","NDREAM"],[4,44,"D-0078","NDREAM"],[5,44,"D-0075","NDREAM"],[5,45,"D-0076","NDREAM"]].map(a => ({ c: a[0], r: a[1], k: a[2], t: a[3] }));
+const FP_SEATS = [[4,7,"A-01",""],[5,7,"A-02",""],[6,7,"A-03",""],[9,8,"B-01",""],[4,9,"A-04",""],[5,9,"A-05",""],[6,9,"A-06",""],[10,9,"B-02",""],[4,10,"A-07",""],[5,10,"A-08",""],[6,10,"A-09",""],[8,10,"B-03",""],[4,12,"A-10",""],[5,12,"A-11",""],[8,12,"B-04",""],[9,12,"B-05",""],[2.5,9.2,"CONF-PC",""],[0,16,"REC-1",""],[4,16,"D-0001",""],[5,16,"D-0002",""],[6,16,"D-0003",""],[7,16,"D-0004",""],[8,16,"D-0005",""],[9,16,"D-0006",""],[10,16,"D-0007",""],[4,18,"D-0009",""],[5,18,"D-0010",""],[6,18,"D-0011",""],[7,18,"D-0012",""],[8,18,"D-0008",""],[4,19,"D-0013",""],[5,19,"D-0014",""],[6,19,"D-0015",""],[7,19,"D-0016",""],[4,21,"D-0017",""],[5,21,"D-0018",""],[6,21,"D-0019",""],[7,21,"D-0020",""],[4,22,"M-01",""],[5,22,"D-0022",""],[6,22,"D-0023",""],[7,22,"D-0024",""],[8,22,"D-0025",""],[9,22,"D-0026",""],[4,24,"D-0027",""],[5,24,"D-0028",""],[6,24,"D-0029",""],[7,24,"D-0030",""],[8,24,"D-0031",""],[9,24,"D-0032",""],[4,25,"D-0033",""],[5,25,"D-0034",""],[6,25,"D-0035",""],[7,25,"D-0036",""],[8,25,"D-0037",""],[9,25,"D-0038",""],[4,27,"D-0039",""],[5,27,"D-0040",""],[6,27,"D-0041",""],[7,27,"D-0042",""],[8,27,"D-0043",""],[9,27,"D-0044",""],[4,28,"D-0045",""],[5,28,"D-0046",""],[6,28,"D-0047",""],[7,28,"D-0048",""],[8,28,"D-0049",""],[9,28,"M-02",""],[4,30,"D-0051",""],[5,30,"D-0052",""],[6,30,"D-0053",""],[7,30,"D-0054",""],[8,30,"D-0055",""],[9,30,"D-0056",""],[4,31,"D-0057",""],[5,31,"D-0058",""],[6,31,"D-0059",""],[7,31,"D-0060",""],[8,31,"D-0061",""],[9,31,"D-0062",""],[8,36,"D-0064",""],[9,36,"D-0063",""],[4,37,"D-0074",""],[5,37,"D-0071",""],[8,37,"D-0066",""],[9,37,"D-0065",""],[4,38,"IT-1",""],[5,38,"D-0072",""],[4,39,"IT-2",""],[5,39,"D-0073",""],[8,39,"D-0068",""],[9,39,"D-0067",""],[8,40,"D-0070",""],[9,40,"D-0069",""],[4,43,"D-0077",""],[4,44,"D-0078",""],[5,44,"D-0075",""],[5,45,"D-0076",""]].map(a => ({ c: a[0], r: a[1], k: a[2], t: a[3] }));
 const FP_CLUSTER = { "LIVEOPS": "LKWD", "QA": "LKWD", "OPS/MOD": "LKWD", "BNEA": "Gary", "BNEA ASIA": "Gary", "CXQA": "Gary", "ESTSOFT": "Gary",
   "KONGS STUDIO": "Jungho", "JOYCITY": "Jungho", "LINEGAMES": "Jungho", "KRAFTON": "Jungho", "WEBZEN": "Jungho", "NDREAM": "Jungho", "PEARL ABYSS": "Jungho", "RED BRICK HOUSE": "Jungho" };
 const FP_COLORS = { "LIVEOPS": ["#CECBF6", "#26215C"], "QA": ["#9FE1CB", "#04342C"], "OPS/MOD": ["#B5D4F4", "#042C53"], "BNEA": ["#F5C4B3", "#4A1B0C"], "BNEA ASIA": ["#F4C0D1", "#4B1528"],
@@ -13216,12 +13216,12 @@ function fpSvg() {
   const sel = itState.seat, ft = itState.fpTeam;
   FP_SEATS.forEach((s, n) => {
     let x = X(s.c), yy = ry[s.r], w = CW, h = RH, rot = false;
-    if (s.k === "LORENZ") { x = RX + 6; yy = RY + 8; }
+    if (s.k === "REC-1") { x = RX + 6; yy = RY + 8; }
     else if (s.k === "CONF-PC") { x = 110 + 77 / 2 - CW / 2; yy = top + 48; }
     else if (s.k === "D-0008") { x = X(8); w = RH; h = ry[19] + RH - ry[18]; yy = ry[18]; rot = true; }
-    else if (s.k === "SIR BRYAN") { x = RE - 2 - RH; w = RH; h = ry[10] + RH - ry[9]; yy = ry[9]; rot = true; }
-    const rec = fpRecFor(s.k), col = FP_COLORS[(rec && rec.team && FP_COLORS[rec.team]) ? rec.team : s.t] || FP_COLORS.Unassigned;
-    const dim = ft && s.t !== ft && !(rec && rec.team === ft);
+    else if (s.k === "B-02") { x = RE - 2 - RH; w = RH; h = ry[10] + RH - ry[9]; yy = ry[9]; rot = true; }
+    const rec = fpRecFor(s.k), col = FP_COLORS[(rec && rec.team && FP_COLORS[rec.team]) ? rec.team : "Unassigned"];
+    const dim = ft && !(rec && rec.team === ft);
     const stroke = s.k === sel ? "var(--accent)" : rec ? (rec.status === "Broken" ? "#E24B4A" : rec.status === "In repair" ? "#BA7517" : "rgba(0,0,0,.25)") : "rgba(0,0,0,.25)";
     const label = /^D-\d+$/.test(s.k) ? s.k.slice(2) : s.k;
     const cx = x + w / 2, cyy = yy + h / 2;
@@ -13259,11 +13259,10 @@ function itSeatPanel() {
   const s = FP_SEATS.find(x => x.k === k); if (!s) return "";
   const rec = fpRecFor(k);
   const row = (l, v) => v ? `<div style="display:flex; gap:10px; padding:4px 0; border-bottom:1px solid var(--border); font-size:12.5px;"><span style="width:96px; color:var(--text3); flex:none;">${l}</span><span style="flex:1; white-space:pre-wrap; word-break:break-word;">${escapeHtml(v)}</span></div>` : "";
-  const team = (rec && rec.team) || s.t, cl = FP_CLUSTER[team] || FP_CLUSTER[s.t] || "";
+  const team = (rec && rec.team) || "", cl = FP_CLUSTER[team] || "";
   const head = `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;"><div style="font-size:14px; font-weight:700;">Seat ${escapeHtml(k)}</div><button class="btn btn-secondary btn-sm" onclick="itSeatPick(${FP_SEATS.indexOf(s)})">Close</button></div>`;
   if (!rec) return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-top:10px;">${head}
-    ${row("Layout team", s.t)}${row("Cluster", cl)}
-    <div style="font-size:12px; color:var(--text3); margin:8px 0;">No PC is linked to this seat yet.</div>
+        <div style="font-size:12px; color:var(--text3); margin:8px 0;">No PC is linked to this seat yet.</div>
     <button class="btn btn-primary btn-sm" onclick="openItForm(null,'Workstation','${escapeAttr(k)}')">+ Add PC to this seat</button></div>`;
   return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-top:10px;">${head}
     ${row("User", rec.userName || "— vacant")}${row("Team", team)}${row("Cluster", cl)}${row("Workstation", rec.name)}${row("PC name", rec.pcName)}${row("Device", rec.deviceType)}
