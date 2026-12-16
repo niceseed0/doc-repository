@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-16-147";
+const BUILD_ID = "2026-12-16-148";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -13165,7 +13165,7 @@ function fpSvg() {
   const rh = {}, ry = {};
   let y = 8;
   for (let r = 7; r <= 46; r++) { rh[r] = (r >= 7 && r <= 12) ? 21 : (r === 13 || r === 14) ? 8 : (r === 32 || r === 33) ? 10 : seatRows.has(r) ? 21 : 7; ry[r] = y; y += rh[r] + G; }
-  const RE = X(10) + CW + 2, H = ry[45] + RH + 16;
+  const RE = X(10) + CW + 2, H = ry[45] + RH + 20;
   const o = [];
   const rect = (x, yy, w, h, cls, ex) => o.push(`<rect x="${x}" y="${yy}" width="${w}" height="${h}" class="${cls}" ${ex || ""}/>`);
   const door = (x1, y1, x2, y2) => o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="fp-dr"/>`);
@@ -13205,12 +13205,13 @@ function fpSvg() {
   o.push(`<line x1="${RX + RW / 2 - 16}" y1="${RY + RHt}" x2="${RX + RW / 2 + 16}" y2="${RY + RHt}" style="stroke:#BA7517;stroke-width:4"/>`); txt(RX + RW / 2, RY + RHt + 10, "Entrance");
   rect(74, 240, 36, 64, "fp-rm"); txt(94, 276, "Waiting"); door(74, 262, 74, 284);
   // small room (0075-0078), pantry, toilet
-  const smx = X(4) - 4, smw = 2 * CW + G + 6, smy = ry[42], smh = ry[45] + RH + 3 - smy;
+  const BOT3 = ry[45] + RH + 3; // the three bottom rooms share one bottom line
+  const smx = X(4) - 4, smw = 2 * CW + G + 6, smy = ry[42], smh = BOT3 - smy;
   rect(smx, smy, smw, smh, "fp-rm"); door(smx + smw * 0.67 - 14, smy, smx + smw * 0.67 + 14, smy);
-  const PX = X(6) + 2, PY = ry[44], PW = 2 * CW + G - 2, PH = ry[45] + RH - PY;
+  const PX = X(6) + 2, PY = ry[44], PW = 2 * CW + G - 2, PH = BOT3 - PY;
   rect(PX, PY, PW, PH, "fp-rm"); txt(PX + PW / 2, PY + PH / 2 + 3, "Pantry"); door(PX + PW / 2 - 14, PY, PX + PW / 2 + 14, PY);
   const TX = X(8), TY = ry[42];
-  rect(TX, TY, 2 * CW + G, ry[45] + RH - TY, "fp-rm"); txt(TX + CW + 0.5, TY + (ry[45] + RH - TY) / 2 + 3, "Toilet");
+  rect(TX, TY, 2 * CW + G, BOT3 - TY, "fp-rm"); txt(TX + CW + 0.5, TY + (BOT3 - TY) / 2 + 3, "Toilet");
   // seats
   const sel = itState.seat, ft = itState.fpTeam;
   FP_SEATS.forEach((s, n) => {
@@ -13233,6 +13234,21 @@ function fpSvg() {
   });
   return `<svg viewBox="0 0 482 ${H}" width="100%" style="max-width:520px; display:block; margin:0 auto;" role="img" aria-label="Office floor plan">
     <style>.fp-rm{fill:var(--surface2);stroke:var(--text2);stroke-width:1.5}.fp-thick{stroke-width:3}.fp-hall{fill:var(--surface);stroke:var(--border);stroke-width:1;stroke-dasharray:3 2}.fp-op{fill:var(--surface2)}.fp-dorfill{fill:#EF9F27}.fp-ac{fill:#B5D4F4;stroke:#378ADD}.fp-dr{stroke:#EF9F27;stroke-width:4}.fp-lb{fill:var(--text3);font-size:7.5px}</style>${o.join("")}</svg>`;
+}
+async function itResetWorkstations() {
+  if (!isPermissionAdmin || !itListId) return;
+  const list = itOfType("Workstation");
+  if (!list.length) return;
+  if (!confirm(`Delete ALL ${list.length} workstation records (PC, user and seat info)? Stored items are kept. This cannot be undone.`)) return;
+  if (!confirm("Are you sure? All workstation records will be permanently deleted.")) return;
+  setSyncing(true);
+  let done = 0;
+  try {
+    for (const i of list) { await graphFetch(`/sites/${siteId}/lists/${itListId}/items/${i.itemId}`, { method: "DELETE" }); done++; }
+    itItems = itItems.filter(x => x.type !== "Workstation");
+    setSyncing(false, true); toast(`Deleted ${done} workstation records.`, "success");
+  } catch (err) { itItems = itItems.filter(x => x.type !== "Workstation" || !list.slice(0, done).includes(x)); setSyncing(false, false); toast(`Stopped after ${done}: ` + err.message, "error"); }
+  itState.seat = ""; openItInventory();
 }
 function itSeatPick(n) { const s = FP_SEATS[n]; if (!s) return; itState.seat = itState.seat === s.k ? "" : s.k; itFpRefresh(); }
 function itFpTeam(t) { itState.fpTeam = itState.fpTeam === t ? "" : t; itFpRefresh(); }
@@ -13263,7 +13279,8 @@ function itFloorHtml() {
   return `<div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:8px;">${chips}</div>
     ${fpSvg()}
     ${itSeatPanel()}
-    <div style="font-size:11px; color:var(--text3); margin-top:8px;">${placed} of ${ws.length} workstations are placed on the plan${noSeat ? ` · ${noSeat} have no seat set` : ""}${unknown > 0 ? ` · ${unknown} use a seat key that is not on the plan` : ""}. Dashed seats have no PC linked yet. Orange marks are doors.</div>`;
+    <div style="font-size:11px; color:var(--text3); margin-top:8px;">${placed} of ${ws.length} workstations are placed on the plan${noSeat ? ` · ${noSeat} have no seat set` : ""}${unknown > 0 ? ` · ${unknown} use a seat key that is not on the plan` : ""}. Dashed seats have no PC linked yet. Orange marks are doors.</div>
+    ${isPermissionAdmin && ws.length ? `<div style="margin-top:10px;"><button class="btn btn-secondary btn-sm" onclick="itResetWorkstations()">Reset all workstation / user info</button></div>` : ""}`;
 }
 function openItDetail(id) {
   hrView = { mode: "itDetail", id: String(id) };
