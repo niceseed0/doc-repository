@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-16-151";
+const BUILD_ID = "2026-12-16-152";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -12610,7 +12610,7 @@ let peEvents = [];
 let mrBookings = [];
 let itItems = [];
 let mrState = { ymd: null };
-let itState = { tab: "ws", q: "", zone: "", status: "", seat: "", fpTeam: "" };
+let itState = { tab: "fp", q: "", status: "", seat: "", fpTeam: "", devKind: "" };
 
 // ── Personal schedule ────────────────────────────────────────────────────────
 function peMapItem(it) {
@@ -13051,15 +13051,24 @@ function mrCard() {
 }
 
 // ── IT inventory ─────────────────────────────────────────────────────────────
+// One SharePoint list holds everything; RecordType tells the kinds apart: Workstation (a PC), Monitor, Device (webcam / headset / console), History, Storage.
 const IT_STATUS = ["In use", "Spare", "Broken", "In repair"];
 const IT_CONDITION = ["Good", "Fair", "Needs repair"];
+const IT_TYPES = ["Workstation", "Monitor", "Device", "History", "Storage"];
+const IT_CONSOLES = { "PlayStation": ["PS4", "PS4 Pro", "PS5", "PS5 Digital", "PS5 Pro"], "Xbox": ["Xbox One", "Xbox One X", "Series S", "Series X"], "Nintendo Switch": ["Switch", "Switch Lite", "Switch OLED", "Switch 2"], "Steam Deck": ["LCD 256GB", "LCD 512GB", "OLED 512GB", "OLED 1TB"] };
+const IT_HIST_TYPES = ["Upgrade", "Part replaced", "Repair", "Other"];
 // key -> SharePoint column
 const IT_F = { name: "Title", zone: "Zone", userName: "UserName", team: "Team", pcName: "PCName", deviceType: "DeviceType", cpu: "CPU", ram: "RAM", disk: "Disk", gpu: "GPU", os: "OS",
-  monitor: "Monitor", other: "OtherDevices", serial: "SerialNo", status: "Status", notes: "Notes", category: "Category", qty: "Quantity", condition: "Condition", location: "StorageLocation" };
-const IT_WS_FIELDS = [["name", "Workstation (seat) *"], ["team", "Team", "team"], ["userName", "Users", "users"], ["pcName", "PC name (hostname)"],
-  ["deviceType", "Device type", ["Desktop", "Laptop", "Other"]], ["cpu", "CPU"], ["ram", "RAM"], ["disk", "Storage"], ["gpu", "GPU"], ["os", "OS"], ["monitor", "Monitor(s)"],
-  ["other", "Other devices"], ["serial", "Serial no."], ["status", "Status", IT_STATUS], ["notes", "Notes", "area"]];
+  serial: "SerialNo", status: "Status", notes: "Notes", category: "Category", qty: "Quantity", condition: "Condition", location: "StorageLocation",
+  seat: "Seat", maker: "Maker", inch: "Inch", model: "Model", kind: "Kind", console: "Console", series: "Series", attached: "AttachedTo", histType: "HistType", histDate: "HistDate", reason: "Reason" };
+const IT_WS_FIELDS = [["name", "PC number *"], ["team", "Team", "team"], ["userName", "Users", "users"], ["pcName", "PC name (hostname)"], ["deviceType", "Device type", ["Desktop", "Laptop", "Other"]],
+  ["status", "Status", IT_STATUS], ["cpu", "CPU"], ["ram", "RAM"], ["disk", "Storage"], ["gpu", "GPU"], ["os", "OS"], ["serial", "Serial no."], ["notes", "Notes", "area"]];
+const IT_WS_SPEC = ["cpu", "ram", "disk", "gpu", "os", "serial"];
+const IT_MON_FIELDS = [["name", "Monitor number *"], ["maker", "Maker"], ["inch", "Size (inch)"], ["attached", "Used by PC", "pc"]];
+const IT_DEV_FIELDS = [["name", "Device number *"], ["kind", "Type", ["Webcam", "Headset", "Console"]], ["maker", "Maker", "text", "other"], ["model", "Model", "text", "other"],
+  ["console", "Console", "consoleSel", "console"], ["series", "Series", "series", "console"], ["attached", "Used by PC", "pc"]];
 const IT_ST_FIELDS = [["name", "Item *"], ["category", "Category"], ["qty", "Quantity", "number"], ["condition", "Condition", IT_CONDITION], ["location", "Stored at"], ["serial", "Serial no."], ["notes", "Notes", "area"]];
+function itDefs(t) { return t === "Storage" ? IT_ST_FIELDS : t === "Monitor" ? IT_MON_FIELDS : t === "Device" ? IT_DEV_FIELDS : IT_WS_FIELDS; }
 function itCanUse() {
   if (IT_ACCESS_GROUP_ID) return !!(canAccessIT || isPermissionAdmin);
   const me = myEmployeeRecord();
@@ -13068,7 +13077,8 @@ function itCanUse() {
 }
 function itMapItem(it) {
   const f = it.fields;
-  const o = { itemId: it.id, type: f["RecordType"] === "Storage" ? "Storage" : "Workstation", updatedBy: f["UpdatedByName"] || "", updatedDate: f["UpdatedDate"] || null };
+  const rt = f["RecordType"];
+  const o = { itemId: it.id, type: IT_TYPES.includes(rt) ? rt : "Workstation", updatedBy: f["UpdatedByName"] || "", updatedDate: f["UpdatedDate"] || null };
   Object.keys(IT_F).forEach(k => { o[k] = f[IT_F[k]] != null ? f[IT_F[k]] : ""; });
   o.qty = parseInt(f["Quantity"], 10) || 0;
   return o;
@@ -13079,6 +13089,30 @@ async function loadItInventory() {
   catch (e) { console.warn("Could not load IT Inventory (list may not exist yet):", e); }
 }
 function itOfType(t) { return itItems.filter(i => i.type === t); }
+const itNat = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+function itToday() { return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+function itPcByNum(n) { const k = fpNorm(n); return k ? itOfType("Workstation").find(p => fpNorm(p.name) === k) || null : null; }
+function itPcAtSeat(key) { const k = fpNorm(key); return k ? itOfType("Workstation").find(p => fpNorm(p.seat) === k) || null : null; }
+function itPcMonitors(pc) { return itOfType("Monitor").filter(m => fpNorm(m.attached) === fpNorm(pc.name)).sort((a, b) => itNat(a.name, b.name)); }
+function itPcDevices(pc) { return itOfType("Device").filter(m => fpNorm(m.attached) === fpNorm(pc.name)).sort((a, b) => itNat(a.name, b.name)); }
+function itHistFor(pc) { return itOfType("History").filter(h => fpNorm(h.attached) === fpNorm(pc.name)).sort((a, b) => String(b.histDate).localeCompare(String(a.histDate)) || String(b.itemId).localeCompare(String(a.itemId), undefined, { numeric: true })); }
+function itColsFor(obj) { const f = {}; Object.keys(obj).forEach(k => { if (IT_F[k]) f[IT_F[k]] = obj[k]; }); return f; }
+// write helpers: local key -> SharePoint column; PATCH keeps the other properties of the record as they are
+async function itSet(item, obj) {
+  const fields = Object.assign(itColsFor(obj), { UpdatedByName: srMyName(), UpdatedDate: new Date().toISOString() });
+  await graphFetch(`/sites/${siteId}/lists/${itListId}/items/${item.itemId}/fields`, { method: "PATCH", body: JSON.stringify(fields) });
+  Object.assign(item, obj, { updatedBy: srMyName(), updatedDate: fields.UpdatedDate });
+}
+async function itCreate(type, obj) {
+  const clean = {}; Object.keys(obj).forEach(k => { if (k === "name" || (obj[k] !== "" && obj[k] != null)) clean[k] = obj[k]; });
+  const fields = Object.assign({ RecordType: type, UpdatedByName: srMyName(), UpdatedDate: new Date().toISOString() }, itColsFor(clean));
+  const created = await graphFetch(`/sites/${siteId}/lists/${itListId}/items`, { method: "POST", body: JSON.stringify({ fields }) });
+  const m = itMapItem({ id: created.id, fields }); itItems.push(m); return m;
+}
+async function itLog(pc, type, reason, details) {
+  try { await itCreate("History", { name: `${pc.name} · ${type}`, attached: pc.name, histType: type, histDate: itToday(), reason: reason || "", notes: details || "" }); return true; }
+  catch (e) { console.warn("History not saved", e); toast("History could not be saved. Check that the History columns exist in the IT Inventory list.", "error"); return false; }
+}
 async function openItInventory(tab) {
   if (!itListId || !itCanUse()) return;
   document.getElementById("hrModal").classList.add("open");
@@ -13088,65 +13122,78 @@ async function openItInventory(tab) {
   hrView = { mode: "itInv" };
   renderHRModal();
 }
-function itSetTab(t) { itState.tab = t; itState.q = ""; itState.zone = ""; itState.status = ""; renderHRModal(); }
+function itSetTab(t) { itState.tab = t; itState.q = ""; itState.status = ""; itState.devKind = ""; renderHRModal(); }
 function itFilterChanged() {
-  const q = document.getElementById("itQ"), z = document.getElementById("itZone"), s = document.getElementById("itStatus");
-  if (q) itState.q = q.value; if (z) itState.zone = z.value; if (s) itState.status = s.value;
+  const q = document.getElementById("itQ");
+  if (q) itState.q = q.value;
   const out = document.getElementById("itResults");
   if (out) out.innerHTML = itResultsHtml(); // only the results change, so the search box keeps focus (Korean IME safe)
 }
+function itSetDevKind(k) { itState.devKind = k; const out = document.getElementById("itResults"); if (out) out.innerHTML = itResultsHtml(); }
 function itMatches(i) {
   const q = (itState.q || "").trim().toLowerCase();
-  if (itState.zone && i.zone !== itState.zone) return false;
-  if (itState.status && (i.status || "") !== itState.status) return false;
   if (!q) return true;
-  return [i.name, i.userName, i.team, i.pcName, i.cpu, i.serial, i.category, i.location, i.zone].some(v => String(v || "").toLowerCase().includes(q));
+  return [i.name, i.userName, i.team, i.pcName, i.seat, i.cpu, i.serial, i.category, i.location, i.maker, i.model, i.console, i.series, i.attached, i.inch].some(v => String(v || "").toLowerCase().includes(q));
+}
+const itPill = s => `<span style="font-size:11px; padding:1px 8px; border-radius:999px; background:${s === "In use" ? "var(--accent-soft)" : (s === "Broken" || s === "In repair") ? "rgba(236,93,80,.15)" : "var(--surface2)"}; border:1px solid var(--border);">${escapeHtml(s || "—")}</span>`;
+function itSeatOfAttached(i) { const pc = itPcByNum(i.attached); return pc ? pc.seat : ""; }
+function itDevLabel(d) { return d.kind === "Console" ? [d.console, d.series].filter(Boolean).join(" ") || "Console" : [d.maker, d.model].filter(Boolean).join(" ") || d.kind; }
+function itScreenStats() {
+  const pcs = itOfType("Workstation"), mons = itOfType("Monitor");
+  const cnt = { 0: 0, 1: 0, 2: 0, 3: 0 };
+  pcs.forEach(p => { const n = itPcMonitors(p).length; cnt[Math.min(n, 3)]++; });
+  const loose = mons.filter(m => !itPcByNum(m.attached)).length;
+  return { cnt, loose };
 }
 function itResultsHtml() {
+  const th = (a) => `<thead><tr>${a.map(x => `<th>${x}</th>`).join("")}</tr></thead>`;
+  const tbl = (a, rows) => `<div class="table-container"><table>${th(a)}<tbody>${rows}</tbody></table></div>`;
   if (itState.tab === "st") {
-    const list = itOfType("Storage").filter(itMatches).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const list = itOfType("Storage").filter(itMatches).sort((a, b) => itNat(a.name, b.name));
     if (!list.length) return `<div style="font-size:13px; color:var(--text3);">No stored items.</div>`;
-    return `<div class="table-container"><table><thead><tr><th>Item</th><th>Category</th><th>Qty</th><th>Condition</th><th>Stored at</th><th>Serial</th></tr></thead><tbody>
-      ${list.map(i => `<tr onclick="openItDetail('${i.itemId}')" style="cursor:pointer;"><td>${escapeHtml(i.name)}</td><td>${escapeHtml(i.category)}</td><td>${i.qty}</td><td>${escapeHtml(i.condition)}</td><td>${escapeHtml(i.location)}</td><td>${escapeHtml(i.serial)}</td></tr>`).join("")}</tbody></table></div>`;
+    return tbl(["Item", "Category", "Qty", "Condition", "Stored at", "Serial"], list.map(i => `<tr onclick="openItDetail('${i.itemId}')" style="cursor:pointer;"><td>${escapeHtml(i.name)}</td><td>${escapeHtml(i.category)}</td><td>${i.qty}</td><td>${escapeHtml(i.condition)}</td><td>${escapeHtml(i.location)}</td><td>${escapeHtml(i.serial)}</td></tr>`).join(""));
   }
-  const list = itOfType("Workstation").filter(itMatches);
-  if (!list.length) return `<div style="font-size:13px; color:var(--text3);">No workstations.</div>`;
-  const groups = new Map();
-  list.forEach(i => { const z = i.zone || "(No zone)"; if (!groups.has(z)) groups.set(z, []); groups.get(z).push(i); });
-  const dot = s => s === "In use" ? "var(--green)" : s === "Spare" ? "var(--accent)" : s === "Broken" ? "var(--red, #ef4444)" : s === "In repair" ? "var(--yellow)" : "var(--text3)";
-  return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([z, arr]) => `
-    <div style="font-size:12px; font-weight:700; color:var(--text2); margin:12px 0 6px;">${escapeHtml(z)} <span class="u-muted-reg">(${arr.length})</span></div>
-    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:8px;">
-      ${arr.sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true })).map(i => `
-        <div onclick="openItDetail('${i.itemId}')" style="cursor:pointer; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:8px 10px;">
-          <div style="display:flex; justify-content:space-between; gap:6px; font-size:13px; font-weight:700;"><span>${escapeHtml(i.name)}</span><span title="${escapeAttr(i.status || "")}" style="width:9px; height:9px; border-radius:50%; background:${dot(i.status)}; margin-top:4px;"></span></div>
-          <div style="font-size:12px;">${i.userName ? escapeHtml(i.userName) : `<span class="u-muted">— vacant</span>`}${i.team ? ` <span class="u-muted">· ${escapeHtml(i.team)}</span>` : ""}</div>
-          <div style="font-size:11px; color:var(--text3); margin-top:3px;">${escapeHtml(i.pcName || "—")}${i.cpu || i.ram ? ` · ${escapeHtml([i.cpu, i.ram].filter(Boolean).join(" / "))}` : ""}</div>
-        </div>`).join("")}
-    </div>`).join("");
+  if (itState.tab === "mon") {
+    const st = itScreenStats();
+    const list = itOfType("Monitor").filter(itMatches).sort((a, b) => itNat(a.name, b.name));
+    const sum = `<div style="font-size:12px; color:var(--text2); margin-bottom:8px;">PCs by number of screens: none ${st.cnt[0]} · 1 screen ${st.cnt[1]} · 2 screens ${st.cnt[2]} · 3+ screens ${st.cnt[3]} · monitors not assigned to a PC ${st.loose}</div>`;
+    if (!list.length) return sum + `<div style="font-size:13px; color:var(--text3);">No monitors.</div>`;
+    return sum + tbl(["Monitor", "Maker", "Size", "Used by PC", "Seat"], list.map(i => `<tr onclick="openItDetail('${i.itemId}')" style="cursor:pointer;"><td>${escapeHtml(i.name)}</td><td>${escapeHtml(i.maker)}</td><td>${i.inch ? escapeHtml(i.inch) + '"' : ""}</td><td>${escapeHtml(i.attached || "—")}</td><td>${escapeHtml(itSeatOfAttached(i))}</td></tr>`).join(""));
+  }
+  if (itState.tab === "dev") {
+    const all = itOfType("Device");
+    const kinds = ["", "Webcam", "Headset", "Console"];
+    const chips = `<div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">${kinds.map(k => `<button class="btn ${itState.devKind === k ? "btn-primary" : "btn-secondary"} btn-sm" onclick="itSetDevKind('${k}')">${k || "All"} (${k ? all.filter(d => d.kind === k).length : all.length})</button>`).join("")}</div>`;
+    const list = all.filter(d => !itState.devKind || d.kind === itState.devKind).filter(itMatches).sort((a, b) => itNat(a.name, b.name));
+    if (!list.length) return chips + `<div style="font-size:13px; color:var(--text3);">No devices.</div>`;
+    return chips + tbl(["Device", "Type", "Model", "Used by PC", "Seat"], list.map(i => `<tr onclick="openItDetail('${i.itemId}')" style="cursor:pointer;"><td>${escapeHtml(i.name)}</td><td>${escapeHtml(i.kind)}</td><td>${escapeHtml(itDevLabel(i))}</td><td>${escapeHtml(i.attached || "—")}</td><td>${escapeHtml(itSeatOfAttached(i))}</td></tr>`).join(""));
+  }
+  const list = itOfType("Workstation").filter(itMatches).sort((a, b) => itNat(a.name, b.name));
+  if (!list.length) return `<div style="font-size:13px; color:var(--text3);">No PCs yet. Use Register PC.</div>`;
+  return tbl(["PC", "Seat", "Team", "Users", "Screens", "Status"], list.map(i => `<tr onclick="openItDetail('${i.itemId}')" style="cursor:pointer;"><td><b>${escapeHtml(i.name)}</b></td><td>${escapeHtml(i.seat || "Not placed")}</td><td>${escapeHtml(i.team)}</td><td>${escapeHtml(String(i.userName || "").replace(/\s*[,;]\s*/g, ", "))}</td><td>${itPcMonitors(i).length}</td><td>${itPill(i.status)}</td></tr>`).join(""));
 }
 function renderItInv(box) {
   box.style.width = "min(1000px, 96vw)";
-  const ws = itOfType("Workstation"), st = itOfType("Storage");
-  const cnt = s => ws.filter(i => i.status === s).length;
-  const zones = Array.from(new Set(ws.map(i => i.zone).filter(Boolean))).sort();
+  const pcs = itOfType("Workstation"), placed = pcs.filter(p => p.seat).length;
   const tabBtn = (t, l) => `<button class="btn ${itState.tab === t ? "btn-primary" : "btn-secondary"} btn-sm" onclick="itSetTab('${t}')">${l}</button>`;
+  const addLbl = { fp: "Register PC", ws: "Register PC", mon: "Add monitor", dev: "Add device", st: "Add item" }[itState.tab];
+  const addType = { fp: "Workstation", ws: "Workstation", mon: "Monitor", dev: "Device", st: "Storage" }[itState.tab];
   box.innerHTML = `
     <div class="u-row-between">
-      <div><h3 class="u-mb-2">IT Inventory</h3><div class="u-small">${ws.length} workstations · ${cnt("In use")} in use · ${cnt("Spare")} spare · ${cnt("Broken") + cnt("In repair")} broken / in repair · ${st.length} stored item types</div></div>
+      <div><h3 class="u-mb-2">IT Inventory</h3><div class="u-small">${pcs.length} PCs (${placed} placed) · ${itOfType("Monitor").length} monitors · ${itOfType("Device").length} webcams / headsets / consoles · ${itOfType("Storage").length} stored item types</div></div>
       <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
     </div>
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:14px 0 10px;">
-      ${tabBtn("fp", "Floor plan")}${tabBtn("ws", "Workstations")}${tabBtn("st", "Storage (unused items)")}
-      <button class="btn btn-primary btn-sm" onclick="openItForm(null,'${itState.tab === "st" ? "Storage" : "Workstation"}')" style="margin-left:auto;">+ ${itState.tab === "st" ? "Add item" : "Add workstation"}</button>
+      ${tabBtn("fp", "Floor plan")}${tabBtn("ws", "PCs")}${tabBtn("mon", "Monitors")}${tabBtn("dev", "Webcam / headset / console")}${tabBtn("st", "Storage")}
+      <button class="btn btn-primary btn-sm" onclick="openItForm(null,'${addType}')" style="margin-left:auto;">+ ${addLbl}</button>
     </div>
-    ${itState.tab === "fp" ? `<div id="itFp" style="max-height:66vh; overflow-y:auto;">${itFloorHtml()}</div>` : `    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-      <input id="itQ" type="text" placeholder="Search name, user, team, PC, spec…" value="${escapeAttr(itState.q)}" oninput="itFilterChanged()" autocomplete="off" style="flex:1; min-width:200px;" />
-      ${itState.tab === "ws" ? `<select id="itZone" onchange="itFilterChanged()" style="max-width:170px;"><option value="">All zones</option>${zones.map(z => `<option ${z === itState.zone ? "selected" : ""}>${escapeHtml(z)}</option>`).join("")}</select>
-      <select id="itStatus" onchange="itFilterChanged()" style="max-width:140px;"><option value="">All status</option>${IT_STATUS.map(s => `<option ${s === itState.status ? "selected" : ""}>${s}</option>`).join("")}</select>` : ""}
+    ${itState.tab === "fp" ? `<div id="itFp" style="max-height:66vh; overflow-y:auto;">${itFloorHtml()}</div>` : `
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+      <input id="itQ" type="text" placeholder="Search number, user, team, seat…" value="${escapeAttr(itState.q)}" oninput="itFilterChanged()" autocomplete="off" style="flex:1; min-width:200px;" />
     </div>
-    <div id="itResults" style="max-height:56vh; overflow-y:auto;">${itResultsHtml()}</div>`}`;
+    <div id="itResults" style="max-height:58vh; overflow-y:auto;">${itResultsHtml()}</div>`}`;
 }
+
 // ── Office floor plan (seat plan) ────────────────────────────────────────────
 // [column index, row, seat key, layout team]. The seat key is what the "Seat" column of an IT Inventory workstation must contain.
 const FP_SEATS = [[4,7,"A-01",""],[5,7,"A-02",""],[6,7,"A-03",""],[9,8,"B-01",""],[4,9,"A-04",""],[5,9,"A-05",""],[6,9,"A-06",""],[10,9,"B-02",""],[4,10,"A-07",""],[5,10,"A-08",""],[6,10,"A-09",""],[8,10,"B-03",""],[4,12,"A-10",""],[5,12,"A-11",""],[8,12,"B-04",""],[9,12,"B-05",""],[2.5,9.2,"CONF-PC",""],[0,16,"REC-1",""],[4,16,"D-0001",""],[5,16,"D-0002",""],[6,16,"D-0003",""],[7,16,"D-0004",""],[8,16,"D-0005",""],[9,16,"D-0006",""],[10,16,"D-0007",""],[4,18,"D-0009",""],[5,18,"D-0010",""],[6,18,"D-0011",""],[7,18,"D-0012",""],[8,18,"D-0008",""],[4,19,"D-0013",""],[5,19,"D-0014",""],[6,19,"D-0015",""],[7,19,"D-0016",""],[4,21,"D-0017",""],[5,21,"D-0018",""],[6,21,"D-0019",""],[7,21,"D-0020",""],[4,22,"M-01",""],[5,22,"D-0022",""],[6,22,"D-0023",""],[7,22,"D-0024",""],[8,22,"D-0025",""],[9,22,"D-0026",""],[4,24,"D-0027",""],[5,24,"D-0028",""],[6,24,"D-0029",""],[7,24,"D-0030",""],[8,24,"D-0031",""],[9,24,"D-0032",""],[4,25,"D-0033",""],[5,25,"D-0034",""],[6,25,"D-0035",""],[7,25,"D-0036",""],[8,25,"D-0037",""],[9,25,"D-0038",""],[4,27,"D-0039",""],[5,27,"D-0040",""],[6,27,"D-0041",""],[7,27,"D-0042",""],[8,27,"D-0043",""],[9,27,"D-0044",""],[4,28,"D-0045",""],[5,28,"D-0046",""],[6,28,"D-0047",""],[7,28,"D-0048",""],[8,28,"D-0049",""],[9,28,"M-02",""],[4,30,"D-0051",""],[5,30,"D-0052",""],[6,30,"D-0053",""],[7,30,"D-0054",""],[8,30,"D-0055",""],[9,30,"D-0056",""],[4,31,"D-0057",""],[5,31,"D-0058",""],[6,31,"D-0059",""],[7,31,"D-0060",""],[8,31,"D-0061",""],[9,31,"D-0062",""],[8,36,"D-0064",""],[9,36,"D-0063",""],[4,37,"D-0074",""],[5,37,"D-0071",""],[8,37,"D-0066",""],[9,37,"D-0065",""],[4,38,"IT-1",""],[5,38,"D-0072",""],[4,39,"IT-2",""],[5,39,"D-0073",""],[8,39,"D-0068",""],[9,39,"D-0067",""],[8,40,"D-0070",""],[9,40,"D-0069",""],[4,43,"D-0077",""],[4,44,"D-0078",""],[5,44,"D-0075",""],[5,45,"D-0076",""]].map(a => ({ c: a[0], r: a[1], k: a[2], t: a[3] }));
@@ -13158,7 +13205,7 @@ const FP_COLORS = { "LIVEOPS": ["#CECBF6", "#26215C"], "QA": ["#9FE1CB", "#04342
   "IT": ["#E6F1FB", "#0C447C"], "HR": ["#FBEAF0", "#72243E"], "Management": ["#FAEEDA", "#633806"], "Unassigned": ["#F1EFE8", "#444441"] };
 const FP_TEAMS = Object.keys(FP_COLORS);
 function fpNorm(s) { return String(s || "").trim().toUpperCase().replace(/\s+/g, " "); }
-function fpRecFor(key) { const k = fpNorm(key); return itOfType("Workstation").find(i => fpNorm(i.name) === k) || null; }
+function fpRecFor(key) { const k = fpNorm(key); return itOfType("Workstation").find(i => fpNorm(i.seat) === k) || null; }
 function fpSvg() {
   const CW = 38, G = 1, RH = 21, X = c => 34 + c * 39;
   const seatRows = new Set(FP_SEATS.map(s => s.r));
@@ -13224,16 +13271,12 @@ function fpSvg() {
     const dim = ft && !(rec && rec.team === ft);
     const stroke = s.k === sel ? "var(--accent)" : rec ? (rec.status === "Broken" ? "#E24B4A" : rec.status === "In repair" ? "#BA7517" : "rgba(0,0,0,.25)") : "rgba(0,0,0,.25)";
     const cx = x + w / 2, cyy = yy + h / 2;
-    const names = rec ? (String(rec.userName || "").split(/\s*[,;]\s*/).filter(Boolean)) : [];
-    if (rec && !names.length) names.push(rec.pcName || "—");
-    const fs = names.length > 1 ? 5.5 : (names[0] || "").length > 9 ? 6.5 : 7.5;
-    const cut = n => n.length > 12 ? n.slice(0, 11) + "…" : n;
+    const names = rec ? String(rec.userName || "").split(/\s*[,;]\s*/).filter(Boolean) : [];
+    const cut = n => n.length > 11 ? n.slice(0, 10) + "…" : n;
+    const u = names.length ? (names.length > 1 ? names[0].split(" ")[0] + " +" + (names.length - 1) : names[0]) : "";
     let inner = "";
-    if (names.length) {
-      const lines = names.length > 2 ? [cut(names[0]), cut(names[1]), "+" + (names.length - 2)] .slice(0, 2).map((t, q) => q === 1 && names.length > 2 ? t + " +" + (names.length - 2) : t) : names.map(cut);
-      inner = rot ? `<text x="${cx}" y="${cyy}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${cx} ${cyy})" font-size="${fs}" font-weight="600" fill="${col[1]}">${escapeHtml(lines.join(" / ").slice(0, 22))}</text>`
-        : lines.map((t, q) => `<text x="${cx}" y="${cyy + (lines.length > 1 ? (q ? 6.5 : -1.5) : 2.5)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${col[1]}">${escapeHtml(t)}</text>`).join("");
-    }
+    if (rec) inner = rot ? `<text x="${cx}" y="${cyy}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${cx} ${cyy})" font-size="6.5" font-weight="600" fill="${col[1]}">${escapeHtml(rec.name + (u ? " · " + cut(u) : ""))}</text>`
+      : `<text x="${cx}" y="${u ? yy + 8.5 : yy + 13}" text-anchor="middle" font-size="7" font-weight="600" fill="${col[1]}">${escapeHtml(rec.name.length > 9 ? rec.name.slice(0, 9) : rec.name)}</text>` + (u ? `<text x="${cx}" y="${yy + 17}" text-anchor="middle" font-size="6" fill="${col[1]}">${escapeHtml(cut(u))}</text>` : "");
     o.push(`<g onclick="itSeatPick(${n})" style="cursor:pointer;${dim ? "opacity:.22;" : ""}"><title>${escapeHtml(s.k)}</title><rect x="${x}" y="${yy}" width="${w}" height="${h}" rx="2" fill="${col[0]}" stroke="${stroke}" stroke-width="${s.k === sel ? 2 : 1}" ${rec ? "" : 'stroke-dasharray="3 2"'}/>${inner}</g>`);
   });
   return `<svg viewBox="0 0 482 ${H}" width="100%" style="max-width:520px; display:block; margin:0 auto;" role="img" aria-label="Office floor plan">
@@ -13241,69 +13284,127 @@ function fpSvg() {
 }
 async function itResetWorkstations() {
   if (!isPermissionAdmin || !itListId) return;
-  const list = itOfType("Workstation");
+  const list = itItems.filter(x => x.type !== "Storage");
   if (!list.length) return;
-  if (!confirm(`Delete ALL ${list.length} workstation records (PC, user and seat info)? Stored items are kept. This cannot be undone.`)) return;
-  if (!confirm("Are you sure? All workstation records will be permanently deleted.")) return;
+  if (!confirm(`Delete ALL ${list.length} PC, monitor, device and history records? Stored items are kept. This cannot be undone.`)) return;
+  if (!confirm("Are you sure? These records will be permanently deleted.")) return;
   setSyncing(true);
   let done = 0;
   try {
     for (const i of list) { await graphFetch(`/sites/${siteId}/lists/${itListId}/items/${i.itemId}`, { method: "DELETE" }); done++; }
-    itItems = itItems.filter(x => x.type !== "Workstation");
-    setSyncing(false, true); toast(`Deleted ${done} workstation records.`, "success");
-  } catch (err) { itItems = itItems.filter(x => x.type !== "Workstation" || !list.slice(0, done).includes(x)); setSyncing(false, false); toast(`Stopped after ${done}: ` + err.message, "error"); }
-  itState.seat = ""; openItInventory();
+    itItems = itItems.filter(x => x.type === "Storage");
+    setSyncing(false, true); toast(`Deleted ${done} records.`, "success");
+  } catch (err) { const gone = new Set(list.slice(0, done)); itItems = itItems.filter(x => !gone.has(x)); setSyncing(false, false); toast(`Stopped after ${done}: ` + err.message, "error"); }
+  itState.seat = ""; if (hrView && hrView.mode === "itInv") renderHRModal(); else itFpRefresh();
 }
-function itSeatPick(n) { const s = FP_SEATS[n]; if (!s) return; if (!fpRecFor(s.k)) { openItForm(null, "Workstation", s.k); return; } itState.seat = itState.seat === s.k ? "" : s.k; itFpRefresh(); }
+function itSeatPick(n) {
+  const s = FP_SEATS[n]; if (!s) return;
+  const pc = itPcAtSeat(s.k);
+  if (!pc) { openItMove({ seat: s.k }); return; }
+  itState.seat = itState.seat === s.k ? "" : s.k; itFpRefresh();
+}
 function itFpTeam(t) { itState.fpTeam = itState.fpTeam === t ? "" : t; itFpRefresh(); }
 function itFpRefresh() { const el = document.getElementById("itFp"); if (el) el.innerHTML = itFloorHtml(); }
 function itSeatPanel() {
-  const k = itState.seat;
-  if (!k) return `<div style="font-size:12px; color:var(--text3); padding:10px 2px;">Click a seat to see its team, PC and devices.</div>`;
-  const s = FP_SEATS.find(x => x.k === k); if (!s) return "";
-  const rec = fpRecFor(k);
-  const row = (l, v) => v ? `<div style="display:flex; gap:10px; padding:4px 0; border-bottom:1px solid var(--border); font-size:12.5px;"><span style="width:96px; color:var(--text3); flex:none;">${l}</span><span style="flex:1; white-space:pre-wrap; word-break:break-word;">${escapeHtml(v)}</span></div>` : "";
-  const team = (rec && rec.team) || "", cl = FP_CLUSTER[team] || "";
-  const head = `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;"><div style="font-size:14px; font-weight:700;">${escapeHtml(k)}</div><button class="btn btn-secondary btn-sm" onclick="itSeatPick(${FP_SEATS.indexOf(s)})">Close</button></div>`;
-  if (!rec) return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-top:10px;">${head}
-        <div style="font-size:12px; color:var(--text3); margin:8px 0;">No PC is linked to this seat yet.</div>
-    <button class="btn btn-primary btn-sm" onclick="openItForm(null,'Workstation','${escapeAttr(k)}')">+ Add PC to this seat</button></div>`;
-  return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-top:10px;">${head}
-    ${row("Users", String(rec.userName || "— vacant").replace(/\s*[,;]\s*/g, ", "))}${row("Team", team)}${row("Cluster", cl)}${row("Seat", rec.name)}${row("PC name", rec.pcName)}${row("Device", rec.deviceType)}
-    ${row("CPU", rec.cpu)}${row("RAM", rec.ram)}${row("Storage", rec.disk)}${row("GPU", rec.gpu)}${row("OS", rec.os)}${row("Monitor(s)", rec.monitor)}${row("Other devices", rec.other)}${row("Serial no.", rec.serial)}${row("Status", rec.status)}${row("Notes", rec.notes)}
-    <div style="display:flex; gap:8px; margin-top:10px;"><button class="btn btn-secondary btn-sm" onclick="openItDetail('${rec.itemId}')">Open record</button><button class="btn btn-primary btn-sm" onclick="openItForm('${rec.itemId}')">Edit</button></div></div>`;
+  const k = itState.seat; if (!k) return `<div style="font-size:12px; color:var(--text3); padding:10px 2px;">Click an empty seat to place a PC. Click a used seat to see it.</div>`;
+  const s = FP_SEATS.find(x => x.k === k), pc = itPcAtSeat(k); if (!s || !pc) return "";
+  const mons = itPcMonitors(pc), devs = itPcDevices(pc);
+  const row = (l, v) => v ? `<div style="display:flex; gap:10px; padding:4px 0; border-bottom:1px solid var(--border); font-size:12.5px;"><span style="width:90px; color:var(--text3); flex:none;">${l}</span><span style="flex:1; word-break:break-word;">${escapeHtml(v)}</span></div>` : "";
+  return `<div style="background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-top:10px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><div style="font-size:14px; font-weight:700;">${escapeHtml(pc.name)} <span class="u-muted-reg">at ${escapeHtml(k)}</span></div><button class="btn btn-secondary btn-sm" onclick="itSeatPick(${FP_SEATS.indexOf(s)})">Close</button></div>
+    ${row("Team", pc.team)}${row("Users", String(pc.userName || "").replace(/\s*[,;]\s*/g, ", "))}${row("PC name", pc.pcName)}${row("Status", pc.status)}${row("Screens", mons.length ? mons.map(m => [m.name, m.inch ? m.inch + '"' : ""].filter(Boolean).join(" ")).join(", ") : "")}${row("Other devices", devs.map(d => itDevLabel(d)).join(", "))}
+    <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="openItDetail('${pc.itemId}')">Open PC</button><button class="btn btn-secondary btn-sm" onclick="openItMove({pcId:'${pc.itemId}'})">Move PC</button><button class="btn btn-secondary btn-sm" onclick="itUnplace('${pc.itemId}')">Remove from seat</button></div></div>`;
 }
 function itFloorHtml() {
-  const ws = itOfType("Workstation");
+  const pcs = itOfType("Workstation");
   const keys = new Set(FP_SEATS.map(s => fpNorm(s.k)));
-  const placed = ws.filter(i => keys.has(fpNorm(i.name))).length, unknown = ws.length - placed;
+  const placed = pcs.filter(i => keys.has(fpNorm(i.seat))).length;
   const chips = FP_TEAMS.map(t => { const c = FP_COLORS[t]; const on = itState.fpTeam === t;
     return `<button onclick="itFpTeam('${escapeAttr(t)}')" style="cursor:pointer; border:${on ? "2px solid var(--accent)" : "1px solid rgba(0,0,0,.2)"}; background:${c[0]}; color:${c[1]}; border-radius:999px; font-size:11px; padding:2px 9px;">${escapeHtml(t)}</button>`; }).join("");
   return `<div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:8px;">${chips}</div>
     ${fpSvg()}
     ${itSeatPanel()}
-    <div style="font-size:11px; color:var(--text3); margin-top:8px;">${placed} of ${ws.length} workstations are placed on the plan${unknown > 0 ? ` · ${unknown} not on the plan (name does not match a seat)` : ""}. Click an empty seat to add its PC and user. Orange marks are doors.</div>
-    ${isPermissionAdmin && ws.length ? `<div style="margin-top:10px;"><button class="btn btn-secondary btn-sm" onclick="itResetWorkstations()">Reset all workstation / user info</button></div>` : ""}`;
+    <div style="font-size:11px; color:var(--text3); margin-top:8px;">${placed} of ${pcs.length} PCs are placed on the plan. Orange marks are doors.</div>
+    ${isPermissionAdmin && itItems.some(x => x.type !== "Storage") ? `<div style="margin-top:10px;"><button class="btn btn-secondary btn-sm" onclick="itResetWorkstations()">Reset all PC / monitor / device data</button></div>` : ""}`;
 }
+// ── move / place a PC ──
+function openItMove(o) {
+  hrView = Object.assign({ mode: "itMove", back: hrView && hrView.mode === "itDetail" ? hrView.id : null }, o);
+  document.getElementById("hrModal").classList.add("open");
+  renderHRModal();
+}
+function renderItMove(box) {
+  box.style.width = "min(480px, 94vw)";
+  const h = hrView;
+  const head = t => `<div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;"><h3 style="margin:0;">${t}</h3><button class="btn btn-secondary u-pad-4-10" onclick="itMoveClose()">✕</button></div>`;
+  if (h.seat) {
+    const free = itOfType("Workstation").filter(p => !p.seat).sort((a, b) => itNat(a.name, b.name));
+    box.innerHTML = `${head("Place a PC at " + escapeHtml(h.seat))}
+      ${free.length ? `<div class="form-group"><label>PC number</label><select id="itMvPc">${free.map(p => `<option value="${p.itemId}">${escapeHtml(p.name)}${p.team ? " · " + escapeHtml(p.team) : ""}${p.userName ? " · " + escapeHtml(String(p.userName).split(/\s*[,;]\s*/)[0]) : ""}</option>`).join("")}</select></div>`
+        : `<div style="font-size:13px; color:var(--text3); margin-bottom:8px;">Every registered PC already has a seat.</div>`}
+      <div class="modal-actions"><button class="btn btn-secondary" onclick="openItForm(null,'Workstation','${escapeAttr(h.seat)}')" style="margin-right:auto;">Register a new PC here</button><button class="btn btn-secondary" onclick="itMoveClose()">Cancel</button>${free.length ? `<button class="btn btn-primary" onclick="itPlaceConfirm()">Place PC</button>` : ""}</div>`;
+    return;
+  }
+  const pc = itItems.find(x => x.itemId === h.pcId); if (!pc) { box.innerHTML = "Not found."; return; }
+  const seats = FP_SEATS.slice().sort((a, b) => itNat(a.k, b.k)).filter(s => fpNorm(s.k) !== fpNorm(pc.seat));
+  const free = seats.filter(s => !itPcAtSeat(s.k)), used = seats.filter(s => itPcAtSeat(s.k));
+  box.innerHTML = `${head("Move " + escapeHtml(pc.name))}
+    <div style="font-size:12px; color:var(--text3); margin-bottom:8px;">Now: ${escapeHtml(pc.seat || "not placed")}. Team, users, monitors and devices stay with the PC.</div>
+    <div class="form-group"><label>New seat</label><select id="itMvSeat"><optgroup label="Empty seats">${free.map(s => `<option value="${escapeAttr(s.k)}">${escapeHtml(s.k)}</option>`).join("")}</optgroup><optgroup label="Swap with the PC there">${used.map(s => `<option value="${escapeAttr(s.k)}">${escapeHtml(s.k)} (${escapeHtml(itPcAtSeat(s.k).name)})</option>`).join("")}</optgroup></select></div>
+    <div class="modal-actions"><button class="btn btn-secondary" onclick="itMoveClose()">Cancel</button><button class="btn btn-primary" onclick="itMoveConfirm()">Move PC</button></div>`;
+}
+function itMoveClose() { const b = hrView && hrView.back; if (b) openItDetail(b); else openItInventory(); }
+async function itPlaceConfirm() {
+  const sel = document.getElementById("itMvPc"); if (!sel) return;
+  const pc = itItems.find(x => x.itemId === sel.value), seat = hrView.seat; if (!pc) return;
+  setSyncing(true);
+  try { await itSet(pc, { seat }); await itLog(pc, "Other", "", `Placed at ${seat}`); setSyncing(false, true); toast("PC placed ✓", "success"); itState.tab = itState.tab === "fp" || !itState.tab ? "fp" : itState.tab; itState.seat = seat; openItInventory(); }
+  catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); }
+}
+async function itMoveConfirm() {
+  const sel = document.getElementById("itMvSeat"); if (!sel || !sel.value) return;
+  const pc = itItems.find(x => x.itemId === hrView.pcId); if (!pc) return;
+  const target = sel.value, other = itPcAtSeat(target), from = pc.seat || "";
+  if (other && !confirm(`${target} is used by ${other.name}. Swap the two PCs?`)) return;
+  setSyncing(true);
+  try {
+    if (other) { await itSet(other, { seat: from }); await itLog(other, "Other", "", `Moved ${target} → ${from || "not placed"}`); }
+    await itSet(pc, { seat: target }); await itLog(pc, "Other", "", `Moved ${from || "not placed"} → ${target}`);
+    setSyncing(false, true); toast("PC moved ✓", "success");
+    const b = hrView.back; if (b) openItDetail(b); else { itState.seat = target; openItInventory(); }
+  } catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); }
+}
+async function itUnplace(id) {
+  const pc = itItems.find(x => x.itemId === String(id)); if (!pc || !pc.seat) return;
+  if (!confirm(`Remove ${pc.name} from ${pc.seat}? The PC stays in the list as not placed.`)) return;
+  const from = pc.seat; setSyncing(true);
+  try { await itSet(pc, { seat: "" }); await itLog(pc, "Other", "", `Removed from ${from}`); setSyncing(false, true); itState.seat = ""; if (hrView && hrView.mode === "itDetail") openItDetail(pc.itemId); else itFpRefresh(); }
+  catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); }
+}
+// ── attach / detach monitors and devices ──
+async function itAttach(id, pcNum) {
+  const it = itItems.find(x => x.itemId === String(id)); if (!it) return;
+  setSyncing(true);
+  try { await itSet(it, { attached: pcNum }); setSyncing(false, true); } catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); }
+  const pc = itPcByNum(pcNum) || itPcByNum(it.attached); if (pc) openItDetail(pc.itemId); else openItInventory();
+}
+function itAttachPick(sel, pcNum) { if (sel.value) itAttach(sel.value, pcNum); }
+// ── detail ──
 function openItDetail(id) {
   hrView = { mode: "itDetail", id: String(id) };
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
 }
+function itRow(l, v) { return `<div style="display:flex; gap:10px; padding:6px 0; border-bottom:1px solid var(--border); font-size:13px;"><span style="width:130px; color:var(--text3); flex:none;">${escapeHtml(l)}</span><span style="flex:1; white-space:pre-wrap; word-break:break-word;">${escapeHtml(v || "—")}</span></div>`; }
 function renderItDetail(box) {
-  box.style.width = "min(560px, 94vw)";
   const i = itItems.find(x => x.itemId === hrView.id);
-  if (!i) { box.innerHTML = `<div style="padding:10px;">Not found.</div><div class="modal-actions"><button class="btn btn-secondary" onclick="openItInventory()">Back</button></div>`; return; }
-  const defs = i.type === "Storage" ? IT_ST_FIELDS : IT_WS_FIELDS;
-  const rows = defs.map(([k, label]) => {
-    const v = k === "qty" ? String(i.qty) : i[k];
-    return `<div style="display:flex; gap:10px; padding:6px 0; border-bottom:1px solid var(--border); font-size:13px;"><span style="width:140px; color:var(--text3);">${escapeHtml(label.replace(" *", ""))}</span><span style="flex:1; white-space:pre-wrap;">${escapeHtml(v || "—")}</span></div>`;
-  }).join("");
+  if (!i) { box.style.width = "min(560px, 94vw)"; box.innerHTML = `<div style="padding:10px;">Not found.</div><div class="modal-actions"><button class="btn btn-secondary" onclick="openItInventory()">Back</button></div>`; return; }
+  if (i.type === "Workstation") { renderItPcDetail(box, i); return; }
+  box.style.width = "min(520px, 94vw)";
+  const defs = itDefs(i.type).filter(d => !(i.type === "Device" && ((i.kind === "Console" && d[3] === "other") || (i.kind !== "Console" && d[3] === "console"))));
+  const rows = defs.map(([k, label]) => itRow(label.replace(" *", ""), k === "qty" ? String(i.qty) : k === "attached" && i[k] ? i[k] + (itSeatOfAttached(i) ? " (" + itSeatOfAttached(i) + ")" : "") : k === "name" && i.type === "Monitor" ? i.name : i[k])).join("");
   box.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
-      <h3 style="margin:0;">${escapeHtml(i.name)}</h3>
-      <button class="btn btn-secondary u-pad-4-10" onclick="openItInventory()">✕</button>
-    </div>
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;"><h3 style="margin:0;">${escapeHtml(i.name)}</h3><button class="btn btn-secondary u-pad-4-10" onclick="openItInventory()">✕</button></div>
     ${rows}
     <div style="font-size:11px; color:var(--text3); margin-top:8px;">Last updated ${i.updatedBy ? "by " + escapeHtml(i.updatedBy) : ""} ${i.updatedDate ? escapeHtml(dateOnly(i.updatedDate)) : ""}</div>
     <div class="modal-actions">
@@ -13312,22 +13413,74 @@ function renderItDetail(box) {
       <button class="btn btn-primary" onclick="openItInventory()">Close</button>
     </div>`;
 }
-function openItForm(id, type, seat) {
+function renderItPcDetail(box, pc) {
+  box.style.width = "min(760px, 96vw)";
+  const mons = itPcMonitors(pc), devs = itPcDevices(pc), hist = itHistFor(pc);
+  const freeMon = itOfType("Monitor").filter(m => !itPcByNum(m.attached)).sort((a, b) => itNat(a.name, b.name));
+  const freeDev = itOfType("Device").filter(m => !itPcByNum(m.attached)).sort((a, b) => itNat(a.name, b.name));
+  const specs = IT_WS_FIELDS.filter(d => IT_WS_SPEC.includes(d[0])).map(([k, l]) => itRow(l, pc[k])).join("");
+  const sec = t => `<div style="font-size:12px; font-weight:700; color:var(--text2); margin:14px 0 4px;">${t}</div>`;
+  const attRow = (m, label) => `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--border); font-size:13px;"><span><b>${escapeHtml(m.name)}</b> <span class="u-muted">${escapeHtml(label)}</span></span><span><button class="btn btn-secondary btn-sm" onclick="openItDetail('${m.itemId}')">Open</button> <button class="btn btn-secondary btn-sm" onclick="itAttach('${m.itemId}','')">Detach</button></span></div>`;
+  const addSel = (list, ph, type) => `<div style="display:flex; gap:8px; margin-top:6px; flex-wrap:wrap;"><select onchange="itAttachPick(this,'${escapeAttr(pc.name)}')" style="max-width:260px;"><option value="">${ph}</option>${list.map(m => `<option value="${m.itemId}">${escapeHtml(m.name)} — ${escapeHtml(type === "Monitor" ? [m.maker, m.inch ? m.inch + '"' : ""].filter(Boolean).join(" ") : itDevLabel(m))}</option>`).join("")}</select><button class="btn btn-secondary btn-sm" onclick="openItForm(null,'${type}',null,'${escapeAttr(pc.name)}')">+ New ${type === "Monitor" ? "monitor" : "device"}</button></div>`;
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;"><h3 style="margin:0;">${escapeHtml(pc.name)} ${itPill(pc.status)}</h3><button class="btn btn-secondary u-pad-4-10" onclick="openItInventory()">✕</button></div>
+    <div style="max-height:64vh; overflow-y:auto; padding-right:4px;">
+    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:0 20px;">
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--border); font-size:13px;"><span style="width:130px; color:var(--text3);">Seat</span><span style="flex:1;">${escapeHtml(pc.seat || "Not placed")}</span><button class="btn btn-secondary btn-sm" onclick="openItMove({pcId:'${pc.itemId}'})">${pc.seat ? "Move" : "Place"}</button>${pc.seat ? ` <button class="btn btn-secondary btn-sm" onclick="itUnplace('${pc.itemId}')">Remove</button>` : ""}</div>
+        ${itRow("Team", pc.team)}${itRow("Users", String(pc.userName || "").replace(/\s*[,;]\s*/g, ", "))}${itRow("PC name", pc.pcName)}${itRow("Device type", pc.deviceType)}
+        <details style="margin-top:8px;"><summary style="cursor:pointer; font-size:13px; color:var(--text2);">Specs (CPU, RAM, storage…)</summary>${specs}</details>
+        ${pc.notes ? itRow("Notes", pc.notes) : ""}
+      </div>
+      <div>
+        ${sec(`Monitors (${mons.length})`)}${mons.map(m => attRow(m, [m.maker, m.inch ? m.inch + '"' : ""].filter(Boolean).join(" "))).join("") || `<div style="font-size:12px; color:var(--text3);">No monitor yet.</div>`}${addSel(freeMon, "Add a monitor…", "Monitor")}
+        ${sec(`Webcam / headset / console (${devs.length})`)}${devs.map(d => attRow(d, d.kind + " · " + itDevLabel(d))).join("") || `<div style="font-size:12px; color:var(--text3);">None.</div>`}${addSel(freeDev, "Add a device…", "Device")}
+      </div>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin:16px 0 4px;"><span style="font-size:12px; font-weight:700; color:var(--text2);">History (${hist.length})</span><button class="btn btn-secondary btn-sm" onclick="openItHist('${pc.itemId}')">+ Add entry</button></div>
+    ${hist.map(x => `<div style="padding:6px 0; border-bottom:1px solid var(--border); font-size:13px;"><div><b>${escapeHtml(x.histDate || "")}</b> · ${escapeHtml(x.histType)}${x.updatedBy ? ` <span class="u-muted">· ${escapeHtml(x.updatedBy)}</span>` : ""}</div>${x.reason ? `<div style="font-size:12px;">Reason: ${escapeHtml(x.reason)}</div>` : ""}${x.notes ? `<div style="font-size:12px; color:var(--text2); white-space:pre-wrap;">${escapeHtml(x.notes)}</div>` : ""}</div>`).join("") || `<div style="font-size:12px; color:var(--text3);">No history yet.</div>`}
+    <div style="font-size:11px; color:var(--text3); margin-top:8px;">Last updated ${pc.updatedBy ? "by " + escapeHtml(pc.updatedBy) : ""} ${pc.updatedDate ? escapeHtml(dateOnly(pc.updatedDate)) : ""}</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="deleteItItem()" style="margin-right:auto;">Delete</button>
+      <button class="btn btn-secondary" onclick="openItForm('${pc.itemId}')">Edit</button>
+      <button class="btn btn-primary" onclick="openItInventory()">Close</button>
+    </div>`;
+}
+// ── history entry ──
+function openItHist(pcId) { hrView = { mode: "itHist", pcId }; document.getElementById("hrModal").classList.add("open"); renderHRModal(); }
+function renderItHist(box) {
+  box.style.width = "min(480px, 94vw)";
+  const pc = itItems.find(x => x.itemId === hrView.pcId); if (!pc) return;
+  box.innerHTML = `<div style="display:flex; justify-content:space-between; margin-bottom:10px;"><h3 style="margin:0;">History · ${escapeHtml(pc.name)}</h3><button class="btn btn-secondary u-pad-4-10" onclick="openItDetail('${pc.itemId}')">✕</button></div>
+    <div class="form-group"><label>Type</label><select id="ihType">${IT_HIST_TYPES.map(t => `<option>${t}</option>`).join("")}</select></div>
+    <div class="form-group"><label>Date</label><input id="ihDate" type="date" value="${itToday()}" /></div>
+    <div class="form-group"><label>What changed (e.g. RAM 16 → 32 GB)</label><textarea id="ihDetails" style="min-height:60px;" maxlength="500"></textarea></div>
+    <div class="form-group"><label>Reason</label><input id="ihReason" type="text" maxlength="200" /></div>
+    <div class="modal-actions"><button class="btn btn-secondary" onclick="openItDetail('${pc.itemId}')">Cancel</button><button class="btn btn-primary" onclick="itHistSave()">Save</button></div>`;
+}
+async function itHistSave() {
+  const pc = itItems.find(x => x.itemId === hrView.pcId); if (!pc) return;
+  const g = id => String((document.getElementById(id) || {}).value || "").trim();
+  if (!g("ihDetails") && !g("ihReason")) { toast("Enter what changed or the reason.", "error"); return; }
+  setSyncing(true);
+  try {
+    const m = await itCreate("History", { name: `${pc.name} · ${g("ihType")}`, attached: pc.name, histType: g("ihType"), histDate: g("ihDate") || itToday(), reason: g("ihReason"), notes: g("ihDetails") });
+    setSyncing(false, true); toast("Saved ✓", "success");
+  } catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); return; }
+  openItDetail(pc.itemId);
+}
+// ── form ──
+function openItForm(id, type, seat, attach) {
   if (!itListId || !itCanUse()) return;
   const ex = id ? itItems.find(x => x.itemId === String(id)) : null;
   const t = ex ? ex.type : (type || "Workstation");
   const draft = {};
-  (t === "Storage" ? IT_ST_FIELDS : IT_WS_FIELDS).forEach(([k]) => { draft[k] = ex ? (k === "qty" ? String(ex.qty) : ex[k]) : (k === "status" ? "In use" : k === "condition" ? "Good" : k === "qty" ? "1" : k === "deviceType" ? "Desktop" : ""); });
-  if (seat && !ex) draft.name = seat;
-  hrView = { mode: "itForm", id: ex ? ex.itemId : null, type: t, draft, fromFp: itState.tab === "fp" || !!seat, lockName: t === "Workstation" && !!(seat || (ex && FP_SEATS.some(x => fpNorm(x.k) === fpNorm(ex.name)))) };
+  itDefs(t).forEach(([k]) => { draft[k] = ex ? (k === "qty" ? String(ex.qty) : ex[k]) : (k === "status" ? "In use" : k === "condition" ? "Good" : k === "qty" ? "1" : k === "deviceType" ? "Desktop" : k === "kind" ? "Webcam" : ""); });
+  if (attach && !ex) draft.attached = attach;
+  hrView = { mode: "itForm", id: ex ? ex.itemId : null, type: t, draft, placeSeat: seat || "", back: ex ? null : (attach ? (itPcByNum(attach) || {}).itemId : null) };
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
-}
-function itUserChanged() {
-  const u = document.getElementById("itf_userName"), t = document.getElementById("itf_team");
-  if (!u || !t) return;
-  const e = employees.find(x => String(x.name || "").toLowerCase() === String(u.value || "").trim().toLowerCase());
-  if (e && e.team) t.value = e.team;
 }
 function itSelUsers() { const el = document.getElementById("itf_userName"); return String((el && el.value) || "").split(/\s*[,;]\s*/).filter(Boolean); }
 function itUsersSet(arr) { const el = document.getElementById("itf_userName"); if (el) el.value = arr.join(", "); itUsersInit(); }
@@ -13342,70 +13495,100 @@ function itUsersInit() {
 function itUserAdd(n) { if (!n) return; const a = itSelUsers(); if (!a.includes(n)) a.push(n); itUsersSet(a); }
 function itUserRemove(i) { const a = itSelUsers(); a.splice(i, 1); itUsersSet(a); }
 function itTeamChanged() { itUsersInit(); }
+function itDevKindChanged() {
+  const k = (document.getElementById("itf_kind") || {}).value;
+  document.querySelectorAll("[data-itonly]").forEach(el => { el.style.display = (el.dataset.itonly === "console") === (k === "Console") ? "" : "none"; });
+}
+function itConsoleChanged() {
+  const c = (document.getElementById("itf_console") || {}).value, dl = document.getElementById("itSeriesList");
+  if (dl) dl.innerHTML = (IT_CONSOLES[c] || []).map(x => `<option value="${escapeAttr(x)}"></option>`).join("");
+}
 function renderItForm(box) {
-  box.style.width = "min(600px, 94vw)";
-  const h = hrView;
-  const defs = h.type === "Storage" ? IT_ST_FIELDS : IT_WS_FIELDS;
-  const field = ([k, label, kind]) => {
+  box.style.width = "min(620px, 94vw)";
+  const h = hrView, defs = itDefs(h.type);
+  const field = ([k, label, kind, only]) => {
     const id = `itf_${k}`, v = h.draft[k] || "";
     let inp;
-    if (Array.isArray(kind)) inp = `<select id="${id}">${kind.map(o => `<option ${o === v ? "selected" : ""}>${escapeHtml(o)}</option>`).join("")}</select>`;
+    if (Array.isArray(kind)) inp = `<select id="${id}" ${k === "kind" ? 'onchange="itDevKindChanged()"' : ""}>${kind.map(o => `<option ${o === v ? "selected" : ""}>${escapeHtml(o)}</option>`).join("")}</select>`;
     else if (kind === "area") inp = `<textarea id="${id}" style="min-height:56px;" maxlength="1000">${escapeHtml(v)}</textarea>`;
     else if (kind === "number") inp = `<input id="${id}" type="number" min="0" value="${escapeAttr(v)}" />`;
     else if (kind === "team") { const teams = Array.from(new Set(employees.filter(e => e.status !== "Resigned" && e.team).map(e => e.team))).sort(); inp = `<select id="${id}" onchange="itTeamChanged()"><option value=""></option>${teams.concat(v && !teams.includes(v) ? [v] : []).map(o => `<option ${o === v ? "selected" : ""}>${escapeHtml(o)}</option>`).join("")}</select>`; }
     else if (kind === "users") inp = `<div id="itUsersBox"></div><input type="hidden" id="${id}" value="${escapeAttr(v)}" />`;
-    else if (k === "name" && h.lockName) inp = `<input id="${id}" type="text" value="${escapeAttr(v)}" readonly style="opacity:.75;" />`;
-    else if (kind === "user") inp = `<input id="${id}" type="text" list="itUserList" value="${escapeAttr(v)}" onchange="itUserChanged()" autocomplete="off" /><datalist id="itUserList">${employees.filter(e => e.status !== "Resigned").map(e => `<option value="${escapeAttr(e.name)}"></option>`).join("")}</datalist>`;
+    else if (kind === "pc") inp = `<select id="${id}"><option value=""></option>${itOfType("Workstation").sort((a, b) => itNat(a.name, b.name)).map(p => `<option ${fpNorm(p.name) === fpNorm(v) ? "selected" : ""}>${escapeHtml(p.name)}</option>`).join("")}</select>`;
+    else if (kind === "consoleSel") inp = `<select id="${id}" onchange="itConsoleChanged()"><option value=""></option>${Object.keys(IT_CONSOLES).map(o => `<option ${o === v ? "selected" : ""}>${o}</option>`).join("")}</select>`;
+    else if (kind === "series") inp = `<input id="${id}" type="text" list="itSeriesList" maxlength="60" value="${escapeAttr(v)}" autocomplete="off" /><datalist id="itSeriesList"></datalist>`;
+    else if (k === "name" && h.id && h.type === "Workstation") inp = `<input id="${id}" type="text" value="${escapeAttr(v)}" readonly style="opacity:.75;" />`;
     else inp = `<input id="${id}" type="text" maxlength="200" value="${escapeAttr(v)}" />`;
-    return `<div class="form-group"><label>${escapeHtml(label)}</label>${inp}</div>`;
+    return `<div class="form-group" ${only ? `data-itonly="${only}"` : ""}><label>${escapeHtml(label)}</label>${inp}</div>`;
   };
+  const isPc = h.type === "Workstation";
+  const main = defs.filter(d => !(isPc && IT_WS_SPEC.includes(d[0]) && true) && !(isPc && d[0] === "notes"));
+  const spec = isPc ? defs.filter(d => IT_WS_SPEC.includes(d[0])) : [];
+  const notes = isPc ? defs.filter(d => d[0] === "notes") : [];
+  const title = { Workstation: "PC", Monitor: "monitor", Device: "webcam / headset / console", Storage: "stored item" }[h.type];
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
-      <h3 style="margin:0;">${h.id ? "Edit" : "Add"} ${h.type === "Storage" ? "stored item" : "workstation"}</h3>
-      <button class="btn btn-secondary u-pad-4-10" onclick="openItInventory()">✕</button>
+      <h3 style="margin:0;">${h.id ? "Edit" : "Register"} ${title}${h.placeSeat ? ` · seat ${escapeHtml(h.placeSeat)}` : ""}</h3>
+      <button class="btn btn-secondary u-pad-4-10" onclick="itFormClose()">✕</button>
     </div>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0 12px; max-height:62vh; overflow-y:auto;">${defs.map(field).join("")}</div>
-    ${h.type !== "Storage" ? `<img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" style="display:none" onload="itUsersInit()" alt="" />` : ""}
+    <div style="max-height:64vh; overflow-y:auto;">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0 12px;">${main.map(field).join("")}</div>
+    ${isPc ? `<details style="margin:4px 0 8px;"><summary style="cursor:pointer; font-size:13px; color:var(--text2);">Specs (CPU, RAM, storage…)</summary><div style="display:grid; grid-template-columns:1fr 1fr; gap:0 12px; margin-top:8px;">${spec.map(field).join("")}</div></details>${notes.map(field).join("")}
+      ${h.id ? `<div class="form-group"><label>Reason for a spec change (goes to history)</label><input id="itf_specReason" type="text" maxlength="200" /></div>` : ""}` : ""}
+    </div>
     <div class="modal-actions">
-      <button class="btn btn-secondary" onclick="openItInventory()">Cancel</button>
+      <button class="btn btn-secondary" onclick="itFormClose()">Cancel</button>
       <button class="btn btn-primary" onclick="saveItItem()">Save</button>
-    </div>`;
+    </div>
+    <img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" style="display:none" onload="itFormInit()" alt="" />`;
 }
+function itFormInit() { itUsersInit(); itDevKindChanged(); itConsoleChanged(); }
+function itFormClose() { const b = hrView && hrView.back; if (b) openItDetail(b); else if (hrView && hrView.id) openItDetail(hrView.id); else openItInventory(); }
 async function saveItItem() {
   const h = hrView; if (!h || h.mode !== "itForm" || !itListId || !itCanUse()) return;
-  const defs = h.type === "Storage" ? IT_ST_FIELDS : IT_WS_FIELDS;
-  const vals = {};
+  const defs = itDefs(h.type), vals = {};
   defs.forEach(([k]) => { const el = document.getElementById(`itf_${k}`); vals[k] = el ? String(el.value || "").trim() : (h.draft[k] || ""); });
-    if (!vals.name) { toast("Please enter a name.", "error"); return; }
+  if (!vals.name) { toast("Please enter a number / name.", "error"); return; }
   if (h.type === "Storage" && vals.qty !== "" && (isNaN(parseInt(vals.qty, 10)) || parseInt(vals.qty, 10) < 0)) { toast("Quantity must be a number.", "error"); return; }
-  const fields = { RecordType: h.type, UpdatedByName: srMyName(), UpdatedDate: new Date().toISOString() };
+  if (h.type === "Device") { if (vals.kind === "Console") { vals.maker = ""; vals.model = ""; } else { vals.console = ""; vals.series = ""; } }
   const ex = h.id ? itItems.find(x => x.itemId === h.id) : null;
-  // the Seat column is only sent when it is used, so saving still works before the column has been added to the list
-  defs.forEach(([k]) => { fields[IT_F[k]] = vals[k]; });
   if (h.type !== "Storage") {
-    const dup = itOfType("Workstation").find(x => x !== ex && fpNorm(x.name) === fpNorm(vals.name));
+    const dup = itOfType(h.type).find(x => x !== ex && fpNorm(x.name) === fpNorm(vals.name));
     if (dup) { toast(`"${vals.name}" already exists.`, "error"); return; }
   }
+  if (h.type === "Storage") vals.qty = parseInt(vals.qty, 10) || 0;
   setSyncing(true);
+  let saved = ex;
   try {
     if (ex) {
-      await graphFetch(`/sites/${siteId}/lists/${itListId}/items/${ex.itemId}/fields`, { method: "PATCH", body: JSON.stringify(fields) });
-      Object.assign(ex, itMapItem({ id: ex.itemId, fields: Object.assign({ PosX: "", PosY: "" }, fields) }));
+      const changed = h.type === "Workstation" ? ["cpu", "ram", "disk", "gpu", "os"].filter(k => String(ex[k] || "") !== String(vals[k] || "")) : [];
+      await itSet(ex, vals);
+      if (changed.length) {
+        const lab = { cpu: "CPU", ram: "RAM", disk: "Storage", gpu: "GPU", os: "OS" }; const old = h.draft;
+        await itLog(ex, "Upgrade", String((document.getElementById("itf_specReason") || {}).value || "").trim(), changed.map(k => `${lab[k]}: ${old[k] || "—"} → ${vals[k] || "—"}`).join("\n"));
+      }
     } else {
-      const created = await graphFetch(`/sites/${siteId}/lists/${itListId}/items`, { method: "POST", body: JSON.stringify({ fields }) });
-      itItems.push(itMapItem({ id: created.id, fields }));
+      const extra = h.type === "Workstation" && h.placeSeat ? { seat: h.placeSeat } : {};
+      saved = await itCreate(h.type, Object.assign({}, vals, extra));
     }
     setSyncing(false, true);
     toast("Saved ✓", "success");
-    itState.tab = h.type === "Storage" ? "st" : h.fromFp ? "fp" : "ws";
-    openItInventory();
-  } catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); }
+  } catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); return; }
+  if (h.type === "Storage") { itState.tab = "st"; openItInventory(); return; }
+  if (h.type === "Workstation" && !ex && h.placeSeat) { itState.tab = "fp"; itState.seat = h.placeSeat; openItInventory(); return; }
+  if (h.type === "Workstation") { openItDetail(saved.itemId); return; }
+  const pc = itPcByNum(saved.attached);
+  if (pc) { openItDetail(pc.itemId); return; }
+  itState.tab = h.type === "Monitor" ? "mon" : "dev"; openItInventory();
 }
 async function deleteItItem() {
   const i = itItems.find(x => x.itemId === hrView.id);
   if (!i || !itCanUse() || !confirm(`Delete "${i.name}"?`)) return;
   setSyncing(true);
   try {
+    if (i.type === "Workstation") {
+      for (const a of itPcMonitors(i).concat(itPcDevices(i))) await itSet(a, { attached: "" });
+    }
     await graphFetch(`/sites/${siteId}/lists/${itListId}/items/${i.itemId}`, { method: "DELETE" });
     itItems = itItems.filter(x => x !== i);
     setSyncing(false, true); openItInventory();
@@ -13413,8 +13596,8 @@ async function deleteItItem() {
 }
 function itCards() {
   if (!itListId || !itCanUse()) return [];
-  return [{ icon: "<svg class='i ei'><use href='#i-laptop'/></svg>", title: "IT Inventory", desc: "Workstations, PC specs and the storage list of unused items.",
-    actions: [{ label: "Workstations", onclick: "openItInventory('ws')" }, { label: "Storage", onclick: "openItInventory('st')" }] }];
+  return [{ icon: "<svg class='i ei'><use href='#i-laptop'/></svg>", title: "IT Inventory", desc: "PCs by number, floor plan, monitors, webcams, headsets, consoles and unused items.",
+    actions: [{ label: "Floor plan", onclick: "openItInventory('fp')" }, { label: "PCs", onclick: "openItInventory('ws')" }, { label: "Storage", onclick: "openItInventory('st')" }] }];
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -16218,6 +16401,8 @@ function renderHRModal() {
   if (hrView.mode === "itInv") { renderItInv(box); return; }
   if (hrView.mode === "itDetail") { renderItDetail(box); return; }
   if (hrView.mode === "itForm") { renderItForm(box); return; }
+  if (hrView.mode === "itMove") { renderItMove(box); return; }
+  if (hrView.mode === "itHist") { renderItHist(box); return; }
   if (hrView.mode === "qfOverview") { renderQfOverview(box); return; }
   if (hrView.mode === "manpowerStatus") { renderManpowerStatus(box); return; }
   if (hrView.mode === "qfNew") { renderQuarterlyFeedbackNewForm(box); return; }
@@ -17414,18 +17599,22 @@ function rqViewDesk() {
     <div class="rqx-stack">${dat ? `<div class="rqx-card"><h3>Reports and data</h3><div class="rqx-list flat">${dat}</div></div>` : ""}${cs ? `<div class="rqx-card"><h3>Cases</h3>${cs}</div>` : ""}</div></div>`;
 }
 function rqViewIt() {
-  const ws = itOfType("Workstation"), st = itOfType("Storage");
-  const cnt = s => ws.filter(w => w.status === s).length;
+  const pcs = itOfType("Workstation"), mons = itOfType("Monitor"), devs = itOfType("Device"), st = itOfType("Storage");
   const kp = (l, n, c) => `<div class="rqx-card kp"><small>${l}</small><div class="n"${c ? ` style="color:${c}"` : ""}>${n}</div></div>`;
   const pill = s => `<span class="rqx-pill ${s === "In use" ? "ok" : (s === "Broken" || s === "In repair") ? "warn" : ""}">${escapeHtml(s || "—")}</span>`;
-  const wsRows = ws.slice().sort((a, b) => ((b.status === "Broken") - (a.status === "Broken")) || String(a.name).localeCompare(String(b.name))).slice(0, 6)
-    .map(w => `<button type="button" class="rqx-item" onclick="openItInventory('ws')"><span class="ti">${icon("laptop")}</span><span class="w"><b>${escapeHtml(w.name)}</b><small>${escapeHtml([w.userName || "Unassigned", w.team].filter(Boolean).join(" · "))}</small></span>${pill(w.status)}</button>`).join("");
+  const bad = pcs.filter(w => w.status === "Broken" || w.status === "In repair").length, unplaced = pcs.filter(w => !w.seat).length;
+  const ss = itScreenStats();
+  const pcRows = pcs.slice().sort((a, b) => ((b.status === "Broken") - (a.status === "Broken")) || itNat(a.name, b.name)).slice(0, 6)
+    .map(w => `<button type="button" class="rqx-item" onclick="openItDetail('${w.itemId}')"><span class="ti">${icon("laptop")}</span><span class="w"><b>${escapeHtml(w.name)}</b><small>${escapeHtml([w.seat || "Not placed", w.team, String(w.userName || "").split(/\s*[,;]\s*/)[0]].filter(Boolean).join(" · "))}</small></span>${pill(w.status)}</button>`).join("");
   const stRows = st.slice(0, 6).map(s => `<button type="button" class="rqx-item" onclick="openItInventory('st')"><span class="ti">${icon("box")}</span><span class="w"><b>${escapeHtml(s.name)}</b><small>${escapeHtml([s.category, s.qty ? "Qty " + s.qty : ""].filter(Boolean).join(" · "))}</small></span>${s.condition ? `<span class="rqx-pill">${escapeHtml(s.condition)}</span>` : ""}</button>`).join("");
+  const dk = k => devs.filter(d => d.kind === k).length;
   return `<div class="rqx-cols two" style="grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start;">
     <div class="rqx-card" style="padding:12px;"><h3 style="padding:2px 2px 8px;">Floor plan <small>click a seat</small></h3><div id="itFp">${itFloorHtml()}</div></div>
     <div class="rqx-stack">
-      <div class="rqx-kp" style="grid-template-columns:1fr 1fr; margin-bottom:0;">${kp("Workstations", ws.length)}${kp("In use", cnt("In use"))}${kp("Spare", cnt("Spare"))}${kp("Broken or in repair", cnt("Broken") + cnt("In repair"), (cnt("Broken") + cnt("In repair")) ? "var(--yellow)" : "")}</div>
-      <div class="rqx-card"><h3>Workstations <small>broken first</small></h3><div class="rqx-list flat">${wsRows || `<div class="rqx-empty">No workstations yet.</div>`}</div><div class="rqx-chips"><button type="button" class="rqx-chip" onclick="openItInventory('ws')">Open full list</button></div></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="openItForm(null,'Workstation')">+ Register PC</button><button class="btn btn-secondary btn-sm" onclick="openItForm(null,'Monitor')">+ Monitor</button><button class="btn btn-secondary btn-sm" onclick="openItForm(null,'Device')">+ Webcam / headset / console</button></div>
+      <div class="rqx-kp" style="grid-template-columns:1fr 1fr; margin-bottom:0;">${kp("PCs", pcs.length)}${kp("Monitors", mons.length)}${kp("PCs not placed", unplaced, unplaced ? "var(--yellow)" : "")}${kp("Broken or in repair", bad, bad ? "var(--yellow)" : "")}</div>
+      <div class="rqx-card" style="padding:12px 14px; font-size:13px; line-height:1.7;"><div><b>Screens per PC</b> — none ${ss.cnt[0]} · 1 screen ${ss.cnt[1]} · 2 screens ${ss.cnt[2]} · 3+ screens ${ss.cnt[3]}${ss.loose ? ` · ${ss.loose} monitors not assigned` : ""}</div><div><b>Other devices</b> — webcams ${dk("Webcam")} · headsets ${dk("Headset")} · consoles ${dk("Console")}</div></div>
+      <div class="rqx-card"><h3>PCs <small>broken first</small></h3><div class="rqx-list flat">${pcRows || `<div class="rqx-empty">No PCs yet. Use Register PC.</div>`}</div><div class="rqx-chips"><button type="button" class="rqx-chip" onclick="openItInventory('ws')">Open full list</button><button type="button" class="rqx-chip" onclick="openItInventory('mon')">Monitors</button><button type="button" class="rqx-chip" onclick="openItInventory('dev')">Devices</button></div></div>
       <div class="rqx-card"><h3>Storage <small>unused items</small></h3><div class="rqx-list flat">${stRows || `<div class="rqx-empty">Nothing stored yet.</div>`}</div><div class="rqx-chips"><button type="button" class="rqx-chip" onclick="openItInventory('st')">Open full list</button></div></div>
     </div></div>`;
 }
