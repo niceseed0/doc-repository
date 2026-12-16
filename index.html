@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-16-152";
+const BUILD_ID = "2026-12-16-153";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -12792,10 +12792,19 @@ function mrFindConflict(c, ignoreId) {
 function mrParseParts(str) {
   return String(str || "").split(",").map(x => x.trim()).filter(Boolean).map(x => {
     const m = /^(.*?)\s*<([^>]+)>$/.exec(x);
-    return m ? { name: m[1].trim(), email: m[2].trim().toLowerCase() } : { name: x, email: "" };
+    if (m) return { name: m[1].trim(), email: m[2].trim().toLowerCase() };
+    if (/^[^\s@]+@[^\s@]+$/.test(x)) { // compact form (emails only) used when the Participants column is a short single-line column
+      const e = (typeof employees !== "undefined" ? employees : []).find(z => [z.email, z.altEmail].some(v => String(v || "").toLowerCase() === x.toLowerCase()));
+      return { name: e ? e.name : x, email: x.toLowerCase() };
+    }
+    return { name: x, email: "" };
   });
 }
-function mrSerializeParts(arr) { return (arr || []).map(p => p.email ? `${p.name} <${p.email}>` : p.name).join(", "); }
+function mrSerializeParts(arr) {
+  const full = (arr || []).map(p => p.email ? `${p.name} <${p.email}>` : p.name).join(", ");
+  if (full.length <= 250) return full;
+  return (arr || []).map(p => p.email || p.name).join(","); // too long for a single-line column: keep emails only
+}
 function mrPartsNames(str) { return mrParseParts(str).map(p => p.name).join(", "); }
 function mrMyIdentity() {
   const me = myEmployeeRecord();
@@ -13040,7 +13049,7 @@ async function saveMrBooking() {
     setSyncing(false, true);
     toast("Booked ✓", "success");
     openMeetingRooms(d.kind === "OneOff" ? d.date : mrState.ymd);
-  } catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); }
+  } catch (err) { setSyncing(false, false); toast(String(err.message).includes("400") && fields.Participants.length > 250 ? "Could not save: the Participants list is too long for the SharePoint column. Change the Participants column to 'Multiple lines of text' (plain text)." : "Could not save: " + err.message, "error"); }
 }
 function mrCard() {
   const base = { icon: "<svg class='i ei'><use href='#i-building'/></svg>", title: "Conference Rooms", desc: "Big / Small conference room usage — managers can book." };
