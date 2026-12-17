@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-16-155";
+const BUILD_ID = "2026-12-17-156";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -16421,6 +16421,7 @@ function renderHRModal() {
   if (hrView.mode === "itDetail") { renderItDetail(box); return; }
   if (hrView.mode === "itForm") { renderItForm(box); return; }
   if (hrView.mode === "itMove") { renderItMove(box); return; }
+  if (hrView.mode === "ot") { renderOt(box); return; }
   if (hrView.mode === "itHist") { renderItHist(box); return; }
   if (hrView.mode === "qfOverview") { renderQfOverview(box); return; }
   if (hrView.mode === "manpowerStatus") { renderManpowerStatus(box); return; }
@@ -17470,6 +17471,202 @@ function renderRequestsTodo() {
 
 // ── Requests (redesign): New request / My requests / HR desk / IT desk ─────────────────────────
 let rqTab = "new", rqQ = "", rqFlt = "waiting";
+// ── Overtime (OT): team lead (PM, or APM when there is no PM) approves beforehand, HR reviews afterwards ───────────
+// Stored as Type "OT" rows in "HR Attendance Adjustments" (no extra list). Columns used: EmployeeId/Name, Team, Cluster, WorkDate (the day), CorrectIn/CorrectOut (planned start/end HH:MM),
+// Detected (planned minutes), Reason, Status (Pending | Approved | Rejected | Cancelled), DecidedBy*/DecidedAt/DecisionNote (the approver),
+// Note = JSON { by, byId, inTs, outTs, src, ct (counted minutes), hr: { st: "Reviewed" | "SentBack", by, at, note } }.
+let otState = { tab: "new", month: "", busy: false, msg: "" };
+function otRows() { return attAdj.filter(a => a.type === "OT"); }
+function otInfo(a) { try { return JSON.parse(a.note || "{}") || {}; } catch (e) { return {}; } }
+function otPlanned(a) { return parseInt(a.detected, 10) || 0; }
+function otTs(ymd, hm) { return liveDayStart(ymd) + (hmToMin(hm) || 0) * 60000; }
+function otWindow(a) { const s = otTs(a.date, a.correctIn); let e = otTs(a.date, a.correctOut); if (e <= s) e += 864e5; return [s, e]; }
+function otMinBetween(hmA, hmB) { const a = hmToMin(hmA), b = hmToMin(hmB); if (a == null || b == null) return 0; return b > a ? b - a : b + 1440 - a; }
+function otHm(m) { return `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " m" : ""}`; }
+// Counted OT = time actually worked inside the approved window, in whole hours (handbook 5.3.2: under one hour is not OT).
+function otCompute(a) {
+  const info = otInfo(a), [ps, pe] = otWindow(a);
+  if (!info.outTs) return { state: "needs", planned: otPlanned(a) };
+  const lo = Math.max(info.inTs || ps, ps), hi = Math.min(info.outTs, pe), over = Math.max(0, Math.round((hi - lo) / 60000));
+  return { state: "ok", over, planned: otPlanned(a), counted: Math.floor(over / 60) * 60 };
+}
+function otEmp(a) { return employees.find(e => String(e.id) === String(a.empId)); }
+function otCanDecide(a) {
+  const me = myEmployeeRecord(), emp = otEmp(a); if (!me || !emp || a.status !== "Pending") return false;
+  if (String(me.id) === String(emp.id)) return false;
+  return canEditScheduleOf(emp);
+}
+function otCanSee(a) { const me = myEmployeeRecord(), emp = otEmp(a); if (!me) return false; return String(a.empId) === String(me.id) || evalIsHr() || (!!emp && canEditScheduleOf(emp)); }
+function otPendingForMe() { return otRows().filter(otCanDecide).length; }
+function otStatusPill(a) {
+  const info = otInfo(a), hr = info.hr || {};
+  const p = (t, c) => `<span class="rqx-pill ${c || ""}">${escapeHtml(t)}</span>`;
+  if (a.status === "Pending") return p("Waiting for team lead", "warn");
+  if (a.status === "Rejected") return p("Rejected", "warn");
+  if (a.status === "Cancelled") return p("Cancelled", "");
+  if (hr.st === "SentBack") return p("Sent back by HR", "warn");
+  if (hr.st === "Reviewed") return p("HR reviewed", "ok");
+  return p("Approved", "ok");
+}
+function openOt(tab) {
+  if (!attAdjListId) { toast("The “HR Attendance Adjustments” list was not found (see SETUP_ATTENDANCE_ADJUST.md).", "error"); return; }
+  otState.tab = tab || (otState.tab || "new"); if (!otState.month) otState.month = toLocalYMD(new Date()).slice(0, 7);
+  hrView = { mode: "ot" }; document.getElementById("hrModal").classList.add("open"); renderHRModal();
+  loadAttAdjust().then(() => { if (hrView && hrView.mode === "ot") renderHRModal(); });
+}
+function otSetTab(t) { otState.tab = t; otState.msg = ""; renderHRModal(); }
+function otScope() { const me = myEmployeeRecord(); return me ? [me].concat(schedManageScope()) : []; }
+function renderOt(box) {
+  box.style.width = "min(900px, 96vw)";
+  const me = myEmployeeRecord(); if (!me) { box.innerHTML = "Your employee record was not found."; return; }
+  const hr = evalIsHr(), lead = schedManageScope().length > 0, wait = otPendingForMe();
+  const tb = (t, l, n) => `<button class="btn ${otState.tab === t ? "btn-primary" : "btn-secondary"} btn-sm" onclick="otSetTab('${t}')">${l}${n ? ` (${n})` : ""}</button>`;
+  box.innerHTML = `
+    <div class="u-row-between"><div><h3 class="u-mb-2">Overtime (OT)</h3><div class="u-small">Team lead approves before the OT; HR reviews afterwards. OT counts in whole hours.</div></div><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 10px;">${tb("new", "New OT")}${tb("mine", "My OT")}${lead || hr ? tb("team", "Approve and team", wait) : ""}${hr ? tb("hr", "HR review") : ""}</div>
+    ${otState.msg ? `<div style="font-size:12px; margin-bottom:8px; color:var(--text2);">${escapeHtml(otState.msg)}</div>` : ""}
+    <div style="max-height:64vh; overflow-y:auto;">${otState.tab === "new" ? otFormHtml() : otState.tab === "mine" ? otListHtml(otRows().filter(a => String(a.empId) === String(me.id)), false) : otState.tab === "team" ? otTeamHtml() : otHrHtml()}</div>`;
+}
+function otFormHtml() {
+  const me = myEmployeeRecord(), scope = otScope(), today = toLocalYMD(new Date());
+  return `<div style="display:grid; grid-template-columns:1fr 1fr; gap:0 12px; max-width:640px;">
+    <div class="form-group" style="grid-column:1/3;"><label>Employee</label><select id="otEmp">${scope.map(e => `<option value="${e.id}" ${String(e.id) === String(me.id) ? "selected" : ""}>${escapeHtml(e.name)}${String(e.id) === String(me.id) ? " (me)" : ""} · ${escapeHtml(displayTeam(e))}</option>`).join("")}</select></div>
+    <div class="form-group"><label>Date</label><input id="otDate" type="date" value="${today}" /></div>
+    <div class="form-group"><label>Planned hours</label><div style="display:flex; gap:6px; align-items:center;"><input id="otFrom" type="time" value="18:00" oninput="otFormCalc()" /><span>to</span><input id="otTo" type="time" value="19:00" oninput="otFormCalc()" /></div><div id="otCalc" class="u-small" style="margin-top:4px;">1 h</div></div>
+    <div class="form-group" style="grid-column:1/3;"><label>Reason</label><input id="otReason" type="text" maxlength="200" /></div>
+  </div>
+  <div class="u-small" style="margin:2px 0 10px;">${schedManageScope().length ? "Entered for someone else: approved right away. For yourself: waits for your team lead." : "Waits for your team lead (PM, or APM if the team has no PM) to approve."} Only approved OT counts.</div>
+  <button class="btn btn-primary" onclick="otSave()">Save OT</button>`;
+}
+function otFormCalc() { const el = document.getElementById("otCalc"), f = document.getElementById("otFrom"), t = document.getElementById("otTo"); if (el && f && t) el.textContent = otHm(otMinBetween(f.value, t.value)); }
+async function otSave() {
+  const me = myEmployeeRecord(); if (!me || otState.busy) return;
+  const g = id => String((document.getElementById(id) || {}).value || "").trim();
+  const emp = employees.find(e => String(e.id) === g("otEmp")), date = g("otDate"), from = g("otFrom"), to = g("otTo"), reason = g("otReason");
+  if (!emp) { toast("Select an employee.", "error"); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast("Pick a date.", "error"); return; }
+  if (!from || !to || from === to) { toast("Enter the planned start and end time.", "error"); return; }
+  if (!reason) { toast("Enter a reason.", "error"); return; }
+  if (!otScope().some(e => String(e.id) === String(emp.id))) { toast("You can only enter OT for yourself or your team.", "error"); return; }
+  if (otRows().some(a => String(a.empId) === String(emp.id) && a.date === date && (a.status === "Pending" || a.status === "Approved"))) { toast(`${emp.name} already has OT on ${date}.`, "error"); return; }
+  const mins = otMinBetween(from, to), self = String(emp.id) === String(me.id), now = new Date().toISOString();
+  const direct = !self && canEditScheduleOf(emp); // a team lead (or HR) entering OT for someone is the prior approval
+  const fields = { Title: `OT|${emp.id}|${date}|${Date.now()}`, Type: "OT", EmployeeId: String(emp.id), EmployeeName: emp.name, Team: displayTeam(emp), Cluster: displayCluster(emp), WorkDate: date,
+    CorrectIn: from, CorrectOut: to, Detected: String(mins), Reason: reason, Status: direct ? "Approved" : "Pending", RequestedAt: now,
+    DecidedById: direct ? String(me.id) : "", DecidedByName: direct ? me.name : "", DecidedAt: direct ? now : "", Note: JSON.stringify({ by: me.name, byId: String(me.id) }) };
+  otState.busy = true; setSyncing(true);
+  try { await adjCreate(fields); setSyncing(false, true); toast(direct ? "OT saved and approved ✓" : "OT sent to your team lead ✓", "success"); otState.msg = ""; otState.tab = self ? "mine" : "team"; }
+  catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); }
+  otState.busy = false; renderHRModal();
+}
+function otRowHtml(a, opts) {
+  const info = otInfo(a), c = otCompute(a), hr = info.hr || {}, emp = otEmp(a);
+  const act = [];
+  if (a.status === "Pending" && otCanDecide(a)) act.push(`<button class="btn btn-primary btn-sm" onclick="otDecide('${a.itemId}',true)">Approve</button>`, `<button class="btn btn-secondary btn-sm" onclick="otDecide('${a.itemId}',false)">Reject</button>`);
+  if (a.status === "Pending" && String(a.empId) === String((myEmployeeRecord() || {}).id)) act.push(`<button class="btn btn-secondary btn-sm" onclick="otCancel('${a.itemId}')">Cancel</button>`);
+  if (a.status === "Approved" && emp && canEditScheduleOf(emp)) {
+    act.push(`<button class="btn btn-secondary btn-sm" onclick="otCheck('${a.itemId}')">Check clock-out</button>`, `<button class="btn btn-secondary btn-sm" onclick="otManual('${a.itemId}')">Set time</button>`);
+    if (!info.outTs || toLocalYMD(new Date()) < a.date) act.push(`<button class="btn btn-secondary btn-sm" onclick="otCancel('${a.itemId}')">Cancel</button>`);
+  }
+  if (opts && opts.hr && a.status === "Approved") act.push(`<button class="btn btn-primary btn-sm" onclick="otHr('${a.itemId}','Reviewed')">Reviewed</button>`, `<button class="btn btn-secondary btn-sm" onclick="otHr('${a.itemId}','SentBack')">Send back</button>`);
+  const actual = c.state === "ok" ? `Worked in window ${otHm(c.over)} · <b>counted ${otHm(c.counted)}</b>${info.src === "manual" ? " (time set by hand)" : ""}` : a.status === "Approved" ? `<span style="color:var(--yellow);">No clock-out yet. Use Check clock-out or Set time.</span>` : "";
+  return `<div style="border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:8px;">
+    <div style="display:flex; justify-content:space-between; gap:8px; align-items:center; flex-wrap:wrap;"><div><b>${escapeHtml(a.empName)}</b> <span class="u-muted">· ${escapeHtml(a.team)}</span></div>${otStatusPill(a)}</div>
+    <div style="font-size:13px; margin-top:4px;">${escapeHtml(a.date)} · ${escapeHtml(a.correctIn)}–${escapeHtml(a.correctOut)} (${otHm(otPlanned(a))}) · ${escapeHtml(a.reason)}</div>
+    <div class="u-small" style="margin-top:2px;">${a.decidedBy ? (a.status === "Rejected" ? "Rejected by " : "Approved by ") + escapeHtml(a.decidedBy) + (a.decisionNote ? " — " + escapeHtml(a.decisionNote) : "") + " · " : ""}Entered by ${escapeHtml(info.by || a.empName)}</div>
+    ${actual ? `<div style="font-size:12px; margin-top:4px;">${actual}</div>` : ""}
+    ${hr.st ? `<div class="u-small" style="margin-top:2px;">HR: ${hr.st === "SentBack" ? "sent back" : "reviewed"} by ${escapeHtml(hr.by || "")}${hr.note ? " — " + escapeHtml(hr.note) : ""}</div>` : ""}
+    ${act.length ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">${act.join("")}</div>` : ""}</div>`;
+}
+function otListHtml(list, hr) {
+  const rows = list.filter(a => a.status !== "Cancelled").sort((a, b) => b.date.localeCompare(a.date) || b.itemId.localeCompare(a.itemId, undefined, { numeric: true }));
+  return rows.length ? rows.map(a => otRowHtml(a, { hr })).join("") : `<div class="u-small">No OT yet.</div>`;
+}
+function otTeamHtml() {
+  const rows = otRows().filter(a => otCanSee(a) && String(a.empId) !== String((myEmployeeRecord() || {}).id));
+  const pend = rows.filter(a => a.status === "Pending").sort((a, b) => a.date.localeCompare(b.date)), rest = rows.filter(a => a.status !== "Pending");
+  return `${pend.length ? `<div style="font-weight:600; font-size:13px; margin:2px 0 6px;">Waiting for you (${pend.length})</div>${pend.map(a => otRowHtml(a, {})).join("")}` : `<div class="u-small" style="margin-bottom:8px;">Nothing waiting for approval.</div>`}
+    <div style="font-weight:600; font-size:13px; margin:12px 0 6px;">Team OT</div>${otListHtml(rest, false)}`;
+}
+function otMonthTotals(month) {
+  const m = new Map();
+  otRows().filter(a => a.status === "Approved" && a.date.slice(0, 7) === month).forEach(a => {
+    const c = otCompute(a), r = m.get(a.empId) || { name: a.empName, team: a.team, planned: 0, counted: 0, open: 0, n: 0 };
+    r.planned += otPlanned(a); r.n++; if (c.state === "ok") r.counted += c.counted; else r.open++; m.set(a.empId, r);
+  });
+  return Array.from(m.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+function otHrHtml() {
+  const month = otState.month, tot = otMonthTotals(month);
+  const list = otRows().filter(a => a.date.slice(0, 7) === month);
+  return `<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;"><input type="month" value="${month}" onchange="otState.month=this.value||otState.month; renderHRModal()" /><button class="btn btn-secondary btn-sm" onclick="otExport()">Export Excel</button></div>
+    <div class="table-container" style="margin-bottom:12px;"><table><thead><tr><th>Employee</th><th>Team</th><th>OT entries</th><th>Approved (h)</th><th>Counted (h)</th><th>No clock-out</th></tr></thead><tbody>${tot.map(r => `<tr><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.team)}</td><td>${r.n}</td><td>${r.planned / 60}</td><td><b>${r.counted / 60}</b></td><td>${r.open || ""}</td></tr>`).join("") || `<tr><td colspan="6" class="u-small">No approved OT in this month.</td></tr>`}</tbody></table></div>
+    ${otListHtml(list, true)}`;
+}
+async function otPatch(a, fields, noteObj) {
+  const f = Object.assign({}, fields); if (noteObj) f.Note = JSON.stringify(noteObj);
+  await adjPatch(a, f); if (noteObj) a.note = f.Note;
+}
+async function otDecide(id, approve) {
+  const a = attAdj.find(x => x.itemId === String(id)), me = myEmployeeRecord(); if (!a || !otCanDecide(a)) return;
+  let note = ""; if (!approve) { note = prompt("Reason for rejecting (optional):", ""); if (note === null) return; }
+  const f = { Status: approve ? "Approved" : "Rejected", DecidedById: String(me.id), DecidedByName: me.name, DecidedAt: new Date().toISOString(), DecisionNote: note || "" };
+  try { await adjPatch(a, f); a.status = f.Status; a.decidedById = f.DecidedById; a.decidedBy = f.DecidedByName; a.decidedAt = f.DecidedAt; a.decisionNote = f.DecisionNote; toast(approve ? "Approved ✓" : "Rejected", "success"); }
+  catch (e) { toast("Could not save: " + e.message, "error"); }
+  renderHRModal();
+}
+async function otCancel(id) {
+  const a = attAdj.find(x => x.itemId === String(id)); if (!a || !confirm("Cancel this OT?")) return;
+  try { await adjPatch(a, { Status: "Cancelled" }); a.status = "Cancelled"; } catch (e) { toast("Could not cancel: " + e.message, "error"); }
+  renderHRModal();
+}
+async function otHr(id, st) {
+  const a = attAdj.find(x => x.itemId === String(id)), me = myEmployeeRecord(); if (!a || !evalIsHr()) return;
+  let note = ""; if (st === "SentBack") { note = prompt("What should be fixed?", ""); if (note === null) return; }
+  const info = otInfo(a); info.hr = { st, by: me ? me.name : "", at: new Date().toISOString(), note };
+  try { await otPatch(a, {}, info); toast(st === "Reviewed" ? "Marked as reviewed ✓" : "Sent back", "success"); } catch (e) { toast("Could not save: " + e.message, "error"); }
+  renderHRModal();
+}
+// Clock-out from the Shifts time card of that day (read-only), saved with the OT row.
+async function otCheck(id) {
+  const a = attAdj.find(x => x.itemId === String(id)), emp = a && otEmp(a); if (!a || !emp || otState.busy) return;
+  otState.busy = true; otState.msg = "Reading the Shifts clock-in records…"; renderHRModal();
+  try {
+    const teams = shiftsMapGet()[displayTeam(emp)] || []; if (!teams.length) throw new Error("This team is not linked to a Shifts team.");
+    let uid = ""; for (const em of empEmails(emp)) { try { const u = await shiftsGet(`/users/${encodeURIComponent(em)}?$select=id`, SH_USER_SCOPES); if (u && u.id) { uid = u.id; break; } } catch (e) { /* next address */ } }
+    if (!uid) throw new Error("Could not find this person in Microsoft 365.");
+    const lo = liveDayStart(ymdAdd(a.date, -1)), hi = liveDayStart(ymdAdd(a.date, 2)); let ins = [], outs = [];
+    for (const t of teams) {
+      const k = await shiftsGetAll(`/teams/${t.id}/schedule/timeCards`, 200, `clockInEvent/dateTime ge ${new Date(lo).toISOString()} and clockInEvent/dateTime lt ${new Date(hi).toISOString()}`);
+      k.items.forEach(x => { if (x.userId !== uid || !x.clockInEvent || !x.clockInEvent.dateTime) return; const i = Date.parse(x.clockInEvent.dateTime), o = x.clockOutEvent && x.clockOutEvent.dateTime ? Date.parse(x.clockOutEvent.dateTime) : 0; if (shYmd(new Date(i).toISOString()) === a.date) { ins.push(i); if (o) outs.push(o); } });
+    }
+    if (!ins.length) throw new Error("No clock-in found for " + a.date + ".");
+    if (!outs.length) throw new Error("Clocked in but no clock-out yet. Use Set time.");
+    const info = otInfo(a); info.inTs = Math.min(...ins); info.outTs = Math.max(...outs); info.src = "shifts"; info.ct = otCompute(Object.assign({}, a, { note: JSON.stringify(info) })).counted;
+    await otPatch(a, {}, info); otState.msg = `Clock-out found: ${shHM(new Date(info.outTs).toISOString())}.`;
+  } catch (e) { otState.msg = "Could not check: " + e.message; }
+  otState.busy = false; renderHRModal();
+}
+async function otManual(id) {
+  const a = attAdj.find(x => x.itemId === String(id)); if (!a) return;
+  const v = prompt(`Actual finish time for ${a.empName} on ${a.date} (24-hour, e.g. 20:05).\nPlanned: ${a.correctIn}–${a.correctOut}`, a.correctOut); if (v === null) return;
+  const hm = hmToMin(v.trim()); if (hm == null) { toast("Use the format HH:MM, e.g. 20:05.", "error"); return; }
+  let out = otTs(a.date, v.trim()); const [ps] = otWindow(a); if (out <= ps) out += 864e5;
+  const info = otInfo(a); info.outTs = out; info.src = "manual"; info.setBy = (myEmployeeRecord() || {}).name || ""; info.ct = otCompute(Object.assign({}, a, { note: JSON.stringify(info) })).counted;
+  try { await otPatch(a, {}, info); otState.msg = ""; } catch (e) { toast("Could not save: " + e.message, "error"); }
+  renderHRModal();
+}
+function otExport() {
+  if (!evalIsHr()) return;
+  const month = otState.month, H = t => ({ v: t, s: 1 });
+  const rows = otRows().filter(a => a.status === "Approved" && a.date.slice(0, 7) === month).sort((a, b) => a.empName.localeCompare(b.empName) || a.date.localeCompare(b.date));
+  const detail = rows.map(a => { const c = otCompute(a), hr = otInfo(a).hr || {}; return [a.empName, a.team, a.date, a.correctIn, a.correctOut, otPlanned(a) / 60, c.state === "ok" ? c.counted / 60 : "", a.reason, a.decidedBy, hr.st === "Reviewed" ? "Reviewed" : hr.st === "SentBack" ? "Sent back" : ""]; });
+  const sum = otMonthTotals(month).map(r => [r.name, r.team, r.n, r.planned / 60, r.counted / 60, r.open]);
+  const s1 = { name: "Summary", headerRow: 1, widths: [30, 22, 12, 14, 14, 14], rows: [["Employee", "Team", "Entries", "Approved (h)", "Counted (h)", "No clock-out"].map(H), ...sum] };
+  const s2 = { name: "Detail", headerRow: 1, widths: [30, 22, 12, 9, 9, 12, 12, 40, 22, 14], rows: [["Employee", "Team", "Date", "From", "To", "Approved (h)", "Counted (h)", "Reason", "Approved by", "HR"].map(H), ...detail] };
+  const blob = QF_XLSX.build([s1, s2]);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Overtime_${month}.xlsx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
 function rqIsMgmt() { try { return !!canDraftNte(); } catch (e) { return false; } }
 function rqIsHR() { return !!(canAccessHR || isPermissionAdmin); }
 function rqHasIt() { try { return !!(itListId && itCanUse()); } catch (e) { return false; } }
@@ -17507,6 +17704,7 @@ function rqTiles() {
       add("qf", { t: "Quarterly feedback", d: "Submission rates and all sessions", i: "chart", fn: "openQfOverview()", k: "quarterly feedback overview sessions" });
     }
   }
+  if (attAdjListId) { const n = otPendingForMe(); add("ot", { t: "Overtime (OT)", d: `Pre-approved by the team lead, reviewed by HR${n ? ` · ${n} to approve` : ""}`, i: "clock", fn: "openOt()", hot: n > 0, badge: n, k: "overtime ot extra hours" }); }
   if (recognitionCasesListId && mgmt) add("rec", { t: "Recognition", d: "Recommend a teammate or manager", i: "star", fn: "openRecognitionNewFromRequests()", k: "recognition recommend award" });
   if (coachingCasesListId && mgmt) add("co", { t: "Coaching form", d: "Agree a topic, action plan and follow-up", i: "flag", fn: "openCoachingNewFromRequests()", k: "coaching" });
   if (pipCasesListId && mgmt) add("pip", { t: "Improvement plan (PIP)", d: "Goals, support and a review date", i: "chart", tag: "Formal", fn: "openPipNewFromRequests()", k: "pip performance improvement" });
@@ -17518,7 +17716,7 @@ function rqGroups() {
   const G = {
     disc: ["Coaching and discipline", "Address performance or conduct", ["co", "pip", "nte"]],
     eval: ["Evaluate and recognize", "For the people you manage", ["ev", "qf", "rec"]],
-    team: [mgmt ? "Manage my team" : "My work", mgmt ? "Headcount, tasks and numbers" : "Monthly figures", ["mp", "task", "kpi"]],
+    team: [mgmt ? "Manage my team" : "My work", mgmt ? "Headcount, tasks and numbers" : "Monthly figures", ["mp", "task", "kpi", "ot"]],
     help: ["Get help", "IT, office, rooms and HR questions", ["gr", "ef", "ask", "room"]]
   };
   return ["help", "team", "eval", "disc"].map(k => G[k]);
