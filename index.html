@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-17-159";
+const BUILD_ID = "2026-12-17-160";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -17677,7 +17677,9 @@ function otExport() {
 // approved OT (HR Attendance Adjustments, Type=OT). "Exempt" (managerial, no OT) is stored as Type="Exempt" rows in the same list.
 let payState = { month: "", half: 2, msg: "", q: "", openEx: false };
 function payExemptRow(empId) { return attAdj.find(a => a.type === "Exempt" && String(a.empId) === String(empId)); }
-function payIsExempt(empId) { const r = payExemptRow(empId); return !!r && r.status === "Yes"; }
+// Managers (Assistant Product Manager and above, incl. Head of Operations) get no holiday, night or overtime pay; others can be ticked by hand.
+function payAutoExempt(e) { return !!e && (positionRankIndex(e.position) <= positionRankIndex("Assistant Product Manager") || /^head\s*of\s*operations?\b/i.test(e.position || "")); }
+function payIsExempt(empId) { const e = employees.find(x => String(x.id) === String(empId)); if (payAutoExempt(e)) return true; const r = payExemptRow(empId); return !!r && r.status === "Yes"; }
 async function paySetExempt(empId, on) {
   if (!(canAccessHR || isPermissionAdmin)) return;
   const e = employees.find(x => String(x.id) === String(empId)); if (!e) return;
@@ -17763,13 +17765,13 @@ function payCompute() {
       else { r.ot.regHd += nrm; r.ot.regHdNd += nH; }
       row.ot += c.counted / 60;
     });
-    if (exempt) flags.unshift("Exempt (no OT)");
+    if (exempt) { r.spl = r.reg = r.rd = 0; r.ndReg = r.ndSpl = r.ndRegHd = 0; flags.unshift("Exempt (no OT / holiday / night)"); }
     ["lateMin", "absent", "spl", "reg", "rd", "ndReg", "ndSpl", "ndRegHd"].forEach(k => { r[k] = payR2(r[k]); });
     Object.keys(r.ot).forEach(k => { r.ot[k] = payR2(r.ot[k]); });
     r.otTotal = payR2(Object.values(r.ot).reduce((x, y) => x + y, 0)); r.ndTotal = payR2(r.ndReg + r.ndSpl + r.ndRegHd);
     r.hasData = !!(r.lateMin || r.absent || r.spl || r.reg || r.rd || r.ndTotal || r.otTotal);
     r.flags = Array.from(new Set(flags));
-    r.check = r.flags.filter(f => f !== "Exempt (no OT)");
+    r.check = r.flags.filter(f => !f.startsWith("Exempt"));
     Object.values(D).sort((a, b) => a.ymd.localeCompare(b.ymd)).forEach(x => { if (x.status || x.ot || x.note.length) daily.push({ r, x }); });
     rows.push(r);
   });
@@ -17799,7 +17801,7 @@ function payExport() {
     ["Night hours: shift time between 10 PM and 6 AM (breaks are not removed), sorted by the calendar day the hour falls on (regular day / special holiday / regular holiday)."],
     ["OT: approved OT only, counted in whole hours inside the approved window and sorted by the OT date's day type. Night OT hours go to the ND OT columns only — the shift's night hours (ND HRS) never include OT time."],
     ["Holiday / rest day days: a scheduled day that falls on a holiday (or an extra day worked on a rest day) with no leave or absence recorded counts as worked, by the shift start date."],
-    ["RD OT includes any night hours (no separate column). Exempt (managerial) staff: OT is not exported."]] };
+    ["RD OT includes any night hours (no separate column). Exempt (manager positions and ticked staff): OT, holiday days, rest-day days and night hours are left out."]] };
   const blob = QF_XLSX.build([s1, s2, s3, s4]);
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Payroll_Data_${payState.month}_${payState.half === 1 ? "1-15" : "16-end"}.xlsx`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
@@ -17821,7 +17823,7 @@ function renderPayroll(box) {
   const pbtn = (h, l) => `<button class="btn ${payState.half === h ? "btn-primary" : "btn-secondary"} btn-sm" onclick="paySet('half',${h})">${l}</button>`;
   const q = String(payState.q || "").toLowerCase();
   const staff = activeStaff().slice().sort((a, b) => a.name.localeCompare(b.name)).filter(e => !q || (e.name + " " + displayTeam(e)).toLowerCase().includes(q));
-  const exN = activeStaff().filter(e => payIsExempt(e.id)).length;
+  const exN = activeStaff().filter(e => payIsExempt(e.id)).length, exAuto = activeStaff().filter(payAutoExempt).length;
   const cell = n => n ? n : `<span class="u-muted">·</span>`;
   box.innerHTML = `
     <div class="u-row-between"><div><h3 class="u-mb-2">Export for payroll</h3><div class="u-small">Hours, minutes and days by pay type, laid out like Finance's own sheets. No pay amounts.</div></div><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
@@ -17840,10 +17842,10 @@ function renderPayroll(box) {
       <thead><tr style="text-align:right; color:var(--text2); position:sticky; top:0; background:var(--surface);"><th style="text-align:left; padding:6px 4px;">Employee</th><th>Mins late</th><th>Absent</th><th>SPL HD days</th><th>REG HD days</th><th>RD days</th><th>Night h</th><th>OT h</th><th style="text-align:left; padding-left:10px;">Check</th></tr></thead>
       <tbody>${list.map(r => `<tr style="border-top:1px solid var(--border); text-align:right;"><td style="text-align:left; padding:6px 4px;">${escapeHtml(r.e.name)} <span class="u-muted">· ${escapeHtml(r.team)}</span>${r.exempt ? ` <span class="u-small">(Exempt)</span>` : ""}</td><td>${cell(r.lateMin)}</td><td>${cell(r.absent)}</td><td>${cell(r.spl)}</td><td>${cell(r.reg)}</td><td>${cell(r.rd)}</td><td>${cell(r.ndTotal)}</td><td>${r.exempt ? `<span class="u-muted">–</span>` : cell(r.otTotal)}</td><td style="text-align:left; padding-left:10px; min-width:170px;"><div style="display:flex; flex-wrap:wrap; gap:3px;">${r.check.map(f => `<span style="background:color-mix(in srgb, var(--yellow) 18%, transparent); color:var(--yellow); border-radius:6px; padding:1px 6px;">${escapeHtml(f)}</span>`).join("")}</div></td></tr>`).join("") || `<tr><td colspan="9" class="u-small" style="padding:10px;">Nothing recorded in this period.</td></tr>`}</tbody></table></div>
     <div class="u-small" style="margin:8px 0;">The Excel has 3 sheets: Lates, absences, HD · ND OT SPL HD · Daily detail (plus Notes). Holidays come from the portal's holiday list (Regular / Special) — <a href="#" style="color:var(--accent);" onclick="openHolidayManager(${parseInt(payState.month.slice(0, 4), 10)}); return false;">view or add holidays</a>.</div>
-    <details style="margin-top:6px;" ${payState.openEx ? "open" : ""} ontoggle="payState.openEx = this.open"><summary style="cursor:pointer; font-size:13px; font-weight:600;">Exempt staff (managerial, no OT) — ${exN} marked</summary>
-      <div class="u-small" style="margin:6px 0;">Tick people who get no overtime pay. Their OT is left out of the file. Saved in HR Attendance Adjustments (Type = Exempt).</div>
+    <details style="margin-top:6px;" ${payState.openEx ? "open" : ""} ontoggle="payState.openEx = this.open"><summary style="cursor:pointer; font-size:13px; font-weight:600;">Exempt staff (no OT, holiday or night pay) — ${exN} people (${exAuto} by position)</summary>
+      <div class="u-small" style="margin:6px 0;">Assistant Product Manager and above are exempt automatically. Tick anyone else who gets no OT, holiday or night pay; they are left out of those columns. Saved in HR Attendance Adjustments (Type = Exempt).</div>
       <input type="search" placeholder="Search name or team…" value="${escapeAttr(payState.q || "")}" oninput="payState.q=this.value; clearTimeout(payState.t); payState.t=setTimeout(()=>{renderHRModal(); const i=document.querySelector('#hrModal input[type=search]'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length);}}, 300)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:220px; margin-bottom:6px;" />
-      <div style="max-height:30vh; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:2px 12px;">${staff.map(e => `<label style="display:flex; gap:6px; align-items:center; font-size:12.5px; padding:2px 0;"><input type="checkbox" ${payIsExempt(e.id) ? "checked" : ""} onchange="paySetExempt('${escapeAttr(e.id)}', this.checked)" /> ${escapeHtml(e.name)} <span class="u-muted">· ${escapeHtml(displayTeam(e))}</span></label>`).join("")}</div>
+      <div style="max-height:30vh; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:2px 12px;">${staff.map(e => `<label style="display:flex; gap:6px; align-items:center; font-size:12.5px; padding:2px 0;"><input type="checkbox" ${payIsExempt(e.id) ? "checked" : ""} ${payAutoExempt(e) ? "disabled" : ""} onchange="paySetExempt('${escapeAttr(e.id)}', this.checked)" /> ${escapeHtml(e.name)} <span class="u-muted">· ${escapeHtml(displayTeam(e))}${payAutoExempt(e) ? " · by position" : ""}</span></label>`).join("")}</div>
     </details>`;
 }
 
