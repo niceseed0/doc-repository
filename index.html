@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-17-157";
+const BUILD_ID = "2026-12-17-159";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -16422,6 +16422,7 @@ function renderHRModal() {
   if (hrView.mode === "itForm") { renderItForm(box); return; }
   if (hrView.mode === "itMove") { renderItMove(box); return; }
   if (hrView.mode === "ot") { renderOt(box); return; }
+  if (hrView.mode === "payroll") { renderPayroll(box); return; }
   if (hrView.mode === "itHist") { renderItHist(box); return; }
   if (hrView.mode === "qfOverview") { renderQfOverview(box); return; }
   if (hrView.mode === "manpowerStatus") { renderManpowerStatus(box); return; }
@@ -17670,6 +17671,182 @@ function otExport() {
   const blob = QF_XLSX.build([s1, s2]);
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Overtime_${month}.xlsx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
+// ── Payroll data export (hours / minutes / days only — no pay amounts) ───────────────────────
+// Layout follows Finance's own sheets: "lates and absences" and "ND OT SPL HD".
+// Sources: attendance (attMonthDays), work schedules (schedMap), PH holidays (holidaysForYear: Regular / Special),
+// approved OT (HR Attendance Adjustments, Type=OT). "Exempt" (managerial, no OT) is stored as Type="Exempt" rows in the same list.
+let payState = { month: "", half: 2, msg: "", q: "", openEx: false };
+function payExemptRow(empId) { return attAdj.find(a => a.type === "Exempt" && String(a.empId) === String(empId)); }
+function payIsExempt(empId) { const r = payExemptRow(empId); return !!r && r.status === "Yes"; }
+async function paySetExempt(empId, on) {
+  if (!(canAccessHR || isPermissionAdmin)) return;
+  const e = employees.find(x => String(x.id) === String(empId)); if (!e) return;
+  setSyncing(true);
+  try {
+    const r = payExemptRow(empId);
+    if (r) { await adjPatch(r, { Status: on ? "Yes" : "No" }); r.status = on ? "Yes" : "No"; }
+    else await adjCreate({ Title: `EXEMPT|${e.id}`, Type: "Exempt", EmployeeId: String(e.id), EmployeeName: e.name, Team: displayTeam(e), Cluster: displayCluster(e), Status: on ? "Yes" : "No", RequestedAt: new Date().toISOString() });
+    setSyncing(false, true);
+  } catch (err) { setSyncing(false, false); toast("Could not save: " + err.message, "error"); }
+  renderHRModal();
+}
+function payPeriod() {
+  const [a, b] = monthBounds(payState.month);
+  return payState.half === 1 ? [a, `${payState.month}-15`] : [`${payState.month}-16`, b];
+}
+// "Jungho Kim" → "KimJungho" (Finance writes Last+First without a space). Surname particles and Jr./Sr. are kept with the surname.
+function payName(e) {
+  let n = String(e.name || "").replace(/\s+/g, " ").trim(), nick = "";
+  const m = /\s*(\([^)]*\))\s*$/.exec(n); if (m) { nick = " " + m[1]; n = n.slice(0, m.index).trim(); }
+  const t = n.split(" "); if (t.length < 2) return n + nick;
+  const PART = ["san", "de", "del", "dela", "delos", "sta.", "sta", "santa", "van", "von", "mc", "mac", "la", "los", "de la"];
+  let take = 1;
+  if (/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(t[t.length - 1]) && t.length > 2) take = 2;
+  while (t.length - take - 1 >= 1 && PART.includes(t[t.length - take - 1].toLowerCase())) take++;
+  return t.slice(t.length - take).join(" ") + t.slice(0, t.length - take).join(" ") + nick;
+}
+function payDayType(sched, ymd) {
+  const hs = holidaysForYear(parseInt(ymd.slice(0, 4), 10))[ymd] || [];
+  const reg = hs.find(h => h.type === "Regular"), spl = hs.find(h => h.type !== "Regular");
+  const wk = sched && sched.weekly && sched.weekly[String(ymdDow(ymd))];
+  const rest = !!sched && (!wk || wk.off || hmToMin(wk.s) == null || hmToMin(wk.e) == null);
+  if (reg) return { t: "reg", label: "Regular holiday", rest };
+  if (spl) return { t: "spl", label: "Special holiday", rest };
+  if (rest) return { t: "rd", label: "Rest day", rest };
+  return { t: "ord", label: "Regular day", rest };
+}
+const payR2 = n => Math.round(n * 100) / 100;
+function payCompute() {
+  const [from, to] = payPeriod(), today = toLocalYMD(new Date());
+  const rows = [], daily = [];
+  const ots = otRows().filter(a => a.status === "Approved" && a.date >= from && a.date <= to);
+  activeStaff().slice().sort((a, b) => a.name.localeCompare(b.name)).forEach(e => {
+    const sched = schedMap.get(String(e.id)) || null, days = attMonthDays(e.id, from, to, today);
+    const myOt = ots.filter(a => String(a.empId) === String(e.id));
+    if (!sched && !Object.keys(days).length && !myOt.length) return;
+    const exempt = payIsExempt(e.id), flags = [];
+    const r = { e, name: payName(e), team: displayTeam(e), exempt, lateMin: 0, absent: 0, spl: 0, reg: 0, rd: 0, ndReg: 0, ndSpl: 0, ndRegHd: 0,
+      ot: { reg: 0, nd: 0, rd: 0, spl: 0, splNd: 0, regHd: 0, regHdNd: 0 }, flags };
+    if (!sched) flags.push("No schedule");
+    const D = {}; const dd = ymd => D[ymd] || (D[ymd] = { ymd, type: payDayType(sched, ymd), status: "", shift: "", late: 0, night: 0, ot: 0, note: [] });
+    for (let ymd = from; ymd <= to; ymd = ymdAdd(ymd, 1)) {
+      const d = days[ymd]; if (!d) continue;
+      const row = dd(ymd);
+      if (d.k === "absent") { r.absent++; row.status = "Absent"; continue; }
+      if (d.k !== "present" && d.k !== "late") { row.status = (ATT_KIND_STYLE[d.k] || [d.k])[0]; continue; }
+      const w = d.ss ? { s: d.ss, e: d.se } : schedWindow(sched, ymd); if (!w) { row.status = "Present"; row.note.push("no shift window"); continue; }
+      const late = d.k === "late" ? Number(d.m) || 0 : 0; r.lateMin += late;
+      row.status = late ? "Late" : "Present"; row.shift = `${w.s}–${w.e}`; row.late = late;
+      const s = hmToMin(w.s), en = hmToMin(w.e), st = s + late, ed = en <= s ? en + 1440 : en;
+      const ty = row.type; if (ty.t === "spl") r.spl++; else if (ty.t === "reg") r.reg++; else if (ty.t === "rd") r.rd++;
+      if ((ty.t === "spl" || ty.t === "reg") && ty.rest) flags.push("Holiday on rest day " + ymd.slice(5));
+      let night = 0;
+      for (let t = st; t < ed; t++) {
+        const hod = t % 1440; if (!(hod < 360 || hod >= 1320)) continue;
+        night++; const nt = payDayType(sched, t >= 1440 ? ymdAdd(ymd, 1) : ymd).t;
+        if (nt === "spl") r.ndSpl += 1 / 60; else if (nt === "reg") r.ndRegHd += 1 / 60; else r.ndReg += 1 / 60;
+      }
+      row.night = payR2(night / 60);
+    }
+    myOt.forEach(a => {
+      const row = dd(a.date), info = otInfo(a), c = otCompute(a);
+      if ((info.hr || {}).st === "SentBack") { flags.push("OT sent back by HR " + a.date.slice(5)); row.note.push("OT sent back by HR"); return; }
+      if (exempt) { row.note.push("Exempt: OT not exported"); return; }
+      if (c.state !== "ok") { flags.push("No clock-out " + a.date.slice(5)); row.note.push("OT approved, no clock-out yet"); return; }
+      if (!c.counted) { row.note.push("OT under 1 hour (not counted)"); return; }
+      const ps = otWindow(a)[0], lo = Math.max(info.inTs || ps, ps), base = liveDayStart(a.date); let nm = 0;
+      for (let i = 0; i < c.counted; i++) { const hod = ((Math.floor((lo - base) / 60000) + i) % 1440 + 1440) % 1440; if (hod < 360 || hod >= 1320) nm++; }
+      const nH = nm / 60, nrm = c.counted / 60 - nH, ty = payDayType(sched, a.date).t;
+      if (ty === "ord") { r.ot.reg += nrm; r.ot.nd += nH; }
+      else if (ty === "rd") { r.ot.rd += nrm + nH; if (nH) flags.push("RD OT includes night hrs " + a.date.slice(5)); }
+      else if (ty === "spl") { r.ot.spl += nrm; r.ot.splNd += nH; }
+      else { r.ot.regHd += nrm; r.ot.regHdNd += nH; }
+      row.ot += c.counted / 60;
+    });
+    if (exempt) flags.unshift("Exempt (no OT)");
+    ["lateMin", "absent", "spl", "reg", "rd", "ndReg", "ndSpl", "ndRegHd"].forEach(k => { r[k] = payR2(r[k]); });
+    Object.keys(r.ot).forEach(k => { r.ot[k] = payR2(r.ot[k]); });
+    r.otTotal = payR2(Object.values(r.ot).reduce((x, y) => x + y, 0)); r.ndTotal = payR2(r.ndReg + r.ndSpl + r.ndRegHd);
+    r.hasData = !!(r.lateMin || r.absent || r.spl || r.reg || r.rd || r.ndTotal || r.otTotal);
+    r.flags = Array.from(new Set(flags));
+    r.check = r.flags.filter(f => f !== "Exempt (no OT)");
+    Object.values(D).sort((a, b) => a.ymd.localeCompare(b.ymd)).forEach(x => { if (x.status || x.ot || x.note.length) daily.push({ r, x }); });
+    rows.push(r);
+  });
+  return { from, to, rows, daily };
+}
+function payExport() {
+  if (!(canAccessHR || isPermissionAdmin)) return;
+  const P = payCompute(), H = t => ({ v: t, s: 1 }), z = n => (n ? n : ""), closed = attClosed.has(payState.month);
+  const list = P.rows.filter(r => r.hasData || r.check.length);
+  const s1 = { name: "Lates, absences, HD", headerRow: 1, widths: [32, 16, 12, 18, 18, 16, 22, 40], rows: [
+    ["Employee name", "No. of mins late", "Days absent", "SPL HD days worked", "REG HD days worked", "RD days worked", "Team", "Check"].map(H),
+    ...list.map(r => [r.name, z(r.lateMin), z(r.absent), z(r.spl), z(r.reg), z(r.rd), r.team, r.flags.join("; ")])] };
+  const s2 = { name: "ND OT SPL HD", headerRow: 1, widths: [32, 12, 14, 14, 10, 10, 10, 12, 14, 12, 14, 22, 40], rows: [
+    ["Employee name", "ND HRS REG", "ND HRS SPL HD", "ND HRS REG HD", "REG OT", "ND OT", "RD OT", "SPL HD OT", "SPL HD OT ND", "REG HD OT", "REG HD OT ND", "Team", "Check"].map(H),
+    ...list.map(r => [r.name, z(payR2(r.ndReg)), z(payR2(r.ndSpl)), z(payR2(r.ndRegHd)), z(r.ot.reg), z(r.ot.nd), z(r.ot.rd), z(r.ot.spl), z(r.ot.splNd), z(r.ot.regHd), z(r.ot.regHdNd), r.team, r.flags.join("; ")])] };
+  const s3 = { name: "Daily detail", headerRow: 1, widths: [32, 12, 18, 14, 10, 12, 10, 12, 40], rows: [
+    ["Employee name", "Date", "Day type", "Shift", "Status", "Late (min)", "Night (h)", "OT (h)", "Note"].map(H),
+    ...P.daily.map(({ r, x }) => [r.name, x.ymd, x.type.label, x.shift, x.status, z(x.late), z(x.night), z(payR2(x.ot)), x.note.join("; ")])] };
+  const me = myEmployeeRecord(), today = toLocalYMD(new Date());
+  const s4 = { name: "Notes", headerRow: 3, widths: [110], rows: [
+    [{ v: `Payroll data — ${P.from} to ${P.to}`, s: 3 }],
+    [`${closed ? "Month closed in Attendance" : "Month NOT closed yet (scheduled days are projected as Present)"} · exported ${today}${me ? " by " + me.name : ""}`],
+    [],
+    ["Hours, minutes and days only. No pay amounts. Empty cell = zero."],
+    ["Name format: Last name + First name without a space (a guess — multi-word surnames may need a manual fix)."],
+    ["Late: every minute after the shift start counts (no grace period). Early out / leaving during the shift is not counted."],
+    ["Night hours: shift time between 10 PM and 6 AM (breaks are not removed), sorted by the calendar day the hour falls on (regular day / special holiday / regular holiday)."],
+    ["OT: approved OT only, counted in whole hours inside the approved window and sorted by the OT date's day type. Night OT hours go to the ND OT columns only — the shift's night hours (ND HRS) never include OT time."],
+    ["Holiday / rest day days: a scheduled day that falls on a holiday (or an extra day worked on a rest day) with no leave or absence recorded counts as worked, by the shift start date."],
+    ["RD OT includes any night hours (no separate column). Exempt (managerial) staff: OT is not exported."]] };
+  const blob = QF_XLSX.build([s1, s2, s3, s4]);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Payroll_Data_${payState.month}_${payState.half === 1 ? "1-15" : "16-end"}.xlsx`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast(`Exported ${list.length} people ✓`, "success");
+}
+function openPayroll() {
+  if (!(canAccessHR || isPermissionAdmin)) return;
+  if (!payState.month) { const t = new Date(), d = t.getDate(); if (d >= 16) { payState.month = toLocalYMD(t).slice(0, 7); payState.half = 1; } else { const p = new Date(t.getFullYear(), t.getMonth() - 1, 1); payState.month = toLocalYMD(p).slice(0, 7); payState.half = 2; } }
+  hrView = { mode: "payroll" }; document.getElementById("hrModal").classList.add("open"); renderHRModal();
+  if (attAdjListId) loadAttAdjust().then(() => { if (hrView && hrView.mode === "payroll") renderHRModal(); });
+}
+function paySet(k, v) { payState[k] = v; renderHRModal(); }
+function renderPayroll(box) {
+  box.style.width = "min(980px, 96vw)";
+  const P = payCompute(), closed = attClosed.has(payState.month), list = P.rows.filter(r => r.hasData || r.check.length);
+  const sum = (f) => payR2(P.rows.reduce((a, r) => a + f(r), 0)), nChk = P.rows.filter(r => r.check.length).length;
+  const card = (l, v, warn) => `<div style="background:${warn ? "color-mix(in srgb, var(--yellow) 14%, transparent)" : "var(--surface2)"}; border-radius:8px; padding:8px 10px;"><div class="u-small">${l}</div><div style="font-size:18px; font-weight:700;${warn ? " color:var(--yellow);" : ""}">${v}</div></div>`;
+  const nHol = (() => { let n = 0; for (let d = P.from; d <= P.to; d = ymdAdd(d, 1)) if ((holidaysForYear(parseInt(d.slice(0, 4), 10))[d] || []).length) n++; return n; })();
+  const pbtn = (h, l) => `<button class="btn ${payState.half === h ? "btn-primary" : "btn-secondary"} btn-sm" onclick="paySet('half',${h})">${l}</button>`;
+  const q = String(payState.q || "").toLowerCase();
+  const staff = activeStaff().slice().sort((a, b) => a.name.localeCompare(b.name)).filter(e => !q || (e.name + " " + displayTeam(e)).toLowerCase().includes(q));
+  const exN = activeStaff().filter(e => payIsExempt(e.id)).length;
+  const cell = n => n ? n : `<span class="u-muted">·</span>`;
+  box.innerHTML = `
+    <div class="u-row-between"><div><h3 class="u-mb-2">Export for payroll</h3><div class="u-small">Hours, minutes and days by pay type, laid out like Finance's own sheets. No pay amounts.</div></div><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:14px 0 10px;">
+      <input type="month" value="${payState.month}" onchange="paySet('month', this.value || payState.month)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;" />
+      ${pbtn(1, "1–15")}${pbtn(2, "16–end")}
+      <span class="u-small">${P.from} to ${P.to}</span>
+      <span style="font-size:11.5px; font-weight:700; padding:2px 9px; border-radius:999px; ${closed ? "color:var(--green); border:1px solid var(--green);" : "color:var(--yellow); border:1px solid var(--yellow);"}">${closed ? "✓ Month closed" : "Month not closed yet"}</span>
+      <button class="btn btn-primary btn-sm" onclick="payExport()" style="margin-left:auto;">Download Excel</button>
+    </div>
+    ${closed ? "" : `<div class="u-small" style="margin-bottom:8px; color:var(--yellow);">This month isn't closed in Attendance. Scheduled days without a record are projected as Present; late and absent entries made after the export won't be in the file.</div>`}
+    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin-bottom:12px;">
+      ${card("People in the file", list.length)}${card("OT hours (approved)", sum(r => r.otTotal))}${card("Holiday days in period", nHol)}${card("Rows to check", nChk, nChk > 0)}
+    </div>
+    <div style="max-height:46vh; overflow-y:auto; overflow-x:hidden;"><table style="width:100%; font-size:12px; border-collapse:collapse; table-layout:auto;">
+      <thead><tr style="text-align:right; color:var(--text2); position:sticky; top:0; background:var(--surface);"><th style="text-align:left; padding:6px 4px;">Employee</th><th>Mins late</th><th>Absent</th><th>SPL HD days</th><th>REG HD days</th><th>RD days</th><th>Night h</th><th>OT h</th><th style="text-align:left; padding-left:10px;">Check</th></tr></thead>
+      <tbody>${list.map(r => `<tr style="border-top:1px solid var(--border); text-align:right;"><td style="text-align:left; padding:6px 4px;">${escapeHtml(r.e.name)} <span class="u-muted">· ${escapeHtml(r.team)}</span>${r.exempt ? ` <span class="u-small">(Exempt)</span>` : ""}</td><td>${cell(r.lateMin)}</td><td>${cell(r.absent)}</td><td>${cell(r.spl)}</td><td>${cell(r.reg)}</td><td>${cell(r.rd)}</td><td>${cell(r.ndTotal)}</td><td>${r.exempt ? `<span class="u-muted">–</span>` : cell(r.otTotal)}</td><td style="text-align:left; padding-left:10px; min-width:170px;"><div style="display:flex; flex-wrap:wrap; gap:3px;">${r.check.map(f => `<span style="background:color-mix(in srgb, var(--yellow) 18%, transparent); color:var(--yellow); border-radius:6px; padding:1px 6px;">${escapeHtml(f)}</span>`).join("")}</div></td></tr>`).join("") || `<tr><td colspan="9" class="u-small" style="padding:10px;">Nothing recorded in this period.</td></tr>`}</tbody></table></div>
+    <div class="u-small" style="margin:8px 0;">The Excel has 3 sheets: Lates, absences, HD · ND OT SPL HD · Daily detail (plus Notes). Holidays come from the portal's holiday list (Regular / Special) — <a href="#" style="color:var(--accent);" onclick="openHolidayManager(${parseInt(payState.month.slice(0, 4), 10)}); return false;">view or add holidays</a>.</div>
+    <details style="margin-top:6px;" ${payState.openEx ? "open" : ""} ontoggle="payState.openEx = this.open"><summary style="cursor:pointer; font-size:13px; font-weight:600;">Exempt staff (managerial, no OT) — ${exN} marked</summary>
+      <div class="u-small" style="margin:6px 0;">Tick people who get no overtime pay. Their OT is left out of the file. Saved in HR Attendance Adjustments (Type = Exempt).</div>
+      <input type="search" placeholder="Search name or team…" value="${escapeAttr(payState.q || "")}" oninput="payState.q=this.value; clearTimeout(payState.t); payState.t=setTimeout(()=>{renderHRModal(); const i=document.querySelector('#hrModal input[type=search]'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length);}}, 300)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:220px; margin-bottom:6px;" />
+      <div style="max-height:30vh; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:2px 12px;">${staff.map(e => `<label style="display:flex; gap:6px; align-items:center; font-size:12.5px; padding:2px 0;"><input type="checkbox" ${payIsExempt(e.id) ? "checked" : ""} onchange="paySetExempt('${escapeAttr(e.id)}', this.checked)" /> ${escapeHtml(e.name)} <span class="u-muted">· ${escapeHtml(displayTeam(e))}</span></label>`).join("")}</div>
+    </details>`;
+}
+
 function rqIsMgmt() { try { return !!canDraftNte(); } catch (e) { return false; } }
 function rqIsHR() { return !!(canAccessHR || isPermissionAdmin); }
 function rqHasIt() { try { return !!(itListId && itCanUse()); } catch (e) { return false; } }
@@ -19532,6 +19709,7 @@ function renderAttendance(box) {
       ${(canAccessHR || isPermissionAdmin) && leaveUsageListId ? `<button class="btn btn-secondary btn-sm" onclick="shiftsLeaveSync()" title="Record this year's leave from Shifts into HR Leave Usage (credits and profile history)">Sync leave</button><span class="u-small" style="align-self:center;">${escapeHtml(shLastSyncText())}</span>` : ""}
       ${(canAccessHR || isPermissionAdmin) && nteCasesListId ? `<button class="btn btn-secondary btn-sm" onclick="openNteBulk()" title="Create Notices to Explain for everyone who reached the late limit this month">Late NTEs</button>` : ""}
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openAdjLog()" title="Review time-adjustment and offset requests for a month">Adjustments</button>` : ""}
+      ${(canAccessHR || isPermissionAdmin) && attAdjListId ? `<button class="btn btn-secondary btn-sm" onclick="openPayroll()" title="Hours, lates, absences, night work and OT for Finance's payroll (1–15 / 16–end)">Payroll export</button>` : ""}
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openShiftsTest()" title="Check that the Shifts app data can be read (setup test)">Shifts test</button>` : ""}
       ${attListId ? (closed ? `<button class="btn btn-primary btn-sm" onclick="attExportMonth()" title="Download everyone's attendance for this month (summary + daily detail)">Export Excel</button><button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()" title="Unlock this month so records can be changed again">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
       <span class="u-cap-11">${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
