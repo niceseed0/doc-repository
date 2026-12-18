@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-17-160";
+const BUILD_ID = "2026-12-18-161";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -17730,6 +17730,7 @@ function payCompute() {
     const r = { e, name: payName(e), team: displayTeam(e), exempt, lateMin: 0, absent: 0, spl: 0, reg: 0, rd: 0, ndReg: 0, ndSpl: 0, ndRegHd: 0,
       ot: { reg: 0, nd: 0, rd: 0, spl: 0, splNd: 0, regHd: 0, regHdNd: 0 }, flags };
     if (!sched) flags.push("No schedule");
+    attAdj.filter(a => a.type === "SchedEdit" && String(a.empId) === String(e.id) && /^after/.test(a.note || "") && a.date >= from && a.date <= to).forEach(a => flags.push("Schedule edited after start " + a.date.slice(5)));
     const D = {}; const dd = ymd => D[ymd] || (D[ymd] = { ymd, type: payDayType(sched, ymd), status: "", shift: "", late: 0, night: 0, ot: 0, note: [] });
     for (let ymd = from; ymd <= to; ymd = ymdAdd(ymd, 1)) {
       const d = days[ymd]; if (!d) continue;
@@ -19540,9 +19541,11 @@ function openMySchedule(empId, from) {
   const weekly = {};
   DOW_ORDER.forEach(d => { const w = cur ? (cur.weekly[String(d)] || null) : (d >= 1 && d <= 5 ? { s: "09:00", e: "18:00" } : null); weekly[d] = w ? { on: true, s: w.s, e: w.e } : { on: false, s: "09:00", e: "18:00" }; });
   const keepFrom = ymdAdd(toLocalYMD(new Date()), -1);
+  // Exceptions from the last ~2 months that are older than the editor's list are kept untouched (saving must never erase past days).
+  const keepOld = {}; if (cur) Object.entries(cur.exceptions || {}).forEach(([dt, x]) => { if (dt < keepFrom && dt >= ymdAdd(keepFrom, -62)) keepOld[dt] = x; });
   const exceptions = cur ? Object.entries(cur.exceptions || {}).filter(([d]) => d >= keepFrom).sort().map(([d, x]) => ({ date: d, off: !!x.off, label: x.label || "", note: x.note || "", s: x.s || "09:00", e: x.e || "18:00" })) : [];
   const onDays = DOW_ORDER.filter(x => weekly[x].on), same = !onDays.length || onDays.every(x => weekly[x].s === weekly[onDays[0]].s && weekly[x].e === weekly[onDays[0]].e);
-  schedEdit = { empId: String(target.id), name: target.name, isSelf, from: from || "", same, weekly, exceptions, nx: { date: "", to: "", mode: "Vacation Leave", text: "", note: "", s: "09:00", e: "18:00" }, busy: false };
+  schedEdit = { empId: String(target.id), name: target.name, isSelf, from: from || "", same, weekly, exceptions, old: cur ? JSON.parse(JSON.stringify({ weekly: cur.weekly || {}, exceptions: cur.exceptions || {} })) : null, keepOld, reason: "", nx: { date: "", to: "", mode: "Vacation Leave", text: "", note: "", s: "09:00", e: "18:00" }, busy: false };
   hrView = { mode: "mySchedule" };
   document.getElementById("hrModal").classList.add("open");
   renderHRModal();
@@ -19564,6 +19567,57 @@ function schedCopyMonday() {
   if (!schedEdit) return; const m = schedEdit.weekly[1];
   [2, 3, 4, 5].forEach(d => { schedEdit.weekly[d] = { on: m.on, s: m.s, e: m.e }; }); renderHRModal();
 }
+// ── Schedule lock + change history ──────────────────────────────────────────────────────────────────────────
+// A day is "locked" once its shift has started: any earlier day, or today after the ORIGINAL start time. People editing their own
+// schedule cannot change locked days (they send Request adjustment instead); managers / HR can, but must give a reason.
+// Every schedule save is written to HR Attendance Adjustments as Type = SchedEdit rows (shown in Adjustments, Attendance and Payroll export).
+function schedLockedDay(old, ymd) {
+  const today = toLocalYMD(new Date()); if (ymd < today) return true; if (ymd > today) return false;
+  const w = old ? schedWindow(old, ymd) : null, st = w ? hmToMin(w.s) : null, n = new Date();
+  return st != null && n.getHours() * 60 + n.getMinutes() >= st;
+}
+function schedCanEditLocked() { return !!(canAccessHR || isPermissionAdmin || (schedEdit && !schedEdit.isSelf)); }
+function schedMinDate() {
+  if (schedCanEditLocked()) return ""; const t = toLocalYMD(new Date());
+  return schedLockedDay(schedEdit && schedEdit.old, t) ? ymdAdd(t, 1) : t;
+}
+function schedPrepareSave(d, weekly, exceptions) {
+  const old = d.old, today = toLocalYMD(new Date()), keepFrom = ymdAdd(today, -1), oldEx = (old && old.exceptions) || {}, oldWeekly = (old && old.weekly) || {};
+  const norm = w => JSON.stringify(Object.keys(w || {}).sort().map(k => [k, w[k].s, w[k].e]));
+  const xn = x => x ? JSON.stringify([!!x.off, x.label || "", x.note || "", x.off ? "" : x.s, x.off ? "" : x.e]) : "";
+  const weeklyChanged = norm(oldWeekly) !== norm(weekly), changedDates = [];
+  new Set([...Object.keys(oldEx), ...Object.keys(exceptions)]).forEach(dt => { if (dt >= keepFrom && xn(oldEx[dt]) !== xn(exceptions[dt])) changedDates.push(dt); });
+  changedDates.sort();
+  const pastChanged = changedDates.filter(dt => schedLockedDay(old, dt));
+  if (pastChanged.length && !schedCanEditLocked()) { toast("Days that already started are locked. Send Request adjustment from Home, or ask your manager or HR.", "error"); return null; }
+  if (pastChanged.length && !String(d.reason || "").trim()) { toast("Add a reason in the box at the bottom: you are changing days that already started.", "error"); const el = document.getElementById("schedReason"); if (el) el.focus(); return null; }
+  // A change to the usual weekly hours must not rewrite days that already started: pin those days to the old hours.
+  let pinned = 0;
+  if (weeklyChanged && old) for (let ymd = ymdAdd(today, -62); ymd <= today; ymd = ymdAdd(ymd, 1)) {
+    if (!schedLockedDay(old, ymd) || exceptions[ymd] || attClosed.has(ymd.slice(0, 7))) continue;
+    const ow = schedWindow(old, ymd), nw = schedWindow({ weekly, exceptions }, ymd);
+    if ((!ow && !nw) || (ow && nw && ow.s === nw.s && ow.e === nw.e)) continue;
+    exceptions[ymd] = ow ? { s: ow.s, e: ow.e } : { off: true }; pinned++;
+  }
+  return { weeklyChanged, changedDates, pastChanged, pinned, oldEx, oldWeekly };
+}
+async function schedLogSave(d, plan, weekly, exceptions) {
+  if (!attAdjListId || !plan) return;
+  const me = myEmployeeRecord(), emp = employees.find(x => String(x.id) === String(d.empId)); if (!me || !emp) return;
+  const iso = new Date().toISOString(), reason = String(d.reason || "").trim().slice(0, 200), stamp = Date.now();
+  const wt = (wk, dt) => { const w = schedWindow({ weekly: wk, exceptions: {} }, dt); return w ? w.s + "–" + w.e : "day off"; };
+  const ft = (x, wk, dt) => x ? (x.off ? (x.label || "Day off") + (x.note ? " (" + x.note + ")" : "") : x.s + "–" + x.e) : "usual " + wt(wk, dt);
+  const base = { Type: "SchedEdit", EmployeeId: String(emp.id), EmployeeName: emp.name, Team: displayTeam(emp), Cluster: emp.cluster || "", Status: "Logged", DecidedById: String(me.id), DecidedByName: me.name, DecidedAt: iso, RequestedAt: iso };
+  const AFTER = "after the shift started", rows = [], dts = plan.changedDates;
+  if (dts.length > 12) rows.push({ ...base, Title: `SCHED|${emp.id}|bulk|${stamp}`, WorkDate: dts[0], Kind: "bulk", Detected: `${dts.length} days changed (${dts[0]} … ${dts[dts.length - 1]}) → see schedule`, Reason: reason, Note: plan.pastChanged.length ? AFTER : "" });
+  else dts.forEach((dt, i) => rows.push({ ...base, Title: `SCHED|${emp.id}|${dt}|${stamp}${i}`, WorkDate: dt, Kind: "exception", Detected: (ft(plan.oldEx[dt], plan.oldWeekly, dt) + " → " + ft(exceptions[dt], weekly, dt)).slice(0, 250), Reason: reason, Note: schedLockedDay(d.old, dt) ? AFTER : "" }));
+  if (plan.weeklyChanged) rows.push({ ...base, Title: `SCHED|${emp.id}|weekly|${stamp}`, WorkDate: toLocalYMD(new Date()), Kind: "weekly", Detected: ((schedSummary({ weekly: plan.oldWeekly }) || "none") + " → " + (schedSummary({ weekly }) || "none")).slice(0, 250), Reason: reason, Note: plan.pinned ? `${plan.pinned} past day(s) kept as before` : "" });
+  try { for (const r of rows) await adjCreate(r); } catch (e) { toast("Schedule saved, but the change history could not be written: " + e.message, "error"); }
+}
+function attSchedEditTag(empId, ymd) {
+  const L = attAdj.filter(a => a.type === "SchedEdit" && a.empId === String(empId) && a.date === ymd && a.kind !== "weekly"); if (!L.length) return "";
+  return L.map(a => { const late = /^after/.test(a.note || ""), self = a.decidedById === String(a.empId); return ` <span style="color:${late ? "var(--yellow)" : "var(--text3)"};" title="${escapeAttr((a.detected || "") + (a.reason ? " — " + a.reason : ""))}">· schedule edited${late ? " after start" : ""} by ${escapeHtml(a.decidedBy || "?")}${self ? " (self)" : ""}</span>`; }).join("");
+}
 function schedNx(key, val) { if (!schedEdit) return; schedEdit.nx[key] = val; if (key === "mode") renderHRModal(); }
 function schedAddException() {
   const x = schedEdit && schedEdit.nx; if (!x) return;
@@ -19579,13 +19633,14 @@ function schedAddException() {
     for (let d = x.date, g = 0; d <= x.to && g < 62; d = ymdAdd(d, 1), g++) { const w = schedEdit.weekly[ymdDow(d)]; if (w && w.on) dates.push(d); }
     if (!dates.length) { toast("No working days in that range.", "error"); return; }
   }
+  if (!schedCanEditLocked() && dates.some(dt => schedLockedDay(schedEdit.old, dt))) { toast("That day has already started, so it is locked. Send Request adjustment from Home, or ask your manager or HR.", "error"); return; }
   schedEdit.exceptions = schedEdit.exceptions.filter(e => !dates.includes(e.date));
   const note = (x.mode === "Sick Leave" || x.mode === "Emergency Leave") ? String(x.note || "").trim().slice(0, 120) : "";
   dates.forEach(date => schedEdit.exceptions.push({ date, off: !isHours, label: isHours ? "" : (isEtc ? String(x.text).trim().slice(0, 40) : x.mode), note, s: x.s, e: x.e }));
   schedEdit.exceptions.sort((a, b) => a.date.localeCompare(b.date));
   schedEdit.nx.date = ""; schedEdit.nx.to = ""; schedEdit.nx.note = ""; renderHRModal();
 }
-function schedRemoveException(date) { if (!schedEdit) return; schedEdit.exceptions = schedEdit.exceptions.filter(e => e.date !== date); renderHRModal(); }
+function schedRemoveException(date) { if (!schedEdit) return; if (!schedCanEditLocked() && schedLockedDay(schedEdit.old, date)) { toast("That day has already started, so it is locked.", "error"); return; } schedEdit.exceptions = schedEdit.exceptions.filter(e => e.date !== date); renderHRModal(); }
 function renderScheduleEditor(box) {
   box.style.width = "min(560px, 94vw)";
   const d = schedEdit; if (!d) return;
@@ -19612,9 +19667,9 @@ function renderScheduleEditor(box) {
       <div style="font-size:13px; font-weight:700; margin-bottom:6px;">Exceptions (one-off changes)</div>
       ${d.exceptions.length ? d.exceptions.map(x => `<div style="display:flex; align-items:center; gap:10px; font-size:12.5px; padding:4px 0;">
         <span style="width:100px;">${escapeHtml(x.date)}</span><span style="flex:1; color:var(--text2);">${x.off ? escapeHtml(x.label || "Day off") + (x.note ? ` <span style="color:var(--text3);">— ${escapeHtml(x.note)}</span>` : "") : `${escapeHtml(fmt12(x.s))} – ${escapeHtml(fmt12(x.e))}`}</span>
-        <button class="btn btn-secondary btn-sm" onclick="schedRemoveException('${escapeAttr(x.date)}')" style="padding:2px 8px;">✕</button></div>`).join("") : `<div style="font-size:12px; color:var(--text3); margin-bottom:6px;">None.</div>`}
+        ${!schedCanEditLocked() && schedLockedDay(d.old, x.date) ? `<span class="u-small" title="This day has already started">Locked</span>` : `<button class="btn btn-secondary btn-sm" onclick="schedRemoveException('${escapeAttr(x.date)}')" style="padding:2px 8px;">✕</button>`}</div>`).join("") : `<div style="font-size:12px; color:var(--text3); margin-bottom:6px;">None.</div>`}
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px;">
-        <input type="date" value="${escapeAttr(d.nx.date)}" onchange="schedNx('date', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;" />
+        <input type="date" value="${escapeAttr(d.nx.date)}" ${schedMinDate() ? `min="${escapeAttr(schedMinDate())}"` : ""} onchange="schedNx('date', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;" />
         <span style="font-size:12px; color:var(--text3);">to</span>
         <input type="date" value="${escapeAttr(d.nx.to || "")}" min="${escapeAttr(d.nx.date || "")}" title="Optional — for several days in a row" onchange="schedNx('to', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;" />
         <select onchange="schedNx('mode', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;">
@@ -19625,6 +19680,7 @@ function renderScheduleEditor(box) {
         <button class="btn btn-secondary btn-sm" onclick="schedAddException()">+ Add</button>
       </div>
     </div>
+    ${schedCanEditLocked() ? `<div style="margin-top:12px;"><div class="u-small" style="margin-bottom:4px;">Reason for the change (required when you change days that already started)</div><input id="schedReason" type="text" maxlength="200" value="${escapeAttr(d.reason || "")}" oninput="schedEdit.reason=this.value" placeholder="e.g. Approved by manager: system outage" style="width:100%; padding:6px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;" /></div>` : `<div class="u-small" style="margin-top:12px;">Days that have already started are locked. To correct one, use Request adjustment on Home. Every schedule change is recorded in the Adjustments history.</div>`}
     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
       <button class="btn btn-secondary" onclick="${d.from === "manage" ? "openSchedManage()" : "closeHRModal()"}">${d.from === "manage" ? "Back" : "Cancel"}</button>
       <button class="btn btn-primary" ${d.busy ? "disabled" : ""} onclick="saveSchedule()">${d.busy ? "Saving…" : "Save"}</button>
@@ -19642,6 +19698,8 @@ async function saveSchedule() {
   }
   const exceptions = {};
   d.exceptions.forEach(x => { exceptions[x.date] = x.off ? (x.label ? (x.note ? { off: true, label: x.label, note: x.note } : { off: true, label: x.label }) : { off: true }) : { s: x.s, e: x.e }; });
+  Object.entries(d.keepOld || {}).forEach(([dt, x]) => { if (!exceptions[dt]) exceptions[dt] = x; });
+  const plan = schedPrepareSave(d, weekly, exceptions); if (!plan) return;
   const fields = { Title: d.name, EmployeeId: d.empId, Weekly: JSON.stringify(weekly), Exceptions: JSON.stringify(exceptions), UpdatedAt: new Date().toISOString() };
   d.busy = true; renderHRModal(); setSyncing(true);
   try {
@@ -19651,6 +19709,7 @@ async function saveSchedule() {
     else { id = (await graphFetch(base, { method: "POST", body: JSON.stringify({ fields }) })).id; }
     schedMap.set(d.empId, { itemId: id, weekly, exceptions, upd: fields.UpdatedAt });
     setSyncing(false, true); toast("Schedule saved.", "success");
+    await schedLogSave(d, plan, weekly, exceptions);
     const back = d.from === "manage"; schedEdit = null;
     if (back) { hrView = { mode: "schedManage" }; renderHRModal(); } else closeHRModal();
     refreshHomeStatus();
@@ -19733,7 +19792,7 @@ function renderAttendance(box) {
         const extra = attExtra(d);
         const del = d.src === "off" ? `attDeleteTimeOff('${escapeAttr(d.itemId)}')` : d.src === "auto" || d.src === "sched" || d.src === "adj" || (d.src === "log" && d.k === "present") ? "" : `attDeleteLogDay('${escapeAttr(sel.e.id)}', '${escapeAttr(ymd)}')`;
         return `<div style="display:grid; grid-template-columns:100px 90px 140px 1fr 32px; gap:8px; font-size:12px; align-items:center;"><span>${escapeHtml(ymd)}</span><b style="color:${col}; ${d.src === "auto" ? "opacity:.7;" : ""}">${escapeHtml(lab)}</b>
-          <span style="color:var(--text2);">${shiftOf(ymd, d) ? "shift " + escapeHtml(shiftOf(ymd, d)) : ""}</span><span class="u-muted">${escapeHtml(extra)}</span>${del ? `<button class="btn btn-secondary btn-sm" style="padding:1px 6px;" title="Remove" onclick="${del}">✕</button>` : "<span></span>"}</div>`; }).join("")}
+          <span style="color:var(--text2);">${shiftOf(ymd, d) ? "shift " + escapeHtml(shiftOf(ymd, d)) : ""}</span><span class="u-muted">${escapeHtml(extra)}${attSchedEditTag(sel.e.id, ymd)}</span>${del ? `<button class="btn btn-secondary btn-sm" style="padding:1px 6px;" title="Remove" onclick="${del}">✕</button>` : "<span></span>"}</div>`; }).join("")}
       </div></div>` : ""}`;
 }
 function attSearch(v) {
@@ -20429,6 +20488,11 @@ function openAdjLog() {
 function adjLogSet(k, v) { adjLogState[k] = v; renderHRModal(); }
 function adjLogBack() { hrView = { mode: "attendance" }; renderHRModal(); }
 function adjLogRow(a) {
+  if (a.type === "SchedEdit") {
+    const parts = String(a.detected || "").split(" → "), late = /^after/.test(a.note || ""), self = !!a.decidedById && a.decidedById === String(a.empId);
+    return { a, date: a.date, name: a.empName, team: a.team, type: "Schedule edit", before: parts[0] || "—", after: parts[1] || "—", detail: a.kind === "weekly" ? "usual weekly hours" : a.kind === "bulk" ? "several days" : "", reason: a.reason || "—", note: a.note || "", status: late ? "After start" : "Logged",
+      who: [(a.decidedBy || "?") + (self ? " (self)" : ""), a.decidedAt ? new Date(a.decidedAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : ""].filter(Boolean).join(" · "), decisionNote: "" };
+  }
   const first = String(a.detected || "").split(" · ")[0] || "—";
   const reason = a.type === "Offset" ? "Offset" : a.type === "Confirm" ? "Confirmed as recorded" : (a.reason || "—");
   const typeLabel = a.type === "Offset" ? "Offset" : a.type === "Confirm" ? "Confirmation" : "Adjustment";
@@ -20453,7 +20517,7 @@ function adjLogRow(a) {
 }
 function adjLogRows() {
   const st = adjLogState;
-  return attAdj.filter(a => a.date && a.date.slice(0, 7) === st.month && (adjIsReq(a) || (st.confirms && a.type === "Confirm"))).map(adjLogRow)
+  return attAdj.filter(a => a.date && a.date.slice(0, 7) === st.month && (adjIsReq(a) || a.type === "SchedEdit" || (st.confirms && a.type === "Confirm"))).map(adjLogRow)
     .filter(r => (!st.type || r.type === st.type) && (!st.status || r.status === st.status) && (!st.team || r.team === st.team) && (!st.reason || r.reason === st.reason))
     .sort((x, y) => x.date.localeCompare(y.date) || x.name.localeCompare(y.name));
 }
@@ -20470,29 +20534,29 @@ function renderAdjLog(box) {
   const st = adjLogState, all = attAdj.filter(a => a.date), thisMonth = all.filter(a => a.date.slice(0, 7) === st.month && adjIsReq(a));
   const nowM = toLocalYMD(new Date()).slice(0, 7), back = Array.from({ length: 12 }, (_, i) => { const d = new Date(Number(nowM.slice(0, 4)), Number(nowM.slice(5, 7)) - 1 - i, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); });
   const months = [...new Set([...all.map(a => a.date.slice(0, 7)), ...back, st.month])].sort().reverse();
-  const rows = adjLogRows(), cnt = k => thisMonth.filter(a => a.status === k).length;
+  const rows = adjLogRows(), cnt = k => thisMonth.filter(a => a.status === k).length, schedEdits = all.filter(a => a.date.slice(0, 7) === st.month && a.type === "SchedEdit");
   const sel = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:auto; max-width:170px; flex:0 0 auto;";
   const opts = (list, cur, any) => `<option value="">${any}</option>` + list.map(v => `<option ${v === cur ? "selected" : ""}>${escapeHtml(v)}</option>`).join("");
   const teams = [...new Set(thisMonth.map(a => a.team).filter(Boolean))].sort();
   const reasons = {}; thisMonth.forEach(a => { const r = a.type === "Offset" ? "Offset" : (a.reason || "—"); reasons[r] = (reasons[r] || 0) + 1; });
   const reasonList = Object.keys(reasons).sort((x, y) => reasons[y] - reasons[x]);
   const stat = (l, n) => `<div style="background:var(--surface2); border-radius:8px; padding:8px 12px; min-width:90px;"><div class="u-small">${l}</div><div style="font-size:20px; font-weight:700;">${n}</div></div>`;
-  const stCol = s => s === "Approved" ? "var(--green)" : s === "Rejected" ? "var(--red, #ef4444)" : s === "Pending" ? "var(--yellow)" : "var(--text3)";
+  const stCol = s => s === "Approved" ? "var(--green)" : s === "Rejected" ? "var(--red, #ef4444)" : s === "Pending" || s === "After start" ? "var(--yellow)" : "var(--text3)";
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
-      <div><h3 class="u-mb-2">Attendance adjustments</h3><div class="u-small">Time-adjustment and offset requests by work date: what was flagged, what changed, why, and who decided. Read-only.</div></div>
+      <div><h3 class="u-mb-2">Attendance adjustments</h3><div class="u-small">Time-adjustment and offset requests, and every schedule edit, by work date: what changed, why, and who did it. Read-only. "After start" = the schedule of a day was changed after its shift had started.</div></div>
       <button class="btn btn-secondary u-pad-4-10" onclick="adjLogBack()">✕</button>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:10px 0;">
       <select style="${sel}" onchange="adjLogSet('month', this.value)">${months.map(m => `<option ${m === st.month ? "selected" : ""}>${m}</option>`).join("")}</select>
-      <select style="${sel}" onchange="adjLogSet('type', this.value)">${opts(["Adjustment", "Offset"], st.type, "All types")}</select>
+      <select style="${sel}" onchange="adjLogSet('type', this.value)">${opts(["Adjustment", "Offset", "Schedule edit"], st.type, "All types")}</select>
       <select style="${sel}" onchange="adjLogSet('team', this.value)">${opts(teams, st.team, "All teams")}</select>
-      <select style="${sel}" onchange="adjLogSet('status', this.value)">${opts(["Approved", "Pending", "Rejected", "Cancelled"], st.status, "All statuses")}</select>
+      <select style="${sel}" onchange="adjLogSet('status', this.value)">${opts(["Approved", "Pending", "Rejected", "Cancelled", "Logged", "After start"], st.status, "All statuses")}</select>
       <select style="${sel}" onchange="adjLogSet('reason', this.value)">${opts(reasonList, st.reason, "All reasons")}</select>
       <label class="u-small" style="display:inline-flex; gap:5px; align-items:center;"><input type="checkbox" ${st.confirms ? "checked" : ""} onchange="adjLogSet('confirms', this.checked)" /> Include confirmations</label>
       <button class="btn btn-primary btn-sm" style="margin-left:auto;" onclick="adjLogExport()">Export Excel</button>
     </div>
-    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${stat("Requests", thisMonth.length)}${stat("Approved", cnt("Approved"))}${stat("Pending", cnt("Pending"))}${stat("Rejected", cnt("Rejected"))}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${stat("Requests", thisMonth.length)}${stat("Approved", cnt("Approved"))}${stat("Pending", cnt("Pending"))}${stat("Rejected", cnt("Rejected"))}${stat("Schedule edits", schedEdits.length)}${stat("After start", schedEdits.filter(a => /^after/.test(a.note || "")).length)}</div>
     ${reasonList.length ? `<div class="u-small" style="margin-bottom:8px;">Reasons this month: ${reasonList.map(r => escapeHtml(r) + " " + reasons[r]).join(" · ")}</div>` : ""}
     <div style="max-height:52vh; overflow:auto; font-size:12.5px; border-top:1px solid var(--border);">
       <div style="display:grid; grid-template-columns:78px 1.2fr 1.6fr 1.6fr 1fr; gap:10px; padding:7px 0; color:var(--text3); font-size:12px; position:sticky; top:0; background:var(--surface);"><span>Date</span><span>Employee</span><span>Before → after</span><span>Reason</span><span>Status</span></div>
