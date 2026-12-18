@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-173";
+const BUILD_ID = "2026-12-18-174";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -20163,10 +20163,15 @@ function renderAttendance(box) {
       ${(canAccessHR || isPermissionAdmin) && attAdjListId ? `<button class="btn btn-secondary btn-sm" onclick="openPayroll()" title="Hours, lates, absences, night work and OT for Finance's payroll (1–15 / 16–end)">Payroll export</button>` : ""}
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openShiftsTest()" title="Check that the Shifts app data can be read (setup test)">Shifts test</button>` : ""}
       ${attListId ? (closed ? `<button class="btn btn-primary btn-sm" onclick="attExportMonth()" title="Download everyone's attendance for this month (summary + daily detail)">Export Excel</button><button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()" title="Unlock this month so records can be changed again">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
-      ${(canAccessHR || isPermissionAdmin) && !closed ? `<button class="btn btn-secondary btn-sm" onclick="attShRead(attState.month)" title="Read everyone's clock-ins from Teams Shifts and record lates / no-shows (employees confirm or dispute afterwards)">Read Shifts</button><button class="btn ${attState.unc ? "btn-primary" : "btn-secondary"} btn-sm" onclick="attState.unc=!attState.unc; renderHRModal()" title="Only people who still have unconfirmed late / absent days">Unconfirmed only</button>` : ""}
-      <span class="u-cap-11" style="${!closed && !shDet.cache[attState.month] ? "color:var(--yellow);" : ""}">${!closed && (canAccessHR || isPermissionAdmin) ? escapeHtml(attShStatusText(attState.month)) + " · " : ""}${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
+      <span class="u-cap-11">${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
     </div>
-    ${(canAccessHR || isPermissionAdmin) && !shRead ? `<div style="margin:6px 0; padding:7px 10px; border:1px solid var(--yellow); border-radius:8px; color:var(--yellow); font-size:12px;">Shifts has not been read for ${escapeHtml(attState.month)} yet. Days below with no record are only projected as Present — real lates / no-shows from Shifts are not included until “✓ Shifts read” appears.</div>` : ""}
+    ${(canAccessHR || isPermissionAdmin) && !closed ? (() => {
+      const c = shDet.cache[attState.month], busy = shDet.busy, col = busy ? "var(--accent)" : c ? "var(--green)" : "var(--yellow)";
+      const d = c ? new Date(c.at) : null, when = d ? (toLocalYMD(d) === toLocalYMD(new Date()) ? "today" : d.toLocaleDateString([], { month: "short", day: "numeric" })) + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+      const line = busy ? `Reading Shifts for ${escapeHtml(shDet.month0 || "")}… ${escapeHtml(shiftsPrev.msg || "")} (can take a few minutes)` : shDet.err ? `✗ ${escapeHtml(shDet.err)}${c ? " — showing the data read " + escapeHtml(when) : ""}` : c ? `<b>Shifts data for ${escapeHtml(attState.month)}: as of ${escapeHtml(when)}</b> · ${c.people} people` : `<b>Shifts has not been read for ${escapeHtml(attState.month)} yet.</b> Lates and no-shows from Shifts are not included — days with no record are only projected as Present.`;
+      const btn = `<button class="btn ${c ? "btn-secondary" : "btn-primary"} btn-sm" ${busy ? "disabled" : ""} onclick="attShRead(attState.month)">${busy ? "Reading…" : c ? "Refresh from Shifts" : "Read Shifts now"}</button>`;
+      return `<div style="margin:6px 0; padding:8px 10px; border:1px solid ${col}; border-radius:8px; font-size:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span style="flex:1; min-width:240px; color:${col};">${line}</span>${btn}${c ? `<button class="btn ${attState.unc ? "btn-primary" : "btn-secondary"} btn-sm" onclick="attState.unc=!attState.unc; renderHRModal()" title="Only people who still have unconfirmed late / absent days">Unconfirmed only</button>` : ""}</div>`;
+    })() : ""}
     <div id="attListBox" style="overflow-x:auto; max-height:52vh; overflow-y:auto;">
     <table style="width:100%; border-collapse:collapse; font-size:12px;">
       <thead><tr style="color:var(--text3); text-align:right; position:sticky; top:0; background:var(--surface);"><th style="text-align:left; padding:6px 8px;">Employee</th><th style="text-align:left;">Team</th><th>Worked</th><th>Late</th><th>Late min</th><th>Absent</th><th>Leave</th><th>Sick</th><th>Holiday</th><th title="Late / absent days from Shifts that nobody has confirmed yet">Unconf.</th></tr></thead>
