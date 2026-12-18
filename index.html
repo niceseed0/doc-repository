@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-166";
+const BUILD_ID = "2026-12-18-168";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -17977,22 +17977,23 @@ function cutDownloadC(C) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast(`Cutoff Dashboard for ${team}: ${C.rows.length} people, ${C.checks.length} to check ✓`, "success");
 }
-function cutDownloadAll() {
+function cutDownloadAll(mode) { // mode "one" = a single MAIN sheet with a Team column (filter by team); otherwise one tab per team
   if (!(canAccessHR || isPermissionAdmin)) return;
   const teams = cutTeams(); if (!teams.length) { toast("No team to export.", "error"); return; }
-  const key = cutKeyOf(payState.month, payState.half), H = t => ({ v: t, s: 1 }), used = new Set(), sheets = [], sum = [], chkRows = []; let from = "", to = "";
+  const key = cutKeyOf(payState.month, payState.half), H = t => ({ v: t, s: 1 }), used = new Set(), sheets = [], sum = [], chkRows = [], oneRows = []; let from = "", to = "", oneHead = null, oneWidths = [];
   teams.forEach(team => {
     const C = cutCompute(team); C.key = key; C.closed = attClosed.has(payState.month); from = C.from; to = C.to; if (!C.rows.length) return;
     let nm = team.replace(/[\[\]:*?\/\\]/g, " ").trim().slice(0, 28) || "Team", n = 2; while (used.has(nm.toLowerCase())) nm = nm.slice(0, 26) + " " + n++;
-    used.add(nm.toLowerCase()); const m = cutMainSheet(C); m.name = nm; sheets.push(m);
+    used.add(nm.toLowerCase()); const m = cutMainSheet(C); m.name = nm; sheets.push(m); C.rows.length && oneRows.push(...m.rows.slice(3).map(r => [{ v: team, s: 0 }, ...r])); if (!oneHead) { oneHead = [{ v: "Team", s: 1 }, ...m.rows[2]]; oneWidths = [20, ...m.widths]; }
     sum.push([team, C.rows.length, C.checks.length, C.rows.reduce((x, r) => x + (r.late || 0), 0), C.rows.reduce((x, r) => x + (r.unpaid || 0), 0), C.rows.reduce((x, r) => x + (r.paid || 0), 0)]);
     C.checks.forEach(c => chkRows.push([team, c.r.name, c.d, c.t, c.todo]));
   });
   if (!sheets.length) { toast("No data to export.", "error"); return; }
   const summary = { name: "Summary", headerRow: 3, widths: [30, 10, 10, 12, 14, 14], rows: [[{ v: `ELITE GLOBAL — Cutoff Dashboard · all teams`, s: 3 }], [`${from} to ${to} · generated ${toLocalYMD(new Date())} · one sheet per team`], ["Team", "People", "To check", "Late (min)", "Unpaid absence (days)", "Paid absences (days)"].map(H), ...sum] };
   const chk = { name: "Check list", headerRow: 1, widths: [24, 30, 12, 48, 48], rows: [["Team", "Employee", "Date", "What needs a check", "What to do"].map(H), ...(chkRows.length ? chkRows : [["Nothing to check", "", "", "", ""]])] };
-  const blob = QF_XLSX.build([summary, ...sheets, chk, cutNotesSheet()]);
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Cutoff_Dashboard_ALL_${from}_${to}.xlsx`;
+  const one = { name: "All teams", headerRow: 3, widths: oneWidths, rows: [[{ v: "ELITE GLOBAL — Cutoff Dashboard · all teams", s: 3 }], [`${from} to ${to} · use the filter on the Team column to see one team`], oneHead, ...oneRows] };
+  const blob = QF_XLSX.build(mode === "one" ? [summary, one, chk, cutNotesSheet()] : [summary, ...sheets, chk, cutNotesSheet()]);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Cutoff_Dashboard_ALL${mode === "one" ? "_one-sheet" : ""}_${from}_${to}.xlsx`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast(`Cutoff Dashboard for ${sheets.length} teams: ${chkRows.length} to check ✓`, "success");
 }
@@ -18013,7 +18014,7 @@ function cutSectionHtml() {
     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
       <select onchange="paySet('team', this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;">${teams.map(t => `<option value="${escapeAttr(t)}" ${t === payState.team ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select>
       <span class="u-small">${C.rows.length} people · ${C.checks.length} to check</span>
-      <span style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="cutExport()">Download this team</button><button class="btn btn-secondary btn-sm" onclick="cutDownloadAll()">Download all teams (one file)</button>${pub ? `<button class="btn btn-secondary btn-sm" onclick="cutPublish('team')">Publish this team</button><button class="btn btn-primary btn-sm" onclick="cutPublish('all')">Publish all teams</button>` : ""}</span></div>
+      <span style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="cutExport()">Download this team</button><button class="btn btn-secondary btn-sm" onclick="cutDownloadAll()" title="One file, a tab for each team">All teams · tab per team</button><button class="btn btn-secondary btn-sm" onclick="cutDownloadAll('one')" title="One file, one sheet with a Team column you can filter">All teams · one sheet</button>${pub ? `<button class="btn btn-secondary btn-sm" onclick="cutPublish('team')">Publish this team</button><button class="btn btn-primary btn-sm" onclick="cutPublish('all')">Publish all teams</button>` : ""}</span></div>
     ${payState.cutBusy ? `<div class="u-small" style="color:var(--yellow); margin-bottom:6px;">Publishing… ${escapeHtml(payState.cutMsg || "")} Please keep this window open.</div>` : ""}
     ${C.checks.length ? `<div style="max-height:18vh; overflow-y:auto; font-size:12.5px; margin-bottom:8px;">${C.checks.map(c => `<div style="display:flex; gap:8px; padding:3px 0; border-top:1px solid var(--border);"><span style="width:180px;">${escapeHtml(c.r.name)}</span><span style="flex:1; color:var(--yellow);">${escapeHtml(c.t)}</span><span class="u-small">${escapeHtml(c.todo)}</span></div>`).join("")}</div>` : `<div class="u-small" style="margin-bottom:8px;">Nothing to check for ${escapeHtml(payState.team)}.</div>`}
     ${pub ? `<div style="font-size:12.5px; font-weight:600; margin:8px 0 4px;">Published status — ${escapeHtml(attendancePeriodLabel(key))}</div>
@@ -18054,7 +18055,7 @@ function renderCutReview(box) {
   const C = cutToC(sn, t.team, t.weekKey), open = sn.notes.filter(n => n.status === "Open"), done = t.status === "Closed", prev = !!t.preview, confirmedHere = sn.confirm && String(sn.confirm.reason) === sn.v;
   const inp = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;", DN = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
   box.innerHTML = `
-    <div class="u-row-between"><div><h3 class="u-mb-2">Cutoff Dashboard — ${escapeHtml(t.team)}</h3><div class="u-small">${escapeHtml(attendancePeriodLabel(t.weekKey))} · ${escapeHtml(C.from)} to ${escapeHtml(C.to)} · version ${escapeHtml(sn.v)}, published ${escapeHtml(String(sn.head.decidedAt).slice(0, 10))} by ${escapeHtml(sn.head.decidedBy || "HR")}</div></div><button class="btn btn-secondary u-pad-4-10" onclick="${prev ? "openPayroll()" : "closeHRModal()"}">${prev ? "← Back" : "✕"}</button></div>
+    <div class="u-row-between"><div><h3 class="u-mb-2">Cutoff Dashboard — ${escapeHtml(t.team)}</h3><div class="u-small">${escapeHtml(attendancePeriodLabel(t.weekKey))} · ${escapeHtml(C.from)} to ${escapeHtml(C.to)} · version ${escapeHtml(sn.v)}, published ${escapeHtml(String(sn.head.decidedAt).slice(0, 10))} by ${escapeHtml(sn.head.decidedBy || "HR")}</div></div><button class="btn btn-secondary u-pad-4-10" onclick="${prev ? "openPayroll(true)" : "closeHRModal()"}">${prev ? "← Back" : "✕"}</button></div>
     ${prev ? `<div style="background:var(--surface2); border:1px solid var(--yellow); border-radius:8px; padding:8px 12px; font-size:12.5px; margin-top:8px;"><b style="color:var(--yellow);">Preview</b> — this is what the team manager sees. Nothing you do here is sent or saved.</div>` : ""}
     <div class="u-small" style="margin:8px 0;">Compare each person's days with your own records. If something is wrong, send a fix request below. HR corrects the attendance and publishes a new version for you to confirm. If everything is correct, confirm and submit.</div>
     <div style="overflow-x:auto; max-height:40vh; overflow-y:auto;"><table style="border-collapse:collapse; font-size:11.5px; min-width:100%;">
@@ -18103,9 +18104,10 @@ async function cutConfirm() {
     setSyncing(false, true); toast("Cutoff Dashboard confirmed and submitted ✓", "success"); renderTabs(); closeRecurringTaskModal();
   } catch (e) { setSyncing(false, false); toast("Could not submit: " + e.message, "error"); }
 }
-function openPayroll() {
+// Opens on the month shown in Attendance (1–15 for the current or a coming month, 16–end for a past month). keep = coming back from a sub-view: leave the choice as it is.
+function openPayroll(keep) {
   if (!(canAccessHR || isPermissionAdmin)) return;
-  if (!payState.month) { const t = new Date(), d = t.getDate(); if (d >= 16) { payState.month = toLocalYMD(t).slice(0, 7); payState.half = 1; } else { const p = new Date(t.getFullYear(), t.getMonth() - 1, 1); payState.month = toLocalYMD(p).slice(0, 7); payState.half = 2; } }
+  if (!keep || !payState.month) { const cur = toLocalYMD(new Date()).slice(0, 7), am = attState.month || cur; payState.month = am; payState.half = am < cur ? 2 : 1; }
   hrView = { mode: "payroll" }; document.getElementById("hrModal").classList.add("open"); renderHRModal();
   if (attAdjListId) loadAttAdjust().then(() => { if (hrView && hrView.mode === "payroll") renderHRModal(); });
 }
@@ -20803,7 +20805,7 @@ function renderAttendanceCheck() {
 let adjLogState = { month: "", type: "", status: "", team: "", reason: "", confirms: false };
 function openAdjLog() {
   if (!(canAccessHR || isPermissionAdmin)) return;
-  if (!adjLogState.month) adjLogState.month = attState.month || toLocalYMD(new Date()).slice(0, 7);
+  adjLogState.month = attState.month || toLocalYMD(new Date()).slice(0, 7); // follows the month shown in Attendance
   hrView = { mode: "adjLog" };
   document.getElementById("hrModal").classList.add("open"); renderHRModal();
 }
