@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-162";
+const BUILD_ID = "2026-12-18-163";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -11158,10 +11158,10 @@ const QF_XLSX = (() => {
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts>
 <fonts count="4"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="14"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts>
-<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F2937"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F4F6"/></patternFill></fill></fills>
+<fills count="9"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F2937"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F4F6"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFEE2E2"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE5E7EB"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFDE047"/></patternFill></fill></fills>
 <borders count="2"><border/><border><left style="thin"><color rgb="FFD1D5DB"/></left><right style="thin"><color rgb="FFD1D5DB"/></right><top style="thin"><color rgb="FFD1D5DB"/></top><bottom style="thin"><color rgb="FFD1D5DB"/></bottom></border></borders>
 <cellStyleXfs count="1"><xf/></cellStyleXfs>
-<cellXfs count="8">
+<cellXfs count="14">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="top"/></xf>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
@@ -11170,7 +11170,7 @@ const QF_XLSX = (() => {
 <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
 <xf numFmtId="164" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="top"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-</cellXfs></styleSheet>`;
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="3" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="3" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs></styleSheet>`;
   function zip(files) { // files: [{ name, data(Uint8Array) }] — stored, no compression
     const parts = [], central = []; let offset = 0;
     const u16 = n => [n & 255, (n >> 8) & 255], u32 = n => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
@@ -17675,7 +17675,7 @@ function otExport() {
 // Layout follows Finance's own sheets: "lates and absences" and "ND OT SPL HD".
 // Sources: attendance (attMonthDays), work schedules (schedMap), PH holidays (holidaysForYear: Regular / Special),
 // approved OT (HR Attendance Adjustments, Type=OT). "Exempt" (managerial, no OT) is stored as Type="Exempt" rows in the same list.
-let payState = { month: "", half: 2, msg: "", q: "", openEx: false };
+let payState = { month: "", half: 2, msg: "", q: "", openEx: false, team: "", openCut: false };
 function payExemptRow(empId) { return attAdj.find(a => a.type === "Exempt" && String(a.empId) === String(empId)); }
 // Managers (Assistant Product Manager and above, incl. Head of Operations) get no holiday, night or overtime pay; others can be ticked by hand.
 function payAutoExempt(e) { return !!e && (positionRankIndex(e.position) <= positionRankIndex("Assistant Product Manager") || /^head\s*of\s*operations?\b/i.test(e.position || "")); }
@@ -17808,6 +17808,110 @@ function payExport() {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast(`Exported ${list.length} people ✓`, "success");
 }
+// ── Cutoff Dashboard (per team, same layout as the managers' MAIN sheet) ────────────────────────────────────────
+// Built from the same data as the payroll export: attendance, schedules, holidays, OT. Managers only review the CHECK items.
+function cutPos(p) { const m = { "Senior Product Manager": "SPM", "Product Manager": "PM", "Assistant Product Manager": "APM", "Senior Game Master": "SGM", "Game Master": "GM" }; return m[p] || p || ""; }
+function cutLeaveCode(label, kind) {
+  const t = String(label || ""), wop = /without\s*pay|w\/o|unpaid|\blwop\b|wop/i.test(t);
+  if (/special\s*rd|\bsrd\b/i.test(t)) return "SRD";
+  if (/trans\w*\s*rd|\btrd\b/i.test(t)) return "TRD";
+  if (/birthday|b-?day/i.test(t)) return wop ? "BDAY LWOP" : "BDAY L";
+  if (/sick|\bsl\b|medical/i.test(t) || kind === "sick") return wop ? "SLWOP" : "SL";
+  if (/emergency|\bel\b/i.test(t)) return wop ? "ELWOP" : "EL";
+  if (/calamity/i.test(t)) return "CL";
+  if (/maternity/i.test(t)) return "maternity leave";
+  if (/paternity/i.test(t)) return "paternity leave";
+  if (/bereave/i.test(t)) return "bereavement";
+  if (/single\s*parent|solo\s*parent|\bspl\b/i.test(t)) return "SPL";
+  if (/offset/i.test(t)) return "OFFSET";
+  if (/holiday|\bph\b/i.test(t) || kind === "holiday") return "HD";
+  if (/vacation|\bvl\b|^\s*leave\s*$/i.test(t) || kind === "leave") return /vacation|\bvl\b|^\s*leave\s*$/i.test(t) ? (wop ? "VLWOP" : "VL") : "";
+  return "";
+}
+const CUT_PAID = ["VL", "SL", "EL", "CL", "BDAY L", "SPL", "bereavement", "maternity leave", "paternity leave", "HD"];
+function cutHours(w) { if (!w) return 0; const dur = (hmToMin(w.e) - hmToMin(w.s) + 1440) % 1440; return dur >= 360 ? dur / 60 - 1 : dur / 60; }
+function cutTeams() { return Array.from(new Set(activeStaff().map(e => displayTeam(e)).filter(Boolean))).sort((a, b) => a.localeCompare(b)); }
+function cutCompute(team) {
+  const [from, to] = payPeriod(), today = toLocalYMD(new Date()), P = payCompute(), pm = new Map(P.rows.map(r => [String(r.e.id), r]));
+  const dates = []; for (let d = from; d <= to; d = ymdAdd(d, 1)) dates.push(d);
+  const staff = activeStaff().filter(e => displayTeam(e) === team).sort((a, b) => positionRankIndex(a.position) - positionRankIndex(b.position) || a.name.localeCompare(b.name));
+  const rows = [], checks = [], leaves = [];
+  staff.forEach(e => {
+    const sched = schedMap.get(String(e.id)) || null, days = attMonthDays(e.id, from, to, today), exempt = payIsExempt(e.id), pr = pm.get(String(e.id));
+    const flags = []; if (!sched) flags.push({ d: "", t: "No schedule", todo: "Set the schedule in Edit schedule" });
+    const codes = {}, t = { worked: 0, unpaid: 0, paid: 0, regHr: 0, splHr: 0 }; let lateMin = 0;
+    dates.forEach(ymd => {
+      if (ymd > today) { codes[ymd] = ""; return; }
+      const d = days[ymd], w = sched ? schedWindow(sched, ymd) : null, ty = sched ? payDayType(sched, ymd) : null;
+      let c = "";
+      if (!d) c = sched && !w ? "RD" : "";
+      else if (d.k === "absent") { c = "A"; t.unpaid++; }
+      else if (d.k === "rest") c = "RD";
+      else if (d.k === "present" || d.k === "late") {
+        const win = d.ss ? { s: d.ss, e: d.se } : w, m = d.k === "late" ? Number(d.m) || 0 : 0;
+        if (d.adj && d.adj.offset) c = "OFFSET"; else if (m) c = m; else c = "P";
+        if (exempt && ty && (ty.t === "reg" || ty.t === "spl") && !m) c = "HD";
+        if (c === "HD") t.paid++; else { t.worked++; lateMin += m; if (!exempt && ty && win) { if (ty.t === "reg") t.regHr += cutHours(win); else if (ty.t === "spl") t.splHr += cutHours(win); } }
+      } else {
+        c = cutLeaveCode(d.r, d.k);
+        if (!c) { c = "CHECK"; flags.push({ d: ymd, t: "Leave name not recognized " + ymd.slice(5) + (d.r ? " (" + d.r + ")" : ""), todo: "HR: map the name (Leave names) or fix it in Shifts" }); }
+        else if (CUT_PAID.includes(c)) t.paid++; else if (/WOP$|LWOP$/.test(c)) t.unpaid++;
+        leaves.push([e.name, ymd, c, d.r || "", d.src === "off" ? "Time Off" : d.src === "sched" ? "Schedule" : d.src === "log" ? "Attendance Log" : d.src || ""]);
+      }
+      codes[ymd] = c;
+    });
+    if (pr) pr.check.forEach(f => { const m = /(\d\d-\d\d)$/.exec(f); flags.push({ d: m ? from.slice(0, 5) + m[1] : "", t: f, todo: /clock-out/i.test(f) ? "Ask for an adjustment request" : /after start/i.test(f) ? "Check the reason in Adjustments (Schedule edit)" : /sent back/i.test(f) ? "HR sent this OT back" : /rest day|Holiday/i.test(f) ? "Check the holiday on a rest day" : "Check" }); });
+    const wk = sched && sched.weekly ? Object.values(sched.weekly).filter(x => x && hmToMin(x.s) != null) : [], win0 = wk[0], same = wk.every(x => win0 && x.s === win0.s && x.e === win0.e);
+    const r = { e, name: e.name, pos: cutPos(e.position), sched: win0 ? (same ? win0.s + " - " + win0.e : "varies") : "", codes, worked: t.worked, unpaid: t.unpaid, paid: t.paid,
+      regHr: payR2(t.regHr), splHr: payR2(t.splHr), nd: pr && !exempt ? pr.ndTotal : 0, ot: pr && !exempt ? pr.otTotal : 0, late: lateMin, flags, exempt };
+    rows.push(r); flags.forEach(f => checks.push({ r, ...f }));
+  });
+  return { from, to, team, dates, rows, checks, leaves };
+}
+function cutExport() {
+  if (!(canAccessHR || isPermissionAdmin)) return;
+  const team = payState.team || cutTeams()[0]; if (!team) { toast("No team to export.", "error"); return; }
+  const C = cutCompute(team), H = t => ({ v: t, s: 1 }), DN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], closed = attClosed.has(payState.month);
+  const style = c => c === "" ? 8 : typeof c === "number" ? 9 : c === "A" ? 10 : c === "RD" ? 12 : c === "CHECK" ? 13 : c === "P" || c === "HD" || c === "OFFSET" ? 8 : /WOP$/.test(c) ? 10 : 11;
+  const z = n => (n ? n : 0);
+  const main = { name: "MAIN", headerRow: 3, widths: [28, 9, 14, 9, 11, 11, 11, 11, 10, 9, 9, 40, ...C.dates.map(() => 5.5)], rows: [
+    [{ v: `ELITE GLOBAL — Cutoff Dashboard · ${team}`, s: 3 }],
+    [`${C.from} to ${C.to} · ${closed ? "month closed in Attendance" : "month NOT closed yet (scheduled days are projected as Present)"} · generated ${toLocalYMD(new Date())}`],
+    ["Employee", "Position", "Schedule", "Worked days", "Unpaid absence (days)", "Paid absences (days)", "Regular holiday (hr)", "Special holiday (hr)", "Night diff (hr)", "OT (hr)", "Late (min)", "Check", ...C.dates.map(d => d.slice(8) + "\n" + DN[ymdDow(d)])].map(x => typeof x === "string" ? H(x) : x),
+    ...C.rows.map(r => [{ v: r.name, s: 0 }, { v: r.pos, s: 8 }, { v: r.sched, s: 8 }, { v: z(r.worked), s: 8 }, { v: z(r.unpaid), s: 8 }, { v: z(r.paid), s: 8 }, { v: z(r.regHr), s: 8 }, { v: z(r.splHr), s: 8 }, { v: z(payR2(r.nd)), s: 8 }, { v: z(payR2(r.ot)), s: 8 }, { v: z(r.late), s: 8 },
+      { v: r.flags.map(f => f.t).join("; ") + (r.exempt ? (r.flags.length ? "; " : "") + "Exempt (no holiday / night / OT)" : ""), s: 2 }, ...C.dates.map(d => ({ v: C.rows.length ? r.codes[d] : "", s: style(r.codes[d]) }))])] };
+  main.rows.forEach((row, i) => { if (i >= 3) row.forEach((c, j) => { if (c && c.v === "" && j >= 12) row[j] = { v: "", s: 8 }; }); });
+  const chk = { name: "Check list", headerRow: 1, widths: [30, 12, 48, 48], rows: [["Employee", "Date", "What needs a check", "What to do"].map(H), ...(C.checks.length ? C.checks.map(c => [c.r.name, c.d, c.t, c.todo]) : [["Nothing to check", "", "", ""]])] };
+  const lv = { name: "Leave tracker", headerRow: 1, widths: [30, 12, 16, 34, 18], rows: [["Employee", "Date", "Code", "Name in Shifts / portal", "Source"].map(H), ...C.leaves.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]))] };
+  const ids = new Set(C.rows.map(r => String(r.e.id))), inP = a => a.date >= C.from && a.date <= C.to && ids.has(String(a.empId));
+  const ad = [...attAdj.filter(a => (a.type === "Adjustment" || a.type === "Offset") && a.status === "Approved" && inP(a)).map(a => [a.empName, a.date, a.type, a.detected || "", a.reason || "", a.decidedBy || "", ""]),
+    ...attAdj.filter(a => a.type === "SchedEdit" && a.kind !== "weekly" && inP(a)).map(a => [a.empName, a.date, "Schedule edit", a.detected || "", a.reason || "", a.decidedBy || "", /^after/.test(a.note || "") ? "After the shift started" : ""])].sort((a, b) => String(a[0]).localeCompare(String(b[0])) || a[1].localeCompare(b[1]));
+  const adj = { name: "Adjustments", headerRow: 1, widths: [30, 12, 16, 40, 36, 24, 24], rows: [["Employee", "Date", "Type", "Before → after", "Reason", "By", "Note"].map(H), ...ad] };
+  const notes = { name: "Notes", headerRow: 1, widths: [110], rows: [[{ v: "Codes and rules", s: 3 }],
+    ["P present · number = minutes late · A absent · RD rest day · VL / SL / EL / CL / BDAY L / SPL leave with pay · VLWOP / SLWOP / ELWOP / BDAY LWOP without pay · HD holiday off · OFFSET approved offset · TRD / SRD transition or special rest day · CHECK = needs a decision."],
+    ["Late: every minute after the shift start counts (no grace period). Early out / leaving during the shift is not counted."],
+    ["Manager positions (Assistant Product Manager and above) and staff ticked as Exempt get no holiday, night or OT pay: a holiday on a working day shows HD and the pay columns stay 0."],
+    ["Holiday hours = shift length, minus a 1-hour break for shifts of 6 hours or longer. Night diff and OT hours come from the Payroll export logic (approved OT only, whole hours)."],
+    ["Blank cell = future day, or no record in a closed month. A rest day comes from the person's schedule. Leave names not recognized show as CHECK and are listed in the Check list sheet."],
+    ["Approved adjustments and schedule edits for this period are listed in the Adjustments sheet."]] };
+  const blob = QF_XLSX.build([main, chk, lv, adj, notes]);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Cutoff_Dashboard_${team.replace(/[^\w-]+/g, "_")}_${payState.month}_${payState.half === 1 ? "1-15" : "16-end"}.xlsx`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast(`Cutoff Dashboard for ${team}: ${C.rows.length} people, ${C.checks.length} to check ✓`, "success");
+}
+function cutSectionHtml() {
+  const teams = cutTeams(); if (!teams.length) return "";
+  if (!payState.team || !teams.includes(payState.team)) payState.team = teams[0];
+  const C = cutCompute(payState.team);
+  return `<details style="margin-top:10px;" ${payState.openCut ? "open" : ""} ontoggle="payState.openCut = this.open"><summary style="cursor:pointer; font-size:13px; font-weight:600;">Cutoff Dashboard for a team (for the team manager to review)</summary>
+    <div class="u-small" style="margin:6px 0;">Daily codes, totals and the items that need a decision, in the same layout as the managers' MAIN sheet. Uses the month and period selected above.</div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+      <select onchange="paySet('team', this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;">${teams.map(t => `<option value="${escapeAttr(t)}" ${t === payState.team ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select>
+      <span class="u-small">${C.rows.length} people · ${C.checks.length} to check</span>
+      <button class="btn btn-primary btn-sm" onclick="cutExport()" style="margin-left:auto;">Download Cutoff Dashboard</button></div>
+    ${C.checks.length ? `<div style="max-height:22vh; overflow-y:auto; font-size:12.5px;">${C.checks.map(c => `<div style="display:flex; gap:8px; padding:3px 0; border-top:1px solid var(--border);"><span style="width:180px;">${escapeHtml(c.r.name)}</span><span style="flex:1; color:var(--yellow);">${escapeHtml(c.t)}</span><span class="u-small">${escapeHtml(c.todo)}</span></div>`).join("")}</div>` : `<div class="u-small">Nothing to check for this team.</div>`}
+  </details>`;
+}
 function openPayroll() {
   if (!(canAccessHR || isPermissionAdmin)) return;
   if (!payState.month) { const t = new Date(), d = t.getDate(); if (d >= 16) { payState.month = toLocalYMD(t).slice(0, 7); payState.half = 1; } else { const p = new Date(t.getFullYear(), t.getMonth() - 1, 1); payState.month = toLocalYMD(p).slice(0, 7); payState.half = 2; } }
@@ -17847,7 +17951,8 @@ function renderPayroll(box) {
       <div class="u-small" style="margin:6px 0;">Assistant Product Manager and above are exempt automatically. Tick anyone else who gets no OT, holiday or night pay; they are left out of those columns. Saved in HR Attendance Adjustments (Type = Exempt).</div>
       <input type="search" placeholder="Search name or team…" value="${escapeAttr(payState.q || "")}" oninput="payState.q=this.value; clearTimeout(payState.t); payState.t=setTimeout(()=>{renderHRModal(); const i=document.querySelector('#hrModal input[type=search]'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length);}}, 300)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px; width:220px; margin-bottom:6px;" />
       <div style="max-height:30vh; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:2px 12px;">${staff.map(e => `<label style="display:flex; gap:6px; align-items:center; font-size:12.5px; padding:2px 0;"><input type="checkbox" ${payIsExempt(e.id) ? "checked" : ""} ${payAutoExempt(e) ? "disabled" : ""} onchange="paySetExempt('${escapeAttr(e.id)}', this.checked)" /> ${escapeHtml(e.name)} <span class="u-muted">· ${escapeHtml(displayTeam(e))}${payAutoExempt(e) ? " · by position" : ""}</span></label>`).join("")}</div>
-    </details>`;
+    </details>
+    ${cutSectionHtml()}`;
 }
 
 function rqIsMgmt() { try { return !!canDraftNte(); } catch (e) { return false; } }
