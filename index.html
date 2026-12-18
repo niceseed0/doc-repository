@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-172";
+const BUILD_ID = "2026-12-18-173";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19561,7 +19561,10 @@ function adjOutcome(a) {
 }
 // Late / absent days read from Teams Shifts for EVERYONE (HR token), whether or not the employee has opened the check on Home.
 // They count like any record (src "shifts") and show as "Unconfirmed" until the employee confirms / an adjustment is decided.
-let shDet = { month: "", at: "", people: 0, byEmp: new Map(), busy: false, err: "", tried: {} };
+let shDet = { cache: {}, busy: false, err: "", tried: {}, loaded: false };
+// Each month that was read stays available (also after a reload, in this browser) until it is read again.
+function shDetLoad() { if (shDet.loaded) return; shDet.loaded = true; try { const o = JSON.parse(localStorage.getItem("shDetCache1") || "{}"); Object.entries(o).forEach(([m, c]) => { shDet.cache[m] = { at: c.at, people: c.people, byEmp: new Map(Object.entries(c.by || {})) }; }); } catch (e) {} }
+function shDetSave() { try { const o = {}; Object.entries(shDet.cache).forEach(([m, c]) => { o[m] = { at: c.at, people: c.people, by: Object.fromEntries(c.byEmp) }; }); localStorage.setItem("shDetCache1", JSON.stringify(o)); } catch (e) {} }
 function attMergedDays(empId, fromYMD, toYMD) {
   const out = {};
   attLog.forEach(r => {
@@ -19588,11 +19591,11 @@ function attMergedDays(empId, fromYMD, toYMD) {
     out[d] = { k: /sick/i.test(lab) ? "sick" : /holiday/i.test(lab) ? "holiday" : "leave", r: lab + (x.note ? " — " + x.note : ""), src: "sched" };
   });
   // Shifts-detected late / absent days (bulk read by HR). Only where the portal has no record for that day.
-  const shm = shDet.byEmp.get(String(empId));
-  if (shm) Object.entries(shm).forEach(([d, x]) => {
+  shDetLoad();
+  Object.values(shDet.cache).forEach(c => { const shm = c.byEmp.get(String(empId)); if (shm) Object.entries(shm).forEach(([d, x]) => {
     if (d < fromYMD || d > toYMD || out[d] || x.k === "check") return;
     out[d] = x.k === "absent" ? { k: "absent", r: "No clock-in in Shifts", src: "shifts" } : { k: "late", m: x.m, in: x.in || "", r: "From Shifts", src: "shifts" };
-  });
+  }); });
   // Late / absent days the employee confirmed ("It's correct" on Home) are recorded, unless the portal already has a record for that day.
   attAdj.forEach(a => {
     if (a.type !== "Confirm" || a.status !== "Confirmed" || a.empId !== String(empId) || a.date < fromYMD || a.date > toYMD) return;
@@ -19625,16 +19628,15 @@ function attRevCounts(empId, days) { const c = { unconfirmed: 0, waiting: 0, con
 async function attShRead(month, auto) {
   if (!(canAccessHR || isPermissionAdmin)) return;
   if ((shDet.busy || shiftsPrev.busy) && Date.now() - (shDet.t0 || 0) < 6 * 60000) return; // a read is running (a stuck one is released after 6 min)
-  shiftsPrev.busy = false;
+  shiftsPrev.busy = false; shDetLoad();
   month = month || attState.month; if (auto) shDet.tried[month] = true;
   shDet.busy = true; shDet.err = ""; shDet.month0 = month; shDet.t0 = Date.now(); renderHRModal();
-  const sp = shiftsPrev; sp.month = month; sp.team = ""; shDet.byEmp = new Map(); shDet.month = ""; // compare Shifts with portal-only records
+  const sp = shiftsPrev; sp.month = month; sp.team = ""; const oldC = shDet.cache[month]; delete shDet.cache[month]; // compare Shifts with portal-only records; the old copy is kept if this read fails
   try {
     await shiftsLoadPreview();
-    if (!sp.rows) { shDet.err = sp.msg || "Could not read Shifts"; }
+    if (!sp.rows) { shDet.err = sp.msg || "Could not read Shifts"; if (oldC) shDet.cache[month] = oldC; }
     else {
       const [from, to] = monthBounds(month), today = toLocalYMD(new Date()), grace = Number(sp.grace || 0);
-      shDet.byEmp = new Map(); shDet.month = ""; // portal-only view while deriving "no clock-in" days
       const by = new Map();
       sp.rows.forEach(r => {
         const id = String(r.e.id), m = {};
@@ -19649,15 +19651,16 @@ async function attShRead(month, auto) {
         }
         if (Object.keys(m).length) by.set(id, m);
       });
-      shDet.byEmp = by; shDet.month = month; shDet.at = new Date().toISOString(); shDet.people = sp.rows.length;
+      shDet.cache[month] = { byEmp: by, at: new Date().toISOString(), people: sp.rows.length }; shDetSave();
     }
-  } catch (e) { shDet.err = e.message; }
+  } catch (e) { shDet.err = e.message; if (oldC && !shDet.cache[month]) shDet.cache[month] = oldC; }
   shDet.busy = false; renderHRModal();
 }
 function attShStatusText(month) {
   if (shDet.busy) return "Reading Shifts for everyone (" + shDet.month0 + ")… " + (shiftsPrev.msg || "") + " · this can take a few minutes";
   if (shDet.err) return "✗ Shifts: " + shDet.err;
-  if (shDet.month === month) return `✓ Shifts read ${new Date(shDet.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${shDet.people} people`;
+  shDetLoad(); const c = shDet.cache[month];
+  if (c) { const d = new Date(c.at), same = toLocalYMD(d) === toLocalYMD(new Date()); return `✓ Shifts read ${same ? "today" : d.toLocaleDateString([], { month: "short", day: "numeric" })} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${c.people} people · press Read Shifts to refresh`; }
   return "Shifts not read for this month yet — lates from Shifts are missing";
 }
 // For the evaluation form later: totals for one employee over a date range (YYYY-MM-DD inclusive).
@@ -20131,10 +20134,11 @@ function renderAttendance(box) {
   box.style.width = "min(980px, 96vw)";
   const [from, to] = monthBounds(attState.month), today = toLocalYMD(new Date());
   const closed = attClosed.get(attState.month);
-  if ((canAccessHR || isPermissionAdmin) && !closed && shDet.month !== attState.month && !shDet.busy && !shiftsPrev.busy && !shDet.tried[attState.month] && attState.month >= ymdAdd(today, -31).slice(0, 7)) { shDet.tried[attState.month] = true; setTimeout(() => attShRead(attState.month, true), 50); }
+  shDetLoad();
+  if ((canAccessHR || isPermissionAdmin) && !closed && !shDet.cache[attState.month] && !shDet.busy && !shiftsPrev.busy && !shDet.tried[attState.month] && attState.month >= ymdAdd(today, -31).slice(0, 7)) { shDet.tried[attState.month] = true; setTimeout(() => attShRead(attState.month, true), 50); }
   const rows = activeStaff().map(e => { const days = attMonthDays(e.id, from, to, today); return Object.keys(days).length ? { e, days, t: attTotals(days), rv: attRevCounts(e.id, days) } : null; })
     .filter(Boolean).filter(x => !attState.unc || x.rv.unconfirmed > 0).filter(x => { const q = String(attState.q || "").trim().toLowerCase(); return !q || (x.e.name + " " + displayTeam(x.e)).toLowerCase().includes(q); }).sort((a, b) => a.e.name.localeCompare(b.e.name));
-  const shRead = shDet.month === attState.month || !!closed;
+  shDetLoad(); const shRead = !!shDet.cache[attState.month] || !!closed;
   const num = (n, color) => `<td style="text-align:right; padding:6px 8px; ${n ? `color:${color}; font-weight:700;` : "color:var(--text3);"}">${n}</td>`;
   const sel = attState.empId ? rows.find(x => String(x.e.id) === attState.empId) : null;
   const schedInfo = sel ? schedMap.get(String(sel.e.id)) : null;
@@ -20160,7 +20164,7 @@ function renderAttendance(box) {
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openShiftsTest()" title="Check that the Shifts app data can be read (setup test)">Shifts test</button>` : ""}
       ${attListId ? (closed ? `<button class="btn btn-primary btn-sm" onclick="attExportMonth()" title="Download everyone's attendance for this month (summary + daily detail)">Export Excel</button><button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()" title="Unlock this month so records can be changed again">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
       ${(canAccessHR || isPermissionAdmin) && !closed ? `<button class="btn btn-secondary btn-sm" onclick="attShRead(attState.month)" title="Read everyone's clock-ins from Teams Shifts and record lates / no-shows (employees confirm or dispute afterwards)">Read Shifts</button><button class="btn ${attState.unc ? "btn-primary" : "btn-secondary"} btn-sm" onclick="attState.unc=!attState.unc; renderHRModal()" title="Only people who still have unconfirmed late / absent days">Unconfirmed only</button>` : ""}
-      <span class="u-cap-11" style="${!closed && shDet.month !== attState.month ? "color:var(--yellow);" : ""}">${!closed && (canAccessHR || isPermissionAdmin) ? escapeHtml(attShStatusText(attState.month)) + " · " : ""}${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
+      <span class="u-cap-11" style="${!closed && !shDet.cache[attState.month] ? "color:var(--yellow);" : ""}">${!closed && (canAccessHR || isPermissionAdmin) ? escapeHtml(attShStatusText(attState.month)) + " · " : ""}${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
     </div>
     ${(canAccessHR || isPermissionAdmin) && !shRead ? `<div style="margin:6px 0; padding:7px 10px; border:1px solid var(--yellow); border-radius:8px; color:var(--yellow); font-size:12px;">Shifts has not been read for ${escapeHtml(attState.month)} yet. Days below with no record are only projected as Present — real lates / no-shows from Shifts are not included until “✓ Shifts read” appears.</div>` : ""}
     <div id="attListBox" style="overflow-x:auto; max-height:52vh; overflow-y:auto;">
@@ -21388,7 +21392,7 @@ async function attCloseMonth() {
   if (month > today.slice(0, 7)) { toast("That month hasn't started yet.", "error"); return; }
   const open = month === today.slice(0, 7) ? "\n\nThis month is not over yet: days from today onward will NOT be included." : "";
   const unc = (() => { let n = 0; activeStaff().forEach(e => { n += attRevCounts(e.id, attMonthDays(e.id, from, to, today)).unconfirmed; }); return n; })();
-  const shWarn = shDet.month !== month ? "\n\n⚠ Shifts has NOT been read for this month (press “Read Shifts” first) — lates from Shifts would be missing." : unc ? `\n\n⚠ ${unc} late / absent day(s) read from Shifts are still unconfirmed by the employee. They will be saved as recorded.` : "";
+  const shWarn = !shDet.cache[month] ? "\n\n⚠ Shifts has NOT been read for this month (press “Read Shifts” first) — lates from Shifts would be missing." : unc ? `\n\n⚠ ${unc} late / absent day(s) read from Shifts are still unconfirmed by the employee. They will be saved as recorded.` : "";
   if (!confirm(`Close ${month}?${shWarn}\n\nEvery scheduled day without a late / absent / leave record is saved as Present, so later schedule changes won't alter this month. You can reopen it later.${open}`)) return;
   attState.busy = true; attState.msg = "Closing…"; renderHRModal();
   try {
