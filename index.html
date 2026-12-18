@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-161";
+const BUILD_ID = "2026-12-18-162";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19618,13 +19618,21 @@ function attSchedEditTag(empId, ymd) {
   const L = attAdj.filter(a => a.type === "SchedEdit" && a.empId === String(empId) && a.date === ymd && a.kind !== "weekly"); if (!L.length) return "";
   return L.map(a => { const late = /^after/.test(a.note || ""), self = a.decidedById === String(a.empId); return ` <span style="color:${late ? "var(--yellow)" : "var(--text3)"};" title="${escapeAttr((a.detected || "") + (a.reason ? " — " + a.reason : ""))}">· schedule edited${late ? " after start" : ""} by ${escapeHtml(a.decidedBy || "?")}${self ? " (self)" : ""}</span>`; }).join("");
 }
-function schedNx(key, val) { if (!schedEdit) return; schedEdit.nx[key] = val; if (key === "mode") renderHRModal(); }
+function schedNx(key, val) { if (!schedEdit) return; schedEdit.nx[key] = val; if (key === "mode") renderHRModal(); else schedNxPreview(); }
+function schedNxKind(k) { if (!schedEdit) return; const x = schedEdit.nx; x.mode = k === "hours" ? "hours" : k === "off" ? "etc" : (EXC_REASONS.includes(x.mode) ? x.mode : "Vacation Leave"); renderHRModal(); }
+function schedNxText() {
+  const d = schedEdit, x = d && d.nx; if (!x || !/^\d{4}-\d{2}-\d{2}$/.test(x.date || "")) return "Pick a date to see what will change.";
+  const w = d.weekly[ymdDow(x.date)], usual = w && w.on ? fmt12(w.s) + " – " + fmt12(w.e) : "day off", when = x.to && x.to > x.date ? x.date + " to " + x.to : x.date;
+  if (x.mode === "hours") return hmToMin(x.s) == null || hmToMin(x.e) == null ? when + ": enter the new hours." : when + ": " + fmt12(x.s) + " – " + fmt12(x.e) + " instead of " + usual;
+  if (x.mode === "etc") return when + ": Day off" + (String(x.text || "").trim() ? " (" + String(x.text).trim() + ")" : "");
+  return when + ": " + x.mode;
+}
+function schedNxPreview() { const el = document.getElementById("schedNxPrev"); if (el) el.textContent = schedNxText(); }
 function schedAddException() {
   const x = schedEdit && schedEdit.nx; if (!x) return;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(x.date)) { toast("Pick a date for the exception.", "error"); return; }
   if (x.mode === "hours" && (hmToMin(x.s) == null || hmToMin(x.e) == null || x.s === x.e)) { toast("Enter valid start and end times.", "error"); return; }
   const isEtc = x.mode === "etc", isHours = x.mode === "hours";
-  if (isEtc && !String(x.text || "").trim()) { toast("Type the reason for “Etc”.", "error"); return; }
   // Optional "to" date: one entry per working day in the range (weekly days off are skipped).
   let dates = [x.date];
   if (x.to && x.to !== x.date) {
@@ -19636,11 +19644,45 @@ function schedAddException() {
   if (!schedCanEditLocked() && dates.some(dt => schedLockedDay(schedEdit.old, dt))) { toast("That day has already started, so it is locked. Send Request adjustment from Home, or ask your manager or HR.", "error"); return; }
   schedEdit.exceptions = schedEdit.exceptions.filter(e => !dates.includes(e.date));
   const note = (x.mode === "Sick Leave" || x.mode === "Emergency Leave") ? String(x.note || "").trim().slice(0, 120) : "";
-  dates.forEach(date => schedEdit.exceptions.push({ date, off: !isHours, label: isHours ? "" : (isEtc ? String(x.text).trim().slice(0, 40) : x.mode), note, s: x.s, e: x.e }));
+  dates.forEach(date => schedEdit.exceptions.push({ date, off: !isHours, label: isHours ? "" : (isEtc ? (String(x.text || "").trim().slice(0, 40) || "Day off") : x.mode), note, s: x.s, e: x.e }));
   schedEdit.exceptions.sort((a, b) => a.date.localeCompare(b.date));
   schedEdit.nx.date = ""; schedEdit.nx.to = ""; schedEdit.nx.note = ""; renderHRModal();
 }
 function schedRemoveException(date) { if (!schedEdit) return; if (!schedCanEditLocked() && schedLockedDay(schedEdit.old, date)) { toast("That day has already started, so it is locked.", "error"); return; } schedEdit.exceptions = schedEdit.exceptions.filter(e => e.date !== date); renderHRModal(); }
+function schedExcRowsHtml(d, canRemove, fromYmd) {
+  const L = d.exceptions.filter(x => !fromYmd || x.date >= fromYmd);
+  return L.length ? L.map(x => `<div style="display:flex; align-items:center; gap:10px; font-size:12.5px; padding:4px 0;">
+        <span style="width:100px;">${escapeHtml(x.date)}</span><span style="flex:1; color:var(--text2);">${x.off ? escapeHtml(x.label || "Day off") + (x.note ? ` <span style="color:var(--text3);">— ${escapeHtml(x.note)}</span>` : "") : `${escapeHtml(fmt12(x.s))} – ${escapeHtml(fmt12(x.e))}`}</span>
+        ${canRemove ? `<button class="btn btn-secondary btn-sm" onclick="schedRemoveException('${escapeAttr(x.date)}')" style="padding:2px 8px;">✕</button>` : ""}</div>`).join("") : "";
+}
+function schedExcReadonlyHtml(d) {
+  const rows = schedExcRowsHtml(d, false, toLocalYMD(new Date()));
+  return rows ? `<div style="border-top:1px solid var(--border); margin-top:10px; padding-top:10px;"><div style="font-size:13px; font-weight:700; margin-bottom:6px;">Upcoming one-off changes</div>${rows}</div>` : "";
+}
+function schedExcEditorHtml(d, timeIn) {
+  const inp = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;";
+  const kind = d.nx.mode === "hours" ? "hours" : d.nx.mode === "etc" ? "off" : "leave";
+  const chip = (k, label) => `<button type="button" onclick="schedNxKind('${k}')" style="font-size:12.5px; padding:6px 12px; border-radius:8px; cursor:pointer; border:1px solid ${kind === k ? "var(--accent)" : "var(--border)"}; background:${kind === k ? "color-mix(in srgb, var(--accent) 14%, transparent)" : "transparent"}; color:${kind === k ? "var(--accent)" : "var(--text)"}; font-weight:${kind === k ? 600 : 500};">${label}</button>`;
+  const lbl = t => `<div style="font-size:12px; color:var(--text2); margin:10px 0 4px;">${t}</div>`;
+  const list = d.exceptions.map(x => x).length ? schedExcRowsHtml(d, true) : `<div style="font-size:12px; color:var(--text3); margin-bottom:6px;">None.</div>`;
+  return `<div style="border-top:1px solid var(--border); margin-top:10px; padding-top:10px;">
+      <div style="font-size:13px; font-weight:700; margin-bottom:6px;">One-off changes</div>
+      ${list}
+      <div style="border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-top:8px;">
+        ${lbl("What is changing?").replace("margin:10px 0 4px", "margin:0 0 4px")}<div style="display:flex; gap:8px; flex-wrap:wrap;">${chip("hours", "Different hours")}${chip("leave", "Time off")}${chip("off", "Day off")}</div>
+        ${lbl("When? (leave the end date empty for one day)")}<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <input type="date" value="${escapeAttr(d.nx.date)}" ${schedMinDate() ? `min="${escapeAttr(schedMinDate())}"` : ""} onchange="schedNx('date', this.value)" style="${inp}" />
+          <span style="font-size:12px; color:var(--text3);">to</span>
+          <input type="date" value="${escapeAttr(d.nx.to || "")}" min="${escapeAttr(d.nx.date || "")}" onchange="schedNx('to', this.value)" style="${inp}" /></div>
+        ${kind === "hours" ? `${lbl("New hours")}<div style="display:flex; align-items:center; gap:8px;">${timeIn(d.nx.s, "schedNx('s', this.value)")} <span style="font-size:12px; color:var(--text3);">to</span> ${timeIn(d.nx.e, "schedNx('e', this.value)")}</div>` : ""}
+        ${kind === "leave" ? `${lbl("Type of leave")}<select onchange="schedNx('mode', this.value)" style="${inp}">${EXC_REASONS.map(r => `<option value="${r}" ${d.nx.mode === r ? "selected" : ""}>${r}</option>`).join("")}</select>
+          ${d.nx.mode === "Sick Leave" || d.nx.mode === "Emergency Leave" ? `${lbl("Reason (optional, keep it brief)")}<input type="text" maxlength="120" value="${escapeAttr(d.nx.note || "")}" oninput="schedNx('note', this.value)" style="${inp} width:100%;" />` : ""}` : ""}
+        ${kind === "off" ? `${lbl("Reason (optional, no medical details)")}<input type="text" maxlength="40" value="${escapeAttr(d.nx.text || "")}" oninput="schedNx('text', this.value)" style="${inp} width:100%;" />` : ""}
+        <div id="schedNxPrev" style="background:color-mix(in srgb, var(--text) 6%, transparent); border-radius:8px; padding:7px 10px; font-size:12.5px; margin-top:10px;">${escapeHtml(schedNxText())}</div>
+        <div style="display:flex; justify-content:flex-end; margin-top:10px;"><button class="btn btn-secondary btn-sm" onclick="schedAddException()">Add change</button></div>
+      </div>
+    </div>`;
+}
 function renderScheduleEditor(box) {
   box.style.width = "min(560px, 94vw)";
   const d = schedEdit; if (!d) return;
@@ -19648,7 +19690,7 @@ function renderScheduleEditor(box) {
   box.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:4px;">
       <div><h3 class="u-mb-2">${d.isSelf ? "My schedule" : escapeHtml(d.name) + " — schedule"}</h3>
-        <div class="u-small">${d.isSelf ? "Set your usual working days and hours. Your status on the Home page (\"Working\" / \"Outside Working Hours\") follows this." : "Set " + escapeHtml(d.name) + "'s usual working days and hours. Their status on the Home page follows this."} Use exceptions for one-off changes. For overnight shifts, set the end time earlier than the start (for example 22:00 → 07:00).</div></div>
+        <div class="u-small">${d.isSelf ? "Set your usual working days and hours. Your status on the Home page (\"Working\" / \"Outside Working Hours\") follows this." : "Set " + escapeHtml(d.name) + "'s usual working days and hours. Their status on the Home page follows this."} ${schedCanEditLocked() ? "Use one-off changes below for a single day or a few days." : "For a one-off change, ask your manager or HR. If a late shows on your attendance, use Request adjustment on Home."} For overnight shifts, set the end time earlier than the start (for example 22:00 → 07:00).</div></div>
       <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
     </div>
     ${d.same ? `<div style="margin:12px 0 6px;">
@@ -19663,23 +19705,7 @@ function renderScheduleEditor(box) {
       </div>`; }).join("")}
       <div style="display:flex; gap:6px; flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="schedCopyMonday()" style="font-size:11px;">Copy Monday's hours to Tue–Fri</button><button class="btn btn-secondary btn-sm" onclick="schedToggleSame()" style="font-size:11px;">Same hours every day</button></div>
     </div>`}
-    <div style="border-top:1px solid var(--border); margin-top:10px; padding-top:10px;">
-      <div style="font-size:13px; font-weight:700; margin-bottom:6px;">Exceptions (one-off changes)</div>
-      ${d.exceptions.length ? d.exceptions.map(x => `<div style="display:flex; align-items:center; gap:10px; font-size:12.5px; padding:4px 0;">
-        <span style="width:100px;">${escapeHtml(x.date)}</span><span style="flex:1; color:var(--text2);">${x.off ? escapeHtml(x.label || "Day off") + (x.note ? ` <span style="color:var(--text3);">— ${escapeHtml(x.note)}</span>` : "") : `${escapeHtml(fmt12(x.s))} – ${escapeHtml(fmt12(x.e))}`}</span>
-        ${!schedCanEditLocked() && schedLockedDay(d.old, x.date) ? `<span class="u-small" title="This day has already started">Locked</span>` : `<button class="btn btn-secondary btn-sm" onclick="schedRemoveException('${escapeAttr(x.date)}')" style="padding:2px 8px;">✕</button>`}</div>`).join("") : `<div style="font-size:12px; color:var(--text3); margin-bottom:6px;">None.</div>`}
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px;">
-        <input type="date" value="${escapeAttr(d.nx.date)}" ${schedMinDate() ? `min="${escapeAttr(schedMinDate())}"` : ""} onchange="schedNx('date', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;" />
-        <span style="font-size:12px; color:var(--text3);">to</span>
-        <input type="date" value="${escapeAttr(d.nx.to || "")}" min="${escapeAttr(d.nx.date || "")}" title="Optional — for several days in a row" onchange="schedNx('to', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;" />
-        <select onchange="schedNx('mode', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;">
-          ${EXC_REASONS.map(r => `<option value="${r}" ${d.nx.mode === r ? "selected" : ""}>${r}</option>`).join("")}<option value="etc" ${d.nx.mode === "etc" ? "selected" : ""}>Etc</option><option value="hours" ${d.nx.mode === "hours" ? "selected" : ""}>Schedule Adjustment</option></select>
-        ${d.nx.mode === "etc" ? `<input type="text" maxlength="40" placeholder="Reason (no medical details)" value="${escapeAttr(d.nx.text || "")}" oninput="schedNx('text', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px; flex:1; min-width:140px;" />` : ""}
-        ${d.nx.mode === "Sick Leave" || d.nx.mode === "Emergency Leave" ? `<input type="text" maxlength="120" placeholder="Reason (optional, keep it brief)" value="${escapeAttr(d.nx.note || "")}" oninput="schedNx('note', this.value)" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px; flex:1; min-width:180px;" />` : ""}
-        ${d.nx.mode === "hours" ? `${timeIn(d.nx.s, "schedNx('s', this.value)")} – ${timeIn(d.nx.e, "schedNx('e', this.value)")}` : ""}
-        <button class="btn btn-secondary btn-sm" onclick="schedAddException()">+ Add</button>
-      </div>
-    </div>
+    ${schedCanEditLocked() ? schedExcEditorHtml(d, timeIn) : schedExcReadonlyHtml(d)}
     ${schedCanEditLocked() ? `<div style="margin-top:12px;"><div class="u-small" style="margin-bottom:4px;">Reason for the change (required when you change days that already started)</div><input id="schedReason" type="text" maxlength="200" value="${escapeAttr(d.reason || "")}" oninput="schedEdit.reason=this.value" placeholder="e.g. Approved by manager: system outage" style="width:100%; padding:6px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px;" /></div>` : `<div class="u-small" style="margin-top:12px;">Days that have already started are locked. To correct one, use Request adjustment on Home. Every schedule change is recorded in the Adjustments history.</div>`}
     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
       <button class="btn btn-secondary" onclick="${d.from === "manage" ? "openSchedManage()" : "closeHRModal()"}">${d.from === "manage" ? "Back" : "Cancel"}</button>
