@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-164";
+const BUILD_ID = "2026-12-18-165";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -17989,12 +17989,14 @@ function cutSectionHtml() {
     ${payState.cutBusy ? `<div class="u-small" style="color:var(--yellow); margin-bottom:6px;">Publishing… ${escapeHtml(payState.cutMsg || "")} Please keep this window open.</div>` : ""}
     ${C.checks.length ? `<div style="max-height:18vh; overflow-y:auto; font-size:12.5px; margin-bottom:8px;">${C.checks.map(c => `<div style="display:flex; gap:8px; padding:3px 0; border-top:1px solid var(--border);"><span style="width:180px;">${escapeHtml(c.r.name)}</span><span style="flex:1; color:var(--yellow);">${escapeHtml(c.t)}</span><span class="u-small">${escapeHtml(c.todo)}</span></div>`).join("")}</div>` : `<div class="u-small" style="margin-bottom:8px;">Nothing to check for ${escapeHtml(payState.team)}.</div>`}
     ${pub ? `<div style="font-size:12.5px; font-weight:600; margin:8px 0 4px;">Published status — ${escapeHtml(attendancePeriodLabel(key))}</div>
-    <div style="max-height:22vh; overflow-y:auto; font-size:12.5px;">${teams.map(t => { const st = cutStatusText(t, key); return `<div style="display:flex; gap:8px; padding:3px 0; border-top:1px solid var(--border);"><span style="width:200px;">${escapeHtml(t)}</span><span style="flex:1; color:${st.c};">${escapeHtml(st.t)}</span></div>`; }).join("")}</div>
+    <div style="max-height:22vh; overflow-y:auto; font-size:12.5px;">${teams.map(t => { const st = cutStatusText(t, key); return `<div style="display:flex; gap:8px; align-items:center; padding:3px 0; border-top:1px solid var(--border);"><span style="width:200px;">${escapeHtml(t)}</span><span style="flex:1; color:${st.c};">${escapeHtml(st.t)}</span>${cutLatest(t, key) ? `<button class="btn btn-secondary btn-sm" onclick="openCutPreview('${escapeAttr(t)}', '${escapeAttr(key)}')">Preview as manager</button>` : ""}</div>`; }).join("")}</div>
     ${openNotes.length ? `<div style="font-size:12.5px; font-weight:600; margin:10px 0 4px;">Fix requests from managers (${openNotes.length})</div>${openNotes.map(n => `<div style="display:flex; gap:8px; align-items:center; padding:4px 0; border-top:1px solid var(--border); font-size:12.5px;"><span style="width:150px;">${escapeHtml(n.team)}</span><span style="width:170px;">${escapeHtml(n.empName)} · ${escapeHtml(n.date)}</span><span style="flex:1;">${escapeHtml(n.note)} <span class="u-muted">— ${escapeHtml(n.decidedBy)}</span></span><button class="btn btn-secondary btn-sm" onclick="cutNoteDone('${escapeAttr(n.itemId)}')">Done</button></div>`).join("")}<div class="u-small" style="margin-top:4px;">Fix the attendance, then publish that team again. The manager confirms the new version.</div>` : ""}` : ""}
   </details>`;
 }
 // ── Team manager: open the published Cutoff Dashboard from the Attendance Dashboard task, flag fixes, confirm and submit ──
 let cutRev = { empId: "", date: "", text: "" };
+function cutTaskFor() { if (hrView && hrView.prev) return { itemId: "", team: hrView.prev.team, weekKey: hrView.prev.key, status: "Open", preview: true }; return recurringTasks.find(x => x.itemId === (hrView && hrView.caseId)); }
+function openCutPreview(team, key) { hrView = { mode: "cutReview", prev: { team, key } }; cutRev = { empId: "", date: "", text: "" }; document.getElementById("hrModal").classList.add("open"); renderHRModal(); }
 function cutTaskBlockHtml(t) {
   if (t.taskType !== "AttendanceDashboard" || !attAdjListId) return "";
   const sn = cutLatest(t.team, t.weekKey), box = "background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px; margin-bottom:14px; font-size:13px;";
@@ -18019,12 +18021,13 @@ function cutCellStyle(c) {
 }
 function renderCutReview(box) {
   box.style.width = "min(1060px, 97vw)";
-  const t = recurringTasks.find(x => x.itemId === hrView.caseId), sn = t && cutLatest(t.team, t.weekKey);
+  const t = cutTaskFor(), sn = t && cutLatest(t.team, t.weekKey);
   if (!t || !sn) { box.innerHTML = `<div class="u-row-between"><div class="u-text-13">The Cutoff Dashboard is not available.</div><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>`; return; }
-  const C = cutToC(sn, t.team, t.weekKey), open = sn.notes.filter(n => n.status === "Open"), done = t.status === "Closed", confirmedHere = sn.confirm && String(sn.confirm.reason) === sn.v;
+  const C = cutToC(sn, t.team, t.weekKey), open = sn.notes.filter(n => n.status === "Open"), done = t.status === "Closed", prev = !!t.preview, confirmedHere = sn.confirm && String(sn.confirm.reason) === sn.v;
   const inp = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;", DN = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
   box.innerHTML = `
-    <div class="u-row-between"><div><h3 class="u-mb-2">Cutoff Dashboard — ${escapeHtml(t.team)}</h3><div class="u-small">${escapeHtml(attendancePeriodLabel(t.weekKey))} · ${escapeHtml(C.from)} to ${escapeHtml(C.to)} · version ${escapeHtml(sn.v)}, published ${escapeHtml(String(sn.head.decidedAt).slice(0, 10))} by ${escapeHtml(sn.head.decidedBy || "HR")}</div></div><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
+    <div class="u-row-between"><div><h3 class="u-mb-2">Cutoff Dashboard — ${escapeHtml(t.team)}</h3><div class="u-small">${escapeHtml(attendancePeriodLabel(t.weekKey))} · ${escapeHtml(C.from)} to ${escapeHtml(C.to)} · version ${escapeHtml(sn.v)}, published ${escapeHtml(String(sn.head.decidedAt).slice(0, 10))} by ${escapeHtml(sn.head.decidedBy || "HR")}</div></div><button class="btn btn-secondary u-pad-4-10" onclick="${prev ? "openPayroll()" : "closeHRModal()"}">${prev ? "← Back" : "✕"}</button></div>
+    ${prev ? `<div style="background:var(--surface2); border:1px solid var(--yellow); border-radius:8px; padding:8px 12px; font-size:12.5px; margin-top:8px;"><b style="color:var(--yellow);">Preview</b> — this is what the team manager sees. Nothing you do here is sent or saved.</div>` : ""}
     <div class="u-small" style="margin:8px 0;">Compare each person's days with your own records. If something is wrong, send a fix request below. HR corrects the attendance and publishes a new version for you to confirm. If everything is correct, confirm and submit.</div>
     <div style="overflow-x:auto; max-height:40vh; overflow-y:auto;"><table style="border-collapse:collapse; font-size:11.5px; min-width:100%;">
       <thead><tr style="position:sticky; top:0; background:var(--surface); color:var(--text2);"><th style="text-align:left; padding:4px 6px; min-width:150px;">Employee</th><th title="Worked days">Work</th><th title="Unpaid absence days">Unpd</th><th title="Paid absence days">Paid</th><th title="Late minutes">Late</th>${C.dates.map(d => `<th style="min-width:26px; font-weight:500;">${escapeHtml(d.slice(8))}<br><span class="u-muted">${DN[ymdDow(d)]}</span></th>`).join("")}</tr></thead>
@@ -18047,7 +18050,8 @@ function renderCutReview(box) {
     </div>`;
 }
 async function cutAddNote() {
-  const t = recurringTasks.find(x => x.itemId === hrView.caseId), sn = t && cutLatest(t.team, t.weekKey), me = myEmployeeRecord(); if (!t || !sn || !me) return;
+  const t = cutTaskFor(), sn = t && cutLatest(t.team, t.weekKey), me = myEmployeeRecord(); if (!t || !sn || !me) return;
+  if (t.preview) { toast("Preview only: nothing was sent.", "error"); return; }
   const text = String(cutRev.text || "").trim(); if (!cutRev.empId || !cutRev.date || !text) { toast("Choose the employee and the date, and write what is wrong.", "error"); return; }
   const r = sn.rows.find(x => x.empId === cutRev.empId), iso = new Date().toISOString(); setSyncing(true);
   try {
@@ -18056,7 +18060,8 @@ async function cutAddNote() {
   } catch (e) { setSyncing(false, false); toast("Could not send: " + e.message, "error"); }
 }
 async function cutConfirm() {
-  const t = recurringTasks.find(x => x.itemId === hrView.caseId), sn = t && cutLatest(t.team, t.weekKey), me = myEmployeeRecord(); if (!t || !sn || !me || t.status !== "Open" || !canManageRecurringTask(t)) return;
+  const t = cutTaskFor(), sn = t && cutLatest(t.team, t.weekKey), me = myEmployeeRecord(); if (t && t.preview) { toast("Preview only: nothing was submitted.", "error"); return; }
+  if (!t || !sn || !me || t.status !== "Open" || !canManageRecurringTask(t)) return;
   if (recNotYetOpen(t) && !canEditRecurringTaskDueDate()) { toast("This report is for a period that has not started yet.", "error"); return; }
   const open = sn.notes.filter(n => n.status === "Open"); if (open.length) { toast(`${open.length} fix request${open.length === 1 ? " is" : "s are"} still open. Wait for HR's new version, or mark them done.`, "error"); return; }
   if (sn.checks.length && !confirm(`${sn.checks.length} item${sn.checks.length === 1 ? " still needs" : "s still need"} a check. Confirm anyway?`)) return;
