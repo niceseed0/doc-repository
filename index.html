@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-165";
+const BUILD_ID = "2026-12-18-166";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -17939,7 +17939,7 @@ function cutExport() {
   const team = payState.team || cutTeams()[0]; if (!team) { toast("No team to export.", "error"); return; }
   const C = cutCompute(team); C.key = cutKeyOf(payState.month, payState.half); C.closed = attClosed.has(payState.month); cutDownloadC(C);
 }
-function cutDownloadC(C) {
+function cutMainSheet(C) {
   const team = C.team, H = t => ({ v: t, s: 1 }), DN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const style = c => c === "" ? 8 : typeof c === "number" ? 9 : c === "A" ? 10 : c === "RD" ? 12 : c === "CHECK" ? 13 : c === "P" || c === "HD" || c === "OFFSET" ? 8 : /WOP$/.test(c) ? 10 : 11;
   const z = n => (n ? n : 0);
@@ -17949,13 +17949,9 @@ function cutDownloadC(C) {
     ["Employee", "Position", "Schedule", "Worked days", "Unpaid absence (days)", "Paid absences (days)", "Regular holiday (hr)", "Special holiday (hr)", "Night diff (hr)", "OT (hr)", "Late (min)", "Check", ...C.dates.map(d => d.slice(8) + "\n" + DN[ymdDow(d)])].map(x => typeof x === "string" ? H(x) : x),
     ...C.rows.map(r => [{ v: r.name, s: 0 }, { v: r.pos, s: 8 }, { v: r.sched, s: 8 }, { v: z(r.worked), s: 8 }, { v: z(r.unpaid), s: 8 }, { v: z(r.paid), s: 8 }, { v: z(r.regHr), s: 8 }, { v: z(r.splHr), s: 8 }, { v: z(payR2(r.nd)), s: 8 }, { v: z(payR2(r.ot)), s: 8 }, { v: z(r.late), s: 8 },
       { v: r.flags.map(f => f.t).join("; ") + (r.exempt ? (r.flags.length ? "; " : "") + "Exempt (no holiday / night / OT)" : ""), s: 2 }, ...C.dates.map(d => ({ v: r.codes[d] == null ? "" : r.codes[d], s: style(r.codes[d] == null ? "" : r.codes[d]) }))])] };
-  const chk = { name: "Check list", headerRow: 1, widths: [30, 12, 48, 48], rows: [["Employee", "Date", "What needs a check", "What to do"].map(H), ...(C.checks.length ? C.checks.map(c => [c.r.name, c.d, c.t, c.todo]) : [["Nothing to check", "", "", ""]])] };
-  const lvRows = C.leaves.length ? C.leaves : C.rows.flatMap(r => C.dates.filter(d => { const c = r.codes[d]; return c && typeof c === "string" && !["P", "A", "RD", "HD", "OFFSET"].includes(c); }).map(d => [r.name, d, r.codes[d], "", ""]));
-  const lv = { name: "Leave tracker", headerRow: 1, widths: [30, 12, 16, 34, 18], rows: [["Employee", "Date", "Code", "Name in Shifts / portal", "Source"].map(H), ...lvRows.slice().sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]))] };
-  const ids = new Set(C.rows.map(r => String(r.e.id))), inP = a => a.date >= C.from && a.date <= C.to && ids.has(String(a.empId));
-  const ad = [...attAdj.filter(a => (a.type === "Adjustment" || a.type === "Offset") && a.status === "Approved" && inP(a)).map(a => [a.empName, a.date, a.type, a.detected || "", a.reason || "", a.decidedBy || "", ""]),
-    ...attAdj.filter(a => a.type === "SchedEdit" && a.kind !== "weekly" && inP(a)).map(a => [a.empName, a.date, "Schedule edit", a.detected || "", a.reason || "", a.decidedBy || "", /^after/.test(a.note || "") ? "After the shift started" : ""])].sort((a, b) => String(a[0]).localeCompare(String(b[0])) || a[1].localeCompare(b[1]));
-  const adj = { name: "Adjustments", headerRow: 1, widths: [30, 12, 16, 40, 36, 24, 24], rows: [["Employee", "Date", "Type", "Before → after", "Reason", "By", "Note"].map(H), ...ad] };
+  return main;
+}
+function cutNotesSheet() {
   const notes = { name: "Notes", headerRow: 1, widths: [110], rows: [[{ v: "Codes and rules", s: 3 }],
     ["P present · number = minutes late · A absent · RD rest day · VL / SL / EL / CL / BDAY L / SPL leave with pay · VLWOP / SLWOP / ELWOP / BDAY LWOP without pay · HD holiday off · OFFSET approved offset · TRD / SRD transition or special rest day · CHECK = needs a decision."],
     ["Late: every minute after the shift start counts (no grace period). Early out / leaving during the shift is not counted."],
@@ -17963,10 +17959,42 @@ function cutDownloadC(C) {
     ["Holiday hours = shift length, minus a 1-hour break for shifts of 6 hours or longer. Night diff and OT hours come from the Payroll export logic (approved OT only, whole hours)."],
     ["Blank cell = future day, or no record in a closed month. A rest day comes from the person's schedule. Leave names not recognized show as CHECK and are listed in the Check list sheet."],
     ["Approved adjustments and schedule edits for this period are listed in the Adjustments sheet."]] };
+  return notes;
+}
+function cutDownloadC(C) {
+  const team = C.team, H = t => ({ v: t, s: 1 }), DN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const main = cutMainSheet(C);
+  const chk = { name: "Check list", headerRow: 1, widths: [30, 12, 48, 48], rows: [["Employee", "Date", "What needs a check", "What to do"].map(H), ...(C.checks.length ? C.checks.map(c => [c.r.name, c.d, c.t, c.todo]) : [["Nothing to check", "", "", ""]])] };
+  const lvRows = C.leaves.length ? C.leaves : C.rows.flatMap(r => C.dates.filter(d => { const c = r.codes[d]; return c && typeof c === "string" && !["P", "A", "RD", "HD", "OFFSET"].includes(c); }).map(d => [r.name, d, r.codes[d], "", ""]));
+  const lv = { name: "Leave tracker", headerRow: 1, widths: [30, 12, 16, 34, 18], rows: [["Employee", "Date", "Code", "Name in Shifts / portal", "Source"].map(H), ...lvRows.slice().sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]))] };
+  const ids = new Set(C.rows.map(r => String(r.e.id))), inP = a => a.date >= C.from && a.date <= C.to && ids.has(String(a.empId));
+  const ad = [...attAdj.filter(a => (a.type === "Adjustment" || a.type === "Offset") && a.status === "Approved" && inP(a)).map(a => [a.empName, a.date, a.type, a.detected || "", a.reason || "", a.decidedBy || "", ""]),
+    ...attAdj.filter(a => a.type === "SchedEdit" && a.kind !== "weekly" && inP(a)).map(a => [a.empName, a.date, "Schedule edit", a.detected || "", a.reason || "", a.decidedBy || "", /^after/.test(a.note || "") ? "After the shift started" : ""])].sort((a, b) => String(a[0]).localeCompare(String(b[0])) || a[1].localeCompare(b[1]));
+  const adj = { name: "Adjustments", headerRow: 1, widths: [30, 12, 16, 40, 36, 24, 24], rows: [["Employee", "Date", "Type", "Before → after", "Reason", "By", "Note"].map(H), ...ad] };
+  const notes = cutNotesSheet();
   const blob = QF_XLSX.build([main, chk, lv, adj, notes]);
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Cutoff_Dashboard_${team.replace(/[^\w-]+/g, "_")}_${C.from}_${C.to}.xlsx`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast(`Cutoff Dashboard for ${team}: ${C.rows.length} people, ${C.checks.length} to check ✓`, "success");
+}
+function cutDownloadAll() {
+  if (!(canAccessHR || isPermissionAdmin)) return;
+  const teams = cutTeams(); if (!teams.length) { toast("No team to export.", "error"); return; }
+  const key = cutKeyOf(payState.month, payState.half), H = t => ({ v: t, s: 1 }), used = new Set(), sheets = [], sum = [], chkRows = []; let from = "", to = "";
+  teams.forEach(team => {
+    const C = cutCompute(team); C.key = key; C.closed = attClosed.has(payState.month); from = C.from; to = C.to; if (!C.rows.length) return;
+    let nm = team.replace(/[\[\]:*?\/\\]/g, " ").trim().slice(0, 28) || "Team", n = 2; while (used.has(nm.toLowerCase())) nm = nm.slice(0, 26) + " " + n++;
+    used.add(nm.toLowerCase()); const m = cutMainSheet(C); m.name = nm; sheets.push(m);
+    sum.push([team, C.rows.length, C.checks.length, C.rows.reduce((x, r) => x + (r.late || 0), 0), C.rows.reduce((x, r) => x + (r.unpaid || 0), 0), C.rows.reduce((x, r) => x + (r.paid || 0), 0)]);
+    C.checks.forEach(c => chkRows.push([team, c.r.name, c.d, c.t, c.todo]));
+  });
+  if (!sheets.length) { toast("No data to export.", "error"); return; }
+  const summary = { name: "Summary", headerRow: 3, widths: [30, 10, 10, 12, 14, 14], rows: [[{ v: `ELITE GLOBAL — Cutoff Dashboard · all teams`, s: 3 }], [`${from} to ${to} · generated ${toLocalYMD(new Date())} · one sheet per team`], ["Team", "People", "To check", "Late (min)", "Unpaid absence (days)", "Paid absences (days)"].map(H), ...sum] };
+  const chk = { name: "Check list", headerRow: 1, widths: [24, 30, 12, 48, 48], rows: [["Team", "Employee", "Date", "What needs a check", "What to do"].map(H), ...(chkRows.length ? chkRows : [["Nothing to check", "", "", "", ""]])] };
+  const blob = QF_XLSX.build([summary, ...sheets, chk, cutNotesSheet()]);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Cutoff_Dashboard_ALL_${from}_${to}.xlsx`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast(`Cutoff Dashboard for ${sheets.length} teams: ${chkRows.length} to check ✓`, "success");
 }
 function cutStatusText(team, key) {
   const sn = cutLatest(team, key); if (!sn) return { t: "Not published", c: "var(--text3)" };
@@ -17985,7 +18013,7 @@ function cutSectionHtml() {
     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
       <select onchange="paySet('team', this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;">${teams.map(t => `<option value="${escapeAttr(t)}" ${t === payState.team ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select>
       <span class="u-small">${C.rows.length} people · ${C.checks.length} to check</span>
-      <span style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="cutExport()">Download</button>${pub ? `<button class="btn btn-secondary btn-sm" onclick="cutPublish('team')">Publish this team</button><button class="btn btn-primary btn-sm" onclick="cutPublish('all')">Publish all teams</button>` : ""}</span></div>
+      <span style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="cutExport()">Download this team</button><button class="btn btn-secondary btn-sm" onclick="cutDownloadAll()">Download all teams (one file)</button>${pub ? `<button class="btn btn-secondary btn-sm" onclick="cutPublish('team')">Publish this team</button><button class="btn btn-primary btn-sm" onclick="cutPublish('all')">Publish all teams</button>` : ""}</span></div>
     ${payState.cutBusy ? `<div class="u-small" style="color:var(--yellow); margin-bottom:6px;">Publishing… ${escapeHtml(payState.cutMsg || "")} Please keep this window open.</div>` : ""}
     ${C.checks.length ? `<div style="max-height:18vh; overflow-y:auto; font-size:12.5px; margin-bottom:8px;">${C.checks.map(c => `<div style="display:flex; gap:8px; padding:3px 0; border-top:1px solid var(--border);"><span style="width:180px;">${escapeHtml(c.r.name)}</span><span style="flex:1; color:var(--yellow);">${escapeHtml(c.t)}</span><span class="u-small">${escapeHtml(c.todo)}</span></div>`).join("")}</div>` : `<div class="u-small" style="margin-bottom:8px;">Nothing to check for ${escapeHtml(payState.team)}.</div>`}
     ${pub ? `<div style="font-size:12.5px; font-weight:600; margin:8px 0 4px;">Published status — ${escapeHtml(attendancePeriodLabel(key))}</div>
