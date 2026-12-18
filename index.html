@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-170";
+const BUILD_ID = "2026-12-18-171";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -20649,8 +20649,7 @@ async function attCheckLoad(force) {
     if (attAdjLoading) await attAdjLoading;
     const myId = (await graphFetch("/me?$select=id")).id;
     const today = shYmd(new Date().toISOString()), from = today.slice(0, 7) + "-01", yest = ymdAdd(today, -1);
-    if (yest < from) { c.items = []; c.state = "ready"; c.busy = false; refreshAttCheck(); return; }
-    const lo = Date.parse(ymdAdd(from, -1) + "T00:00:00Z") - SH_TZ_MIN * 60000, hi = Date.parse(ymdAdd(today, 1) + "T00:00:00Z") - SH_TZ_MIN * 60000;
+        const lo = Date.parse(ymdAdd(from, -1) + "T00:00:00Z") - SH_TZ_MIN * 60000, hi = Date.parse(ymdAdd(today, 1) + "T00:00:00Z") - SH_TZ_MIN * 60000;
     const fLo = new Date(lo).toISOString(), fHi = new Date(hi).toISOString(), inWin = iso => { const t = Date.parse(iso); return !isNaN(t) && t >= lo && t < hi; };
     const shifts = [], cards = [], offs = [], errs = [];
     for (const t of linked) {
@@ -20668,7 +20667,7 @@ async function attCheckLoad(force) {
     if (errs.length === linked.length) throw new Error(errs[0]);
     const offDays = new Set();
     offs.forEach(o => { const a = shYmd(o.start), z = shYmd(new Date(Date.parse(o.end) - 60000).toISOString()); for (let d = a, g = 0; d <= z && g < 62; d = ymdAdd(d, 1), g++) offDays.add(d); });
-    const pDays = attMergedDays(me.id, from, yest), portalOff = d => pDays[d] && ["sick", "leave", "holiday", "rest"].includes(pDays[d].k);
+    const pDays = attMergedDays(me.id, from, today), portalOff = d => pDays[d] && ["sick", "leave", "holiday", "rest"].includes(pDays[d].k);
     const items = [], now = Date.now(), workShifts = shifts.filter(x => !shIsRestName(x.label)).sort((a, b) => a.start.localeCompare(b.start));
     const firstCardNear = ms => cards.map(x => Date.parse(x.inAt)).filter(t => Math.abs(t - ms) <= 12 * 3600000).sort((a, b) => a - b)[0];
     c.diag.push(`Read from Shifts (${linked.map(t => t.name).join(", ")}): ${shifts.length} shifts, ${cards.length} clock-ins, ${offs.length} time-off entries; period ${from} to ${yest}.`);
@@ -20676,17 +20675,17 @@ async function attCheckLoad(force) {
     c.diag.push(workShifts.length ? "Start times taken from: Shifts schedule." : "Start times taken from: portal schedule (no work shifts found in Shifts for you this month).");
     if (workShifts.length) {
       workShifts.forEach(sh => {
-        const ymd = shYmd(sh.start); if (ymd < from || ymd > yest) return;
+        const ymd = shYmd(sh.start); if (ymd < from || ymd > today) return;
         if (offDays.has(ymd) || portalOff(ymd)) { c.diag.push(`${ymd}: skipped (time off / leave / rest day)`); return; }
-        const st = Date.parse(sh.start), en = sh.end ? Date.parse(sh.end) : st + 9 * 3600000; if (en > now) return;
+        const st = Date.parse(sh.start), en = sh.end ? Date.parse(sh.end) : st + 9 * 3600000, ongoing = en > now; if (ongoing && st > now) return; // today: shift not started yet
         const inMs = firstCardNear(st), s1 = shHM(sh.start), s2 = sh.end ? shHM(sh.end) : "";
         c.diag.push(`${ymd}: shift ${s1}, first clock-in ${inMs === undefined ? "none" : shHM(new Date(inMs).toISOString()) + " (" + Math.round((inMs - st) / 60000) + " min)"}`);
-        if (inMs === undefined) items.push({ date: ymd, kind: "absent", detail: `No clock-in · shift ${s1}${s2 ? "–" + s2 : ""}`, shiftStart: s1 });
+        if (inMs === undefined) { if (!ongoing) items.push({ date: ymd, kind: "absent", detail: `No clock-in · shift ${s1}${s2 ? "–" + s2 : ""}`, shiftStart: s1 }); }
         else { const late = Math.round((inMs - st) / 60000); if (late > 0 && late <= SH_MAX_LATE) items.push({ date: ymd, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(inMs).toISOString())}, shift ${s1}`, shiftStart: s1, shiftEnd: s2, inAt: shHM(new Date(inMs).toISOString()) }); }
       });
       // Days with no work shift in Shifts: use the portal schedule (late only, never "absent")
       const sched2 = schedMap.get(String(me.id)), shiftDays = new Set(workShifts.map(x => shYmd(x.start)));
-      if (sched2) for (let d = from; d <= yest; d = ymdAdd(d, 1)) {
+      if (sched2) for (let d = from; d <= today; d = ymdAdd(d, 1)) {
         if (shiftDays.has(d) || offDays.has(d) || portalOff(d)) continue;
         const w = schedWindow(sched2, d); if (!w) continue;
         const dc = cards.map(x => Date.parse(x.inAt)).filter(t => shYmd(new Date(t).toISOString()) === d).sort((a, b) => a - b); if (!dc.length) continue;
@@ -20697,11 +20696,11 @@ async function attCheckLoad(force) {
     } else {
       const sched = schedMap.get(String(me.id));
       if (!sched) { c.items = []; c.state = "nodata"; c.busy = false; refreshAttCheck(); return; }
-      for (let d = from; d <= yest; d = ymdAdd(d, 1)) {
+      for (let d = from; d <= today; d = ymdAdd(d, 1)) {
         const w = schedWindow(sched, d); if (!w || offDays.has(d) || portalOff(d)) continue;
         const dayCards = cards.map(x => Date.parse(x.inAt)).filter(t => shYmd(new Date(t).toISOString()) === d).sort((a, b) => a - b);
         c.diag.push(`${d}: schedule ${w.s}, first clock-in ${dayCards.length ? shHM(new Date(dayCards[0]).toISOString()) : "none"}`);
-        if (!dayCards.length) { items.push({ date: d, kind: "absent", detail: `No clock-in · schedule ${w.s}–${w.e}`, shiftStart: w.s }); continue; }
+        if (!dayCards.length) { if (d < today) items.push({ date: d, kind: "absent", detail: `No clock-in · schedule ${w.s}–${w.e}`, shiftStart: w.s }); continue; }
         const late = Math.round((dayCards[0] - (Date.parse(d + "T00:00:00Z") - SH_TZ_MIN * 60000 + hmToMin(w.s) * 60000)) / 60000);
         if (late > 0 && late <= SH_MAX_LATE) items.push({ date: d, kind: "late", detail: `Late ${late} min · in ${shHM(new Date(dayCards[0]).toISOString())}, schedule ${w.s}`, shiftStart: w.s, shiftEnd: w.e, inAt: shHM(new Date(dayCards[0]).toISOString()) });
       }
@@ -20769,6 +20768,7 @@ function renderAttOffsetForm(box, d, step) {
 }
 async function submitAttOffset() {
   const d = hrView && hrView.draft, me = myEmployeeRecord(); if (!d || !me || d.busy) return;
+  if (d.date >= toLocalYMD(new Date())) { toast("Offset can be requested after your shift ends. For now use Request adjustment, or come back after clock-out.", "error"); return; }
   const out = String(d.correctOut || "").trim().replace(/^(\d):/, "0$1:");
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(out)) { toast("Enter your clock-out time as HH:MM (for example 18:15).", "error"); return; }
   const ex = adjExtraMin(d.shiftEnd, out);
@@ -20786,7 +20786,8 @@ async function submitAttAdj() {
   const d = hrView && hrView.draft, me = myEmployeeRecord(); if (!d || !me || d.busy) return;
   const hm = v => !v || /^([01]?\d|2[0-3]):[0-5]\d$/.test(String(v).trim());
   if (!d.reason) { toast("Choose what happened.", "error"); return; }
-  if (!hm(d.correctIn) || !hm(d.correctOut) || !hm(d.shiftStart)) { toast("Use HH:MM for the times (for example 23:00).", "error"); return; }
+  const isToday = d.date >= toLocalYMD(new Date()); // today: the shift is still running, so no clock-out yet
+  if (!hm(d.correctIn) || (!hm(d.correctOut) && !isToday) || !hm(d.shiftStart)) { toast("Use HH:MM for the times (for example 23:00).", "error"); return; }
   const startChanged = String(d.shiftStart || "").trim() !== String(d.origStart || "").trim();
   if (!d.correctIn && !d.correctOut && !startChanged && !String(d.note || "").trim()) { toast("Add the correct time or a short note.", "error"); return; }
   if (d.reason === "Schedule change" && !startChanged && d.kind === "late" && !d.warned) { d.warned = true; toast('Schedule change: set "Shift start should be" to your new start time. Press Submit again to send as is.', "error"); return; }
