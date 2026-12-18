@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-174";
+const BUILD_ID = "2026-12-18-175";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19593,7 +19593,7 @@ function attMergedDays(empId, fromYMD, toYMD) {
   // Shifts-detected late / absent days (bulk read by HR). Only where the portal has no record for that day.
   shDetLoad();
   Object.values(shDet.cache).forEach(c => { const shm = c.byEmp.get(String(empId)); if (shm) Object.entries(shm).forEach(([d, x]) => {
-    if (d < fromYMD || d > toYMD || out[d] || x.k === "check") return;
+    if (d < fromYMD || d > toYMD || out[d] || x.k === "check" || x.k === "off") return;
     out[d] = x.k === "absent" ? { k: "absent", r: "No clock-in in Shifts", src: "shifts" } : { k: "late", m: x.m, in: x.in || "", r: "From Shifts", src: "shifts" };
   }); });
   // Late / absent days the employee confirmed ("It's correct" on Home) are recorded, unless the portal already has a record for that day.
@@ -19603,6 +19603,14 @@ function attMergedDays(empId, fromYMD, toYMD) {
     if (a.kind === "late") { const m = /Late (\d+) min(?: · in (\d\d:\d\d))?/.exec(a.detected || ""); if (!m) return; out[a.date] = { k: "late", m: Number(m[1]), in: m[2] || "", r: "Confirmed from Shifts", src: "adj", adj: { confirm: true } }; }
     else if (a.kind === "absent") out[a.date] = { k: "absent", r: "Confirmed from Shifts", src: "adj", adj: { confirm: true } };
   });
+  // Time off approved in Shifts (sick / leave / holiday) on a day the person was due to work: it replaces a late / absent / present record
+  // (even one the employee confirmed), like a portal Time Off row. Needs "Read Shifts" for that month.
+  Object.values(shDet.cache).forEach(c => { const shm = c.byEmp.get(String(empId)); if (shm) Object.entries(shm).forEach(([d, x]) => {
+    if (x.k !== "off" || d < fromYMD || d > toYMD) return;
+    const cur = out[d]; if (cur && ["leave", "sick", "holiday", "rest"].includes(cur.k)) return;
+    if (!(sched ? !!schedWindow(sched, d) : (ymdDow(d) >= 1 && ymdDow(d) <= 5))) return;
+    out[d] = { k: x.cat, r: x.r, src: "shiftsoff" };
+  }); });
   // Approved time-adjustment requests replace a late / absent day (never a leave / sick / holiday / rest day).
   attAdj.forEach(a => {
     if ((a.type !== "Adjustment" && a.type !== "Offset") || a.status !== "Approved" || a.empId !== String(empId) || a.date < fromYMD || a.date > toYMD) return;
@@ -19641,6 +19649,7 @@ async function attShRead(month, auto) {
       sp.rows.forEach(r => {
         const id = String(r.e.id), m = {};
         r.days.forEach(d => { if (d.skip || d.late == null) return; if (d.odd) m[d.ymd] = { k: "check", m: d.late, in: d.inAt }; else if (d.late > grace) m[d.ymd] = { k: "late", m: d.late, in: d.inAt }; });
+        r.offMap.forEach((x, d) => { if (["sick", "leave", "holiday"].includes(x.cat)) m[d] = { k: "off", cat: x.cat, r: x.reason }; });
         if (r.clockIns > 0) {
           const have = new Set(r.days.map(d => d.ymd)), sched = schedMap.get(id), pd = attMergedDays(id, from, to), rest = new Set((r.shifts || []).filter(x => x.rest).map(x => x.ymd));
           for (let d = from; d <= to && d < today; d = ymdAdd(d, 1)) {
@@ -20187,7 +20196,7 @@ function renderAttendance(box) {
       <div style="display:flex; flex-direction:column; gap:4px; max-height:30vh; overflow-y:auto;">
       ${Object.keys(sel.days).sort().map(ymd => { const d = sel.days[ymd], [lab, col] = ATT_KIND_STYLE[d.k] || [d.k, "var(--text2)"];
         const extra = attExtra(d);
-        const del = d.src === "off" ? `attDeleteTimeOff('${escapeAttr(d.itemId)}')` : d.src === "auto" || d.src === "sched" || d.src === "adj" || d.src === "shifts" || (d.src === "log" && d.k === "present") ? "" : `attDeleteLogDay('${escapeAttr(sel.e.id)}', '${escapeAttr(ymd)}')`;
+        const del = d.src === "off" ? `attDeleteTimeOff('${escapeAttr(d.itemId)}')` : d.src === "auto" || d.src === "sched" || d.src === "adj" || d.src === "shifts" || d.src === "shiftsoff" || (d.src === "log" && d.k === "present") ? "" : `attDeleteLogDay('${escapeAttr(sel.e.id)}', '${escapeAttr(ymd)}')`;
         return `<div style="display:grid; grid-template-columns:100px 190px 140px 1fr 32px; gap:8px; font-size:12px; align-items:center; ${attRevStatus(sel.e.id, ymd, d) === "unconfirmed" ? "background:rgba(239,68,68,.10); border-radius:6px; padding:2px 4px;" : ""}"><span>${escapeHtml(ymd)}</span><b style="color:${col}; ${d.src === "auto" ? "opacity:.7;" : ""}">${escapeHtml(lab)}${attRevChip(attRevStatus(sel.e.id, ymd, d)) ? " " + attRevChip(attRevStatus(sel.e.id, ymd, d)) : ""}</b>
           <span style="color:var(--text2);">${shiftOf(ymd, d) ? "shift " + escapeHtml(shiftOf(ymd, d)) : ""}</span><span class="u-muted">${escapeHtml(extra)}${attSchedEditTag(sel.e.id, ymd)}</span>${del ? `<button class="btn btn-secondary btn-sm" style="padding:1px 6px;" title="Remove" onclick="${del}">✕</button>` : "<span></span>"}</div>`; }).join("")}
       </div></div>` : ""}`;
@@ -21405,7 +21414,7 @@ async function attCloseMonth() {
     let n = 0;
     for (const e of staff) {
       const changes = {};
-      Object.entries(attMonthDays(e.id, from, to, today)).forEach(([ymd, rec]) => { if (rec.src === "auto") changes[ymd.slice(8)] = { k: "present", ss: rec.ss, se: rec.se }; else if (rec.src === "shifts") changes[ymd.slice(8)] = rec.k === "absent" ? { k: "absent", r: "No clock-in in Shifts (not confirmed)" } : { k: "late", m: rec.m, in: rec.in || "", r: "From Shifts (not confirmed)" }; });
+      Object.entries(attMonthDays(e.id, from, to, today)).forEach(([ymd, rec]) => { if (rec.src === "auto") changes[ymd.slice(8)] = { k: "present", ss: rec.ss, se: rec.se }; else if (rec.src === "shiftsoff") changes[ymd.slice(8)] = { k: rec.k, r: rec.r }; else if (rec.src === "shifts") changes[ymd.slice(8)] = rec.k === "absent" ? { k: "absent", r: "No clock-in in Shifts (not confirmed)" } : { k: "late", m: rec.m, in: rec.in || "", r: "From Shifts (not confirmed)" }; });
       if (Object.keys(changes).length) await attWriteDays(e.id, month, changes);
       attState.msg = `Closing ${month}… ${++n}/${staff.length}`; if (hrView && hrView.mode === "attendance") renderHRModal();
     }
