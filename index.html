@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-168";
+const BUILD_ID = "2026-12-18-169";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -17977,7 +17977,7 @@ function cutDownloadC(C) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast(`Cutoff Dashboard for ${team}: ${C.rows.length} people, ${C.checks.length} to check ✓`, "success");
 }
-function cutDownloadAll(mode) { // mode "one" = a single MAIN sheet with a Team column (filter by team); otherwise one tab per team
+function cutDownloadAll(mode) { // default: a single sheet with a Team column (filter by team); mode "tabs" = one tab per team
   if (!(canAccessHR || isPermissionAdmin)) return;
   const teams = cutTeams(); if (!teams.length) { toast("No team to export.", "error"); return; }
   const key = cutKeyOf(payState.month, payState.half), H = t => ({ v: t, s: 1 }), used = new Set(), sheets = [], sum = [], chkRows = [], oneRows = []; let from = "", to = "", oneHead = null, oneWidths = [];
@@ -17992,8 +17992,8 @@ function cutDownloadAll(mode) { // mode "one" = a single MAIN sheet with a Team 
   const summary = { name: "Summary", headerRow: 3, widths: [30, 10, 10, 12, 14, 14], rows: [[{ v: `ELITE GLOBAL — Cutoff Dashboard · all teams`, s: 3 }], [`${from} to ${to} · generated ${toLocalYMD(new Date())} · one sheet per team`], ["Team", "People", "To check", "Late (min)", "Unpaid absence (days)", "Paid absences (days)"].map(H), ...sum] };
   const chk = { name: "Check list", headerRow: 1, widths: [24, 30, 12, 48, 48], rows: [["Team", "Employee", "Date", "What needs a check", "What to do"].map(H), ...(chkRows.length ? chkRows : [["Nothing to check", "", "", "", ""]])] };
   const one = { name: "All teams", headerRow: 3, widths: oneWidths, rows: [[{ v: "ELITE GLOBAL — Cutoff Dashboard · all teams", s: 3 }], [`${from} to ${to} · use the filter on the Team column to see one team`], oneHead, ...oneRows] };
-  const blob = QF_XLSX.build(mode === "one" ? [summary, one, chk, cutNotesSheet()] : [summary, ...sheets, chk, cutNotesSheet()]);
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Cutoff_Dashboard_ALL${mode === "one" ? "_one-sheet" : ""}_${from}_${to}.xlsx`;
+  const blob = QF_XLSX.build(mode === "tabs" ? [summary, ...sheets, chk, cutNotesSheet()] : [summary, one, chk, cutNotesSheet()]);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Cutoff_Dashboard_ALL${mode === "tabs" ? "_tabs" : ""}_${from}_${to}.xlsx`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast(`Cutoff Dashboard for ${sheets.length} teams: ${chkRows.length} to check ✓`, "success");
 }
@@ -18014,7 +18014,7 @@ function cutSectionHtml() {
     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
       <select onchange="paySet('team', this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;">${teams.map(t => `<option value="${escapeAttr(t)}" ${t === payState.team ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select>
       <span class="u-small">${C.rows.length} people · ${C.checks.length} to check</span>
-      <span style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="cutExport()">Download this team</button><button class="btn btn-secondary btn-sm" onclick="cutDownloadAll()" title="One file, a tab for each team">All teams · tab per team</button><button class="btn btn-secondary btn-sm" onclick="cutDownloadAll('one')" title="One file, one sheet with a Team column you can filter">All teams · one sheet</button>${pub ? `<button class="btn btn-secondary btn-sm" onclick="cutPublish('team')">Publish this team</button><button class="btn btn-primary btn-sm" onclick="cutPublish('all')">Publish all teams</button>` : ""}</span></div>
+      <span style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="cutExport()">Download this team</button><button class="btn btn-secondary btn-sm" onclick="cutDownloadAll()" title="One file, one sheet with a Team column you can filter">Download all teams</button><button class="btn btn-secondary btn-sm" onclick="cutDownloadAll('tabs')" title="One file, a tab for each team">Tab per team</button>${pub ? `<button class="btn btn-secondary btn-sm" onclick="cutPublish('team')">Publish this team</button><button class="btn btn-primary btn-sm" onclick="cutPublish('all')">Publish all teams</button>` : ""}</span></div>
     ${payState.cutBusy ? `<div class="u-small" style="color:var(--yellow); margin-bottom:6px;">Publishing… ${escapeHtml(payState.cutMsg || "")} Please keep this window open.</div>` : ""}
     ${C.checks.length ? `<div style="max-height:18vh; overflow-y:auto; font-size:12.5px; margin-bottom:8px;">${C.checks.map(c => `<div style="display:flex; gap:8px; padding:3px 0; border-top:1px solid var(--border);"><span style="width:180px;">${escapeHtml(c.r.name)}</span><span style="flex:1; color:var(--yellow);">${escapeHtml(c.t)}</span><span class="u-small">${escapeHtml(c.todo)}</span></div>`).join("")}</div>` : `<div class="u-small" style="margin-bottom:8px;">Nothing to check for ${escapeHtml(payState.team)}.</div>`}
     ${pub ? `<div style="font-size:12.5px; font-weight:600; margin:8px 0 4px;">Published status — ${escapeHtml(attendancePeriodLabel(key))}</div>
