@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-163";
+const BUILD_ID = "2026-12-18-164";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -6824,7 +6824,7 @@ function alertLabel(t) {
 }
 
 // ── navigation ───────────────────────────────────────────────────────────────
-function openRecurringTask(itemId) { hrView = { mode: "taskDetail", caseId: itemId }; document.getElementById("hrModal").classList.add("open"); renderHRModal(); }
+function openRecurringTask(itemId) { hrView = { mode: "taskDetail", caseId: itemId }; document.getElementById("hrModal").classList.add("open"); renderHRModal(); const t = recurringTasks.find(x => x.itemId === itemId); if (t && t.taskType === "AttendanceDashboard" && attAdjListId) loadAttAdjust().then(() => { if (hrView && hrView.mode === "taskDetail" && hrView.caseId === itemId) renderHRModal(); }); }
 function closeRecurringTaskModal() { closeHRModal(); }
 
 async function submitRecurringTask(itemId) {
@@ -6917,6 +6917,7 @@ function renderTaskDetail(box) {
       <div class="u-cap-12">Any manager on ${escapeHtml(t.cluster)} / ${escapeHtml(t.team)} can submit this task.</div>` : `
       ${recNotYetOpen(t) ? `<div style="background:var(--surface2); border:1px solid var(--yellow); border-radius:8px; padding:10px 12px; font-size:12.5px; margin-bottom:12px;"><b style="color:var(--yellow);">Not open yet</b><div style="margin-top:3px;">This report is for ${escapeHtml(t.taskType === "WeeklyPMReport" ? weekRangeLabel(t.weekKey) : attendancePeriodLabel(t.weekKey))}, which has not started. ${canEditRecurringTaskDueDate() ? "You can still submit it as HR/Admin." : "You can submit it once that period starts. Do not submit this week's file here."}</div></div>` : ""}
       ${t.resubmitNote ? `<div style="background:var(--surface2); border:1px solid var(--yellow); border-radius:8px; padding:10px 12px; font-size:12.5px; margin-bottom:12px;"><b style="color:var(--yellow);">Please submit this again</b><div style="margin-top:3px;">${escapeHtml(t.resubmitNote)}</div></div>` : ""}
+      ${cutTaskBlockHtml(t)}
       ${recNotYetOpen(t) && !canEditRecurringTaskDueDate() ? "" : `<div class="form-group"><label>Report file link *</label><input id="taskReportLink" type="text" placeholder="https://…" /></div>
       <button class="btn btn-primary" onclick="submitRecurringTask('${t.itemId}')" style="margin-bottom:18px;">Submit &amp; Close</button>`}
       <div style="border-top:1px solid var(--border); padding-top:14px;">
@@ -16423,6 +16424,7 @@ function renderHRModal() {
   if (hrView.mode === "itMove") { renderItMove(box); return; }
   if (hrView.mode === "ot") { renderOt(box); return; }
   if (hrView.mode === "payroll") { renderPayroll(box); return; }
+  if (hrView.mode === "cutReview") { renderCutReview(box); return; }
   if (hrView.mode === "itHist") { renderItHist(box); return; }
   if (hrView.mode === "qfOverview") { renderQfOverview(box); return; }
   if (hrView.mode === "manpowerStatus") { renderManpowerStatus(box); return; }
@@ -17675,7 +17677,7 @@ function otExport() {
 // Layout follows Finance's own sheets: "lates and absences" and "ND OT SPL HD".
 // Sources: attendance (attMonthDays), work schedules (schedMap), PH holidays (holidaysForYear: Regular / Special),
 // approved OT (HR Attendance Adjustments, Type=OT). "Exempt" (managerial, no OT) is stored as Type="Exempt" rows in the same list.
-let payState = { month: "", half: 2, msg: "", q: "", openEx: false, team: "", openCut: false };
+let payState = { month: "", half: 2, msg: "", q: "", openEx: false, team: "", openCut: false, cutBusy: false, cutMsg: "" };
 function payExemptRow(empId) { return attAdj.find(a => a.type === "Exempt" && String(a.empId) === String(empId)); }
 // Managers (Assistant Product Manager and above, incl. Head of Operations) get no holiday, night or overtime pay; others can be ticked by hand.
 function payAutoExempt(e) { return !!e && (positionRankIndex(e.position) <= positionRankIndex("Assistant Product Manager") || /^head\s*of\s*operations?\b/i.test(e.position || "")); }
@@ -17868,21 +17870,88 @@ function cutCompute(team) {
   });
   return { from, to, team, dates, rows, checks, leaves };
 }
+function cutKeyOf(month, half) { if (half === 1) return month + "-1stCutoff"; const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-2ndCutoff"; }
+function cutPeriodOfKey(key) {
+  const m = /^(\d{4})-(\d{2})-(1stCutoff|2ndCutoff)$/.exec(key || ""); if (!m) return null;
+  if (m[3] === "1stCutoff") return { month: m[1] + "-" + m[2], half: 1 };
+  const d = new Date(Number(m[1]), Number(m[2]) - 2, 1); return { month: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"), half: 2 };
+}
+function cutComputeFor(team, key) {
+  const p = cutPeriodOfKey(key); if (!p) return null; const sm = payState.month, sh = payState.half; payState.month = p.month; payState.half = p.half;
+  try { const C = cutCompute(team); C.key = key; C.closed = attClosed.has(p.month); return C; } finally { payState.month = sm; payState.half = sh; }
+}
+const CUT_ENC = { "maternity leave": "MAT", "paternity leave": "PAT", "bereavement": "BRV" }, CUT_DEC = { MAT: "maternity leave", PAT: "paternity leave", BRV: "bereavement" };
+function cutDedupe(list) { const m = new Map(); list.forEach(a => m.set(a.title || a.itemId, a)); return Array.from(m.values()).sort((x, y) => String(x.title).localeCompare(String(y.title))); }
+// Latest published version of one team's Cutoff Dashboard for a period (rows live in HR Attendance Adjustments: CutoffSnap / CutoffRow / CutoffCheck / CutoffNote / CutoffConfirm).
+function cutLatest(team, key) {
+  const heads = attAdj.filter(a => a.type === "CutoffSnap" && a.team === team && a.kind === key); if (!heads.length) return null;
+  const head = heads.slice().sort((x, y) => Number(y.reason) - Number(x.reason))[0], v = String(head.reason), same = type => attAdj.filter(a => a.type === type && a.team === team && a.kind === key);
+  return { head, v, rows: cutDedupe(same("CutoffRow").filter(a => a.reason === v)), checks: cutDedupe(same("CutoffCheck").filter(a => a.reason === v)), notes: same("CutoffNote").slice().sort((x, y) => String(x.requestedAt).localeCompare(String(y.requestedAt))),
+    confirm: same("CutoffConfirm").slice().sort((x, y) => String(y.decidedAt).localeCompare(String(x.decidedAt)))[0] || null };
+}
+function cutToC(snap, team, key) {
+  const [from, to] = String(snap.head.detected || "|").split("|"), dates = []; for (let d = from; d && d <= to && dates.length < 40; d = ymdAdd(d, 1)) dates.push(d);
+  const rows = snap.rows.map(a => {
+    const n = String(a.note || "").split("|"), cs = String(a.detected || "").split(","), codes = {};
+    dates.forEach((d, i) => { const c = CUT_DEC[cs[i]] || cs[i] || ""; codes[d] = /^\d+$/.test(c) ? Number(c) : c; });
+    return { e: { id: a.empId }, name: a.empName, pos: n[1] || "", sched: n[0] || "", codes, worked: Number(n[2]) || 0, unpaid: Number(n[3]) || 0, paid: Number(n[4]) || 0, regHr: Number(n[5]) || 0, splHr: Number(n[6]) || 0, nd: Number(n[7]) || 0, ot: Number(n[8]) || 0, late: Number(n[9]) || 0, exempt: n[10] === "1", flags: [] };
+  });
+  const checks = snap.checks.map(a => { const r = rows.find(x => String(x.e.id) === a.empId) || { name: a.empName, flags: [], e: { id: a.empId } }; const f = { d: a.date, t: a.detected, todo: a.note }; r.flags.push(f); return { r, ...f }; });
+  return { from, to, team, key, dates, rows, checks, leaves: [], pub: { v: snap.v, by: snap.head.decidedBy, at: snap.head.decidedAt } };
+}
+async function cutPublish(scope) {
+  if (!(canAccessHR || isPermissionAdmin) || !attAdjListId || payState.cutBusy) return;
+  const key = cutKeyOf(payState.month, payState.half), teams = scope === "all" ? cutTeams() : [payState.team].filter(Boolean); if (!teams.length) return;
+  if (!confirm(`Publish the Cutoff Dashboard for ${teams.length === 1 ? teams[0] : teams.length + " teams"} (${attendancePeriodLabel(key)})? Managers will see it right away, and a new version replaces an older one.`)) return;
+  payState.cutBusy = true; payState.cutMsg = "Preparing…"; renderHRModal();
+  const me = myEmployeeRecord(), iso = new Date().toISOString(); let done = 0, bad = [];
+  try { await loadAttAdjust(); } catch (e) { /* keep what is loaded */ }
+  for (const team of teams) {
+    try {
+      payState.cutMsg = team + "…"; renderHRModal();
+      const C = cutComputeFor(team, key); if (!C || !C.rows.length) continue;
+      const prev = cutLatest(team, key), v = prev ? Number(prev.v) + 1 : 1;
+      const base = { Team: team, Kind: key, Reason: String(v), RequestedAt: iso, DecidedById: me ? String(me.id) : "", DecidedByName: me ? me.name : "", DecidedAt: iso };
+      const items = [];
+      C.rows.forEach((r, i) => items.push({ ...base, Title: `CUTROW|${team}|${key}|${v}|${String(i).padStart(3, "0")}|${r.e.id}`, Type: "CutoffRow", EmployeeId: String(r.e.id), EmployeeName: r.name, WorkDate: C.from, Status: "Published",
+        Detected: C.dates.map(d => { const c = r.codes[d]; return CUT_ENC[c] || c; }).join(",").slice(0, 250), Note: [r.sched, r.pos, r.worked, r.unpaid, r.paid, r.regHr, r.splHr, payR2(r.nd), payR2(r.ot), r.late, r.exempt ? 1 : 0].join("|").slice(0, 250) }));
+      C.checks.forEach((c, i) => items.push({ ...base, Title: `CUTCHK|${team}|${key}|${v}|${String(i).padStart(3, "0")}`, Type: "CutoffCheck", EmployeeId: String(c.r.e.id), EmployeeName: c.r.name, WorkDate: c.d || C.from, Status: "Open", Detected: String(c.t).slice(0, 250), Note: String(c.todo).slice(0, 250) }));
+      let idx = 0, fail = 0;
+      const worker = async () => { while (idx < items.length) { const it = items[idx++]; try { await adjCreate(it); } catch (e) { fail++; } } };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+      if (fail) { bad.push(team); continue; }
+      await adjCreate({ ...base, Title: `CUTSNAP|${team}|${key}|${v}`, Type: "CutoffSnap", WorkDate: C.from, Detected: `${C.from}|${C.to}`, Status: "Published", Note: `${C.rows.length}|${C.checks.length}` });
+      done++;
+    } catch (e) { bad.push(team); console.warn("Cutoff publish failed for", team, e); }
+  }
+  payState.cutBusy = false; payState.cutMsg = ""; try { await loadAttAdjust(); } catch (e) { /* ignore */ }
+  toast(bad.length ? `Published ${done}; failed: ${bad.join(", ")} — publish those again.` : `Published ${done} team${done === 1 ? "" : "s"} ✓`, bad.length ? "error" : "success");
+  if (hrView && hrView.mode === "payroll") renderHRModal();
+}
+async function cutNoteDone(itemId) {
+  const a = attAdj.find(x => x.itemId === String(itemId)); if (!a || a.status !== "Open") return;
+  const me = myEmployeeRecord();
+  try { await adjPatch(a, { Status: "Done", DecisionNote: me ? "Resolved by " + me.name : "Resolved" }); a.status = "Done"; a.decisionNote = me ? "Resolved by " + me.name : "Resolved"; } catch (e) { toast("Could not save: " + e.message, "error"); return; }
+  renderHRModal();
+}
 function cutExport() {
   if (!(canAccessHR || isPermissionAdmin)) return;
   const team = payState.team || cutTeams()[0]; if (!team) { toast("No team to export.", "error"); return; }
-  const C = cutCompute(team), H = t => ({ v: t, s: 1 }), DN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], closed = attClosed.has(payState.month);
+  const C = cutCompute(team); C.key = cutKeyOf(payState.month, payState.half); C.closed = attClosed.has(payState.month); cutDownloadC(C);
+}
+function cutDownloadC(C) {
+  const team = C.team, H = t => ({ v: t, s: 1 }), DN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const style = c => c === "" ? 8 : typeof c === "number" ? 9 : c === "A" ? 10 : c === "RD" ? 12 : c === "CHECK" ? 13 : c === "P" || c === "HD" || c === "OFFSET" ? 8 : /WOP$/.test(c) ? 10 : 11;
   const z = n => (n ? n : 0);
+  const sub = C.pub ? `${C.from} to ${C.to} · version ${C.pub.v} published by ${C.pub.by || "HR"} on ${String(C.pub.at).slice(0, 10)}` : `${C.from} to ${C.to} · ${C.closed ? "month closed in Attendance" : "month NOT closed yet (scheduled days are projected as Present)"} · generated ${toLocalYMD(new Date())}`;
   const main = { name: "MAIN", headerRow: 3, widths: [28, 9, 14, 9, 11, 11, 11, 11, 10, 9, 9, 40, ...C.dates.map(() => 5.5)], rows: [
-    [{ v: `ELITE GLOBAL — Cutoff Dashboard · ${team}`, s: 3 }],
-    [`${C.from} to ${C.to} · ${closed ? "month closed in Attendance" : "month NOT closed yet (scheduled days are projected as Present)"} · generated ${toLocalYMD(new Date())}`],
+    [{ v: `ELITE GLOBAL — Cutoff Dashboard · ${team}`, s: 3 }], [sub],
     ["Employee", "Position", "Schedule", "Worked days", "Unpaid absence (days)", "Paid absences (days)", "Regular holiday (hr)", "Special holiday (hr)", "Night diff (hr)", "OT (hr)", "Late (min)", "Check", ...C.dates.map(d => d.slice(8) + "\n" + DN[ymdDow(d)])].map(x => typeof x === "string" ? H(x) : x),
     ...C.rows.map(r => [{ v: r.name, s: 0 }, { v: r.pos, s: 8 }, { v: r.sched, s: 8 }, { v: z(r.worked), s: 8 }, { v: z(r.unpaid), s: 8 }, { v: z(r.paid), s: 8 }, { v: z(r.regHr), s: 8 }, { v: z(r.splHr), s: 8 }, { v: z(payR2(r.nd)), s: 8 }, { v: z(payR2(r.ot)), s: 8 }, { v: z(r.late), s: 8 },
-      { v: r.flags.map(f => f.t).join("; ") + (r.exempt ? (r.flags.length ? "; " : "") + "Exempt (no holiday / night / OT)" : ""), s: 2 }, ...C.dates.map(d => ({ v: C.rows.length ? r.codes[d] : "", s: style(r.codes[d]) }))])] };
-  main.rows.forEach((row, i) => { if (i >= 3) row.forEach((c, j) => { if (c && c.v === "" && j >= 12) row[j] = { v: "", s: 8 }; }); });
+      { v: r.flags.map(f => f.t).join("; ") + (r.exempt ? (r.flags.length ? "; " : "") + "Exempt (no holiday / night / OT)" : ""), s: 2 }, ...C.dates.map(d => ({ v: r.codes[d] == null ? "" : r.codes[d], s: style(r.codes[d] == null ? "" : r.codes[d]) }))])] };
   const chk = { name: "Check list", headerRow: 1, widths: [30, 12, 48, 48], rows: [["Employee", "Date", "What needs a check", "What to do"].map(H), ...(C.checks.length ? C.checks.map(c => [c.r.name, c.d, c.t, c.todo]) : [["Nothing to check", "", "", ""]])] };
-  const lv = { name: "Leave tracker", headerRow: 1, widths: [30, 12, 16, 34, 18], rows: [["Employee", "Date", "Code", "Name in Shifts / portal", "Source"].map(H), ...C.leaves.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]))] };
+  const lvRows = C.leaves.length ? C.leaves : C.rows.flatMap(r => C.dates.filter(d => { const c = r.codes[d]; return c && typeof c === "string" && !["P", "A", "RD", "HD", "OFFSET"].includes(c); }).map(d => [r.name, d, r.codes[d], "", ""]));
+  const lv = { name: "Leave tracker", headerRow: 1, widths: [30, 12, 16, 34, 18], rows: [["Employee", "Date", "Code", "Name in Shifts / portal", "Source"].map(H), ...lvRows.slice().sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]))] };
   const ids = new Set(C.rows.map(r => String(r.e.id))), inP = a => a.date >= C.from && a.date <= C.to && ids.has(String(a.empId));
   const ad = [...attAdj.filter(a => (a.type === "Adjustment" || a.type === "Offset") && a.status === "Approved" && inP(a)).map(a => [a.empName, a.date, a.type, a.detected || "", a.reason || "", a.decidedBy || "", ""]),
     ...attAdj.filter(a => a.type === "SchedEdit" && a.kind !== "weekly" && inP(a)).map(a => [a.empName, a.date, "Schedule edit", a.detected || "", a.reason || "", a.decidedBy || "", /^after/.test(a.note || "") ? "After the shift started" : ""])].sort((a, b) => String(a[0]).localeCompare(String(b[0])) || a[1].localeCompare(b[1]));
@@ -17895,22 +17964,111 @@ function cutExport() {
     ["Blank cell = future day, or no record in a closed month. A rest day comes from the person's schedule. Leave names not recognized show as CHECK and are listed in the Check list sheet."],
     ["Approved adjustments and schedule edits for this period are listed in the Adjustments sheet."]] };
   const blob = QF_XLSX.build([main, chk, lv, adj, notes]);
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Cutoff_Dashboard_${team.replace(/[^\w-]+/g, "_")}_${payState.month}_${payState.half === 1 ? "1-15" : "16-end"}.xlsx`;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `ELITE_Cutoff_Dashboard_${team.replace(/[^\w-]+/g, "_")}_${C.from}_${C.to}.xlsx`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast(`Cutoff Dashboard for ${team}: ${C.rows.length} people, ${C.checks.length} to check ✓`, "success");
+}
+function cutStatusText(team, key) {
+  const sn = cutLatest(team, key); if (!sn) return { t: "Not published", c: "var(--text3)" };
+  const open = sn.notes.filter(n => n.status === "Open").length, ok = sn.confirm && String(sn.confirm.reason) === sn.v;
+  if (ok) return { t: `v${sn.v} · confirmed by ${sn.confirm.decidedBy || "manager"}`, c: "var(--green)" };
+  if (open) return { t: `v${sn.v} · ${open} fix request${open === 1 ? "" : "s"}`, c: "var(--yellow)" };
+  return { t: `v${sn.v} · waiting for the manager`, c: "var(--text2)" };
 }
 function cutSectionHtml() {
   const teams = cutTeams(); if (!teams.length) return "";
   if (!payState.team || !teams.includes(payState.team)) payState.team = teams[0];
-  const C = cutCompute(payState.team);
-  return `<details style="margin-top:10px;" ${payState.openCut ? "open" : ""} ontoggle="payState.openCut = this.open"><summary style="cursor:pointer; font-size:13px; font-weight:600;">Cutoff Dashboard for a team (for the team manager to review)</summary>
-    <div class="u-small" style="margin:6px 0;">Daily codes, totals and the items that need a decision, in the same layout as the managers' MAIN sheet. Uses the month and period selected above.</div>
+  const C = cutCompute(payState.team), key = cutKeyOf(payState.month, payState.half), pub = !!attAdjListId;
+  const openNotes = attAdj.filter(a => a.type === "CutoffNote" && a.kind === key && a.status === "Open");
+  return `<details style="margin-top:10px;" ${payState.openCut ? "open" : ""} ontoggle="payState.openCut = this.open"><summary style="cursor:pointer; font-size:13px; font-weight:600;">Cutoff Dashboard for teams (publish for managers, or download)</summary>
+    <div class="u-small" style="margin:6px 0;">Daily codes, totals and the items that need a decision, in the same layout as the managers' MAIN sheet. Uses the month and period selected above (${escapeHtml(attendancePeriodLabel(key))}). Publish it so each team manager can open it from their Attendance Dashboard task, check it, and confirm or send fix requests.</div>
     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
       <select onchange="paySet('team', this.value)" style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;">${teams.map(t => `<option value="${escapeAttr(t)}" ${t === payState.team ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select>
       <span class="u-small">${C.rows.length} people · ${C.checks.length} to check</span>
-      <button class="btn btn-primary btn-sm" onclick="cutExport()" style="margin-left:auto;">Download Cutoff Dashboard</button></div>
-    ${C.checks.length ? `<div style="max-height:22vh; overflow-y:auto; font-size:12.5px;">${C.checks.map(c => `<div style="display:flex; gap:8px; padding:3px 0; border-top:1px solid var(--border);"><span style="width:180px;">${escapeHtml(c.r.name)}</span><span style="flex:1; color:var(--yellow);">${escapeHtml(c.t)}</span><span class="u-small">${escapeHtml(c.todo)}</span></div>`).join("")}</div>` : `<div class="u-small">Nothing to check for this team.</div>`}
+      <span style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="cutExport()">Download</button>${pub ? `<button class="btn btn-secondary btn-sm" onclick="cutPublish('team')">Publish this team</button><button class="btn btn-primary btn-sm" onclick="cutPublish('all')">Publish all teams</button>` : ""}</span></div>
+    ${payState.cutBusy ? `<div class="u-small" style="color:var(--yellow); margin-bottom:6px;">Publishing… ${escapeHtml(payState.cutMsg || "")} Please keep this window open.</div>` : ""}
+    ${C.checks.length ? `<div style="max-height:18vh; overflow-y:auto; font-size:12.5px; margin-bottom:8px;">${C.checks.map(c => `<div style="display:flex; gap:8px; padding:3px 0; border-top:1px solid var(--border);"><span style="width:180px;">${escapeHtml(c.r.name)}</span><span style="flex:1; color:var(--yellow);">${escapeHtml(c.t)}</span><span class="u-small">${escapeHtml(c.todo)}</span></div>`).join("")}</div>` : `<div class="u-small" style="margin-bottom:8px;">Nothing to check for ${escapeHtml(payState.team)}.</div>`}
+    ${pub ? `<div style="font-size:12.5px; font-weight:600; margin:8px 0 4px;">Published status — ${escapeHtml(attendancePeriodLabel(key))}</div>
+    <div style="max-height:22vh; overflow-y:auto; font-size:12.5px;">${teams.map(t => { const st = cutStatusText(t, key); return `<div style="display:flex; gap:8px; padding:3px 0; border-top:1px solid var(--border);"><span style="width:200px;">${escapeHtml(t)}</span><span style="flex:1; color:${st.c};">${escapeHtml(st.t)}</span></div>`; }).join("")}</div>
+    ${openNotes.length ? `<div style="font-size:12.5px; font-weight:600; margin:10px 0 4px;">Fix requests from managers (${openNotes.length})</div>${openNotes.map(n => `<div style="display:flex; gap:8px; align-items:center; padding:4px 0; border-top:1px solid var(--border); font-size:12.5px;"><span style="width:150px;">${escapeHtml(n.team)}</span><span style="width:170px;">${escapeHtml(n.empName)} · ${escapeHtml(n.date)}</span><span style="flex:1;">${escapeHtml(n.note)} <span class="u-muted">— ${escapeHtml(n.decidedBy)}</span></span><button class="btn btn-secondary btn-sm" onclick="cutNoteDone('${escapeAttr(n.itemId)}')">Done</button></div>`).join("")}<div class="u-small" style="margin-top:4px;">Fix the attendance, then publish that team again. The manager confirms the new version.</div>` : ""}` : ""}
   </details>`;
+}
+// ── Team manager: open the published Cutoff Dashboard from the Attendance Dashboard task, flag fixes, confirm and submit ──
+let cutRev = { empId: "", date: "", text: "" };
+function cutTaskBlockHtml(t) {
+  if (t.taskType !== "AttendanceDashboard" || !attAdjListId) return "";
+  const sn = cutLatest(t.team, t.weekKey), box = "background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px; margin-bottom:14px; font-size:13px;";
+  if (!sn) return `<div style="${box}"><div style="font-weight:600; margin-bottom:3px;">Cutoff Dashboard from HR</div><div class="u-small">HR has not published it for this period yet. When it is ready, you can open it here, check it and submit. Until then you can still submit your own file link below.</div></div>`;
+  const st = cutStatusText(t.team, t.weekKey);
+  return `<div style="${box} border-color:var(--accent);"><div style="font-weight:600; margin-bottom:3px;">Cutoff Dashboard from HR is ready</div><div class="u-small" style="margin-bottom:8px;">Version ${escapeHtml(sn.v)} · published ${escapeHtml(String(sn.head.decidedAt).slice(0, 10))} by ${escapeHtml(sn.head.decidedBy || "HR")} · <span style="color:${st.c};">${escapeHtml(st.t)}</span></div><button class="btn btn-primary" onclick="openCutReview('${escapeAttr(t.itemId)}')">Open and review</button><div class="u-small" style="margin-top:8px;">Or submit your own file link below.</div></div>`;
+}
+function openCutReview(taskId) {
+  hrView = { mode: "cutReview", caseId: taskId }; cutRev = { empId: "", date: "", text: "" };
+  document.getElementById("hrModal").classList.add("open"); renderHRModal();
+  if (attAdjListId) loadAttAdjust().then(() => { if (hrView && hrView.mode === "cutReview" && hrView.caseId === taskId) renderHRModal(); });
+}
+function cutCellStyle(c) {
+  const bg = col => `background:color-mix(in srgb, ${col} 18%, transparent); color:${col}; font-weight:600;`;
+  if (c === "" || c == null) return "color:var(--text3);";
+  if (typeof c === "number") return bg("var(--yellow)");
+  if (c === "A" || /WOP$/.test(c)) return bg("var(--red, #ef4444)");
+  if (c === "CHECK") return "background:var(--yellow); color:#222; font-weight:700;";
+  if (c === "RD") return "color:var(--text3);";
+  if (c === "P" || c === "HD" || c === "OFFSET") return "color:var(--text);";
+  return bg("var(--accent)");
+}
+function renderCutReview(box) {
+  box.style.width = "min(1060px, 97vw)";
+  const t = recurringTasks.find(x => x.itemId === hrView.caseId), sn = t && cutLatest(t.team, t.weekKey);
+  if (!t || !sn) { box.innerHTML = `<div class="u-row-between"><div class="u-text-13">The Cutoff Dashboard is not available.</div><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>`; return; }
+  const C = cutToC(sn, t.team, t.weekKey), open = sn.notes.filter(n => n.status === "Open"), done = t.status === "Closed", confirmedHere = sn.confirm && String(sn.confirm.reason) === sn.v;
+  const inp = "padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:12.5px;", DN = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+  box.innerHTML = `
+    <div class="u-row-between"><div><h3 class="u-mb-2">Cutoff Dashboard — ${escapeHtml(t.team)}</h3><div class="u-small">${escapeHtml(attendancePeriodLabel(t.weekKey))} · ${escapeHtml(C.from)} to ${escapeHtml(C.to)} · version ${escapeHtml(sn.v)}, published ${escapeHtml(String(sn.head.decidedAt).slice(0, 10))} by ${escapeHtml(sn.head.decidedBy || "HR")}</div></div><button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button></div>
+    <div class="u-small" style="margin:8px 0;">Compare each person's days with your own records. If something is wrong, send a fix request below. HR corrects the attendance and publishes a new version for you to confirm. If everything is correct, confirm and submit.</div>
+    <div style="overflow-x:auto; max-height:40vh; overflow-y:auto;"><table style="border-collapse:collapse; font-size:11.5px; min-width:100%;">
+      <thead><tr style="position:sticky; top:0; background:var(--surface); color:var(--text2);"><th style="text-align:left; padding:4px 6px; min-width:150px;">Employee</th><th title="Worked days">Work</th><th title="Unpaid absence days">Unpd</th><th title="Paid absence days">Paid</th><th title="Late minutes">Late</th>${C.dates.map(d => `<th style="min-width:26px; font-weight:500;">${escapeHtml(d.slice(8))}<br><span class="u-muted">${DN[ymdDow(d)]}</span></th>`).join("")}</tr></thead>
+      <tbody>${C.rows.map(r => `<tr style="border-top:1px solid var(--border); text-align:center;"><td style="text-align:left; padding:4px 6px;">${escapeHtml(r.name)} <span class="u-muted">${escapeHtml(r.pos)} · ${escapeHtml(r.sched)}</span></td><td>${r.worked}</td><td>${r.unpaid || "·"}</td><td>${r.paid || "·"}</td><td>${r.late || "·"}</td>${C.dates.map(d => { const c = r.codes[d]; return `<td style="padding:3px 2px; ${cutCellStyle(c)}">${escapeHtml(c == null ? "" : c)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="u-small" style="margin:6px 0;">P present · number = minutes late · A absent · RD rest day · VL/SL/EL/BDAY L leave · …WOP without pay · HD holiday off · CHECK needs a decision. Blank = a day that has not happened yet.</div>
+    ${C.checks.length ? `<div style="font-size:12.5px; font-weight:600; margin:8px 0 4px;">Items that need a check (${C.checks.length})</div><div style="max-height:16vh; overflow-y:auto; font-size:12.5px;">${C.checks.map(c => `<div style="display:flex; gap:8px; padding:3px 0; border-top:1px solid var(--border);"><span style="width:180px;">${escapeHtml(c.r.name)}</span><span style="flex:1; color:var(--yellow);">${escapeHtml(c.t)}</span></div>`).join("")}</div>` : ""}
+    <div style="border-top:1px solid var(--border); margin-top:10px; padding-top:10px;">
+      <div style="font-size:13px; font-weight:600; margin-bottom:6px;">Something is wrong? Send a fix request to HR</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <select onchange="cutRev.empId=this.value" style="${inp}"><option value="">Employee…</option>${C.rows.map(r => `<option value="${escapeAttr(r.e.id)}" ${cutRev.empId === String(r.e.id) ? "selected" : ""}>${escapeHtml(r.name)}</option>`).join("")}</select>
+        <select onchange="cutRev.date=this.value" style="${inp}"><option value="">Date…</option>${C.dates.map(d => `<option value="${d}" ${cutRev.date === d ? "selected" : ""}>${d}</option>`).join("")}</select>
+        <input type="text" maxlength="200" placeholder="What is wrong? e.g. Was on leave, not absent" value="${escapeAttr(cutRev.text)}" oninput="cutRev.text=this.value" style="${inp} flex:1; min-width:200px;" />
+        <button class="btn btn-secondary btn-sm" onclick="cutAddNote()">Send to HR</button></div>
+      ${sn.notes.length ? `<div style="margin-top:8px; font-size:12.5px;">${sn.notes.map(n => `<div style="display:flex; gap:8px; align-items:center; padding:3px 0; border-top:1px solid var(--border);"><span style="width:170px;">${escapeHtml(n.empName)} · ${escapeHtml(n.date)}</span><span style="flex:1;">${escapeHtml(n.note)}</span><span style="color:${n.status === "Open" ? "var(--yellow)" : "var(--green)"};">${n.status === "Open" ? "Open" : "Done"}</span>${n.status === "Open" ? `<button class="btn btn-secondary btn-sm" onclick="cutNoteDone('${escapeAttr(n.itemId)}')">Mark done</button>` : ""}</div>`).join("")}</div>` : ""}
+    </div>
+    <div style="display:flex; gap:8px; justify-content:flex-end; align-items:center; flex-wrap:wrap; margin-top:14px;">
+      ${done ? `<span class="u-small">This task is already submitted.</span>` : open.length ? `<span class="u-small" style="color:var(--yellow);">${open.length} fix request${open.length === 1 ? "" : "s"} open — confirm after HR publishes the corrected version.</span>` : ""}
+      <button class="btn btn-secondary" onclick="cutDownloadC(cutToC(cutLatest('${escapeAttr(t.team)}', '${escapeAttr(t.weekKey)}'), '${escapeAttr(t.team)}', '${escapeAttr(t.weekKey)}'))">Download Excel</button>
+      ${done ? "" : `<button class="btn btn-primary" onclick="cutConfirm()">Confirm and submit</button>`}
+    </div>`;
+}
+async function cutAddNote() {
+  const t = recurringTasks.find(x => x.itemId === hrView.caseId), sn = t && cutLatest(t.team, t.weekKey), me = myEmployeeRecord(); if (!t || !sn || !me) return;
+  const text = String(cutRev.text || "").trim(); if (!cutRev.empId || !cutRev.date || !text) { toast("Choose the employee and the date, and write what is wrong.", "error"); return; }
+  const r = sn.rows.find(x => x.empId === cutRev.empId), iso = new Date().toISOString(); setSyncing(true);
+  try {
+    await adjCreate({ Title: `CUTNOTE|${t.team}|${t.weekKey}|${Date.now()}`, Type: "CutoffNote", Team: t.team, Kind: t.weekKey, Reason: sn.v, EmployeeId: cutRev.empId, EmployeeName: r ? r.empName : "", WorkDate: cutRev.date, Detected: "Fix needed", Note: text.slice(0, 250), Status: "Open", RequestedAt: iso, DecidedById: String(me.id), DecidedByName: me.name, DecidedAt: iso });
+    setSyncing(false, true); toast("Sent to HR ✓", "success"); cutRev.text = ""; renderHRModal();
+  } catch (e) { setSyncing(false, false); toast("Could not send: " + e.message, "error"); }
+}
+async function cutConfirm() {
+  const t = recurringTasks.find(x => x.itemId === hrView.caseId), sn = t && cutLatest(t.team, t.weekKey), me = myEmployeeRecord(); if (!t || !sn || !me || t.status !== "Open" || !canManageRecurringTask(t)) return;
+  if (recNotYetOpen(t) && !canEditRecurringTaskDueDate()) { toast("This report is for a period that has not started yet.", "error"); return; }
+  const open = sn.notes.filter(n => n.status === "Open"); if (open.length) { toast(`${open.length} fix request${open.length === 1 ? " is" : "s are"} still open. Wait for HR's new version, or mark them done.`, "error"); return; }
+  if (sn.checks.length && !confirm(`${sn.checks.length} item${sn.checks.length === 1 ? " still needs" : "s still need"} a check. Confirm anyway?`)) return;
+  if (!confirm(`Confirm that the ${t.team} Cutoff Dashboard (${attendancePeriodLabel(t.weekKey)}, version ${sn.v}) is correct, and submit?`)) return;
+  const by = (currentAccount && currentAccount.username) || "", iso = new Date().toISOString(); setSyncing(true);
+  try {
+    await adjCreate({ Title: `CUTOK|${t.team}|${t.weekKey}|${sn.v}|${Date.now()}`, Type: "CutoffConfirm", Team: t.team, Kind: t.weekKey, Reason: sn.v, WorkDate: sn.head.date, Detected: `v${sn.v}`, Note: `${sn.rows.length} people · ${sn.checks.length} checks open`, Status: "Confirmed", RequestedAt: iso, DecidedById: String(me.id), DecidedByName: me.name, DecidedAt: iso });
+    const link = /^https?:$/.test(location.protocol) ? recSafeUrl(location.origin + location.pathname + "#cutoff-" + encodeURIComponent(t.team) + "-" + t.weekKey + "-v" + sn.v) : "";
+    await graphFetch(`/sites/${siteId}/lists/${recurringTasksListId}/items/${t.itemId}/fields`, { method: "PATCH", body: JSON.stringify({ Status: "Closed", ...(link ? { ReportLink: link } : {}), CompletedBy: by, CompletedByName: me.name || by, CompletedDate: iso, ...(t.resubmitNote ? { ResubmitNote: "" } : {}) }) });
+    recInvalidateIndex(); Object.assign(t, { resubmitNote: "", status: "Closed", reportLink: link, completedBy: by, completedByName: me.name || by, completedDate: iso });
+    setSyncing(false, true); toast("Cutoff Dashboard confirmed and submitted ✓", "success"); renderTabs(); closeRecurringTaskModal();
+  } catch (e) { setSyncing(false, false); toast("Could not submit: " + e.message, "error"); }
 }
 function openPayroll() {
   if (!(canAccessHR || isPermissionAdmin)) return;
@@ -20340,7 +20498,7 @@ let attCheck = { state: "idle", items: [], msg: "", busy: false, diag: [] };
 const ADJ_REASONS = ["Shifts login failed", "Network issue", "Schedule change", "Other"];
 function adjFromItem(it) {
   const f = it.fields || {};
-  return { itemId: String(it.id), type: f["Type"] || "Adjustment", empId: String(f["EmployeeId"] || ""), empName: f["EmployeeName"] || "", team: f["Team"] || "", cluster: f["Cluster"] || "",
+  return { itemId: String(it.id), title: f["Title"] || "", type: f["Type"] || "Adjustment", empId: String(f["EmployeeId"] || ""), empName: f["EmployeeName"] || "", team: f["Team"] || "", cluster: f["Cluster"] || "",
     date: f["WorkDate"] || "", kind: f["Kind"] || "", detected: f["Detected"] || "", shiftStart: f["ShiftStart"] || "", reason: f["Reason"] || "", correctIn: f["CorrectIn"] || "", correctOut: f["CorrectOut"] || "",
     note: f["Note"] || "", status: f["Status"] || "", step: f["Step"] || "", requestedAt: f["RequestedAt"] || "", decidedById: f["DecidedById"] || "", decidedBy: f["DecidedByName"] || "", decidedAt: f["DecidedAt"] || "", decisionNote: f["DecisionNote"] || "" };
 }
