@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-169";
+const BUILD_ID = "2026-12-18-170";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -17737,6 +17737,7 @@ function payCompute() {
     for (let ymd = from; ymd <= to; ymd = ymdAdd(ymd, 1)) {
       const d = days[ymd]; if (!d) continue;
       const row = dd(ymd);
+      if (d.src === "shifts") flags.push("Unconfirmed " + (d.k === "absent" ? "no-show" : "late") + " (Shifts) " + ymd.slice(5));
       if (d.k === "absent") { r.absent++; row.status = "Absent"; continue; }
       if (d.k !== "present" && d.k !== "late") { row.status = (ATT_KIND_STYLE[d.k] || [d.k])[0]; continue; }
       const w = d.ss ? { s: d.ss, e: d.se } : schedWindow(sched, ymd); if (!w) { row.status = "Present"; row.note.push("no shift window"); continue; }
@@ -17862,7 +17863,7 @@ function cutCompute(team) {
       }
       codes[ymd] = c;
     });
-    if (pr) pr.check.forEach(f => { const m = /(\d\d-\d\d)$/.exec(f); flags.push({ d: m ? from.slice(0, 5) + m[1] : "", t: f, todo: /clock-out/i.test(f) ? "Ask for an adjustment request" : /after start/i.test(f) ? "Check the reason in Adjustments (Schedule edit)" : /sent back/i.test(f) ? "HR sent this OT back" : /rest day|Holiday/i.test(f) ? "Check the holiday on a rest day" : "Check" }); });
+    if (pr) pr.check.forEach(f => { const m = /(\d\d-\d\d)$/.exec(f); flags.push({ d: m ? from.slice(0, 5) + m[1] : "", t: f, todo: /clock-out/i.test(f) ? "Ask for an adjustment request" : /after start/i.test(f) ? "Check the reason in Adjustments (Schedule edit)" : /sent back/i.test(f) ? "HR sent this OT back" : /rest day|Holiday/i.test(f) ? "Check the holiday on a rest day" : /Unconfirmed/i.test(f) ? "Employee has not confirmed — ask them to confirm or request an adjustment" : "Check" }); });
     const wk = sched && sched.weekly ? Object.values(sched.weekly).filter(x => x && hmToMin(x.s) != null) : [], win0 = wk[0], same = wk.every(x => win0 && x.s === win0.s && x.e === win0.e);
     const r = { e, name: e.name, pos: cutPos(e.position), sched: win0 ? (same ? win0.s + " - " + win0.e : "varies") : "", codes, worked: t.worked, unpaid: t.unpaid, paid: t.paid,
       regHr: payR2(t.regHr), splHr: payR2(t.splHr), nd: pr && !exempt ? pr.ndTotal : 0, ot: pr && !exempt ? pr.otTotal : 0, late: lateMin, flags, exempt };
@@ -19558,6 +19559,9 @@ function adjOutcome(a) {
   if (a.correctIn && a.shiftStart && hmToMin(a.correctIn) != null && hmToMin(a.shiftStart) != null) { let diff = hmToMin(a.correctIn) - hmToMin(a.shiftStart); if (diff < -720) diff += 1440; if (diff > 720) diff -= 1440; if (diff > 0) { k = "late"; m = diff; } }
   return { k, m };
 }
+// Late / absent days read from Teams Shifts for EVERYONE (HR token), whether or not the employee has opened the check on Home.
+// They count like any record (src "shifts") and show as "Unconfirmed" until the employee confirms / an adjustment is decided.
+let shDet = { month: "", at: "", people: 0, byEmp: new Map(), busy: false, err: "", tried: {} };
 function attMergedDays(empId, fromYMD, toYMD) {
   const out = {};
   attLog.forEach(r => {
@@ -19583,10 +19587,16 @@ function attMergedDays(empId, fromYMD, toYMD) {
     if (!wk || wk.off || hmToMin(wk.s) == null || hmToMin(wk.e) == null) return; // was not a working day anyway
     out[d] = { k: /sick/i.test(lab) ? "sick" : /holiday/i.test(lab) ? "holiday" : "leave", r: lab + (x.note ? " — " + x.note : ""), src: "sched" };
   });
+  // Shifts-detected late / absent days (bulk read by HR). Only where the portal has no record for that day.
+  const shm = shDet.byEmp.get(String(empId));
+  if (shm) Object.entries(shm).forEach(([d, x]) => {
+    if (d < fromYMD || d > toYMD || out[d] || x.k === "check") return;
+    out[d] = x.k === "absent" ? { k: "absent", r: "No clock-in in Shifts", src: "shifts" } : { k: "late", m: x.m, in: x.in || "", r: "From Shifts", src: "shifts" };
+  });
   // Late / absent days the employee confirmed ("It's correct" on Home) are recorded, unless the portal already has a record for that day.
   attAdj.forEach(a => {
     if (a.type !== "Confirm" || a.status !== "Confirmed" || a.empId !== String(empId) || a.date < fromYMD || a.date > toYMD) return;
-    const cur = out[a.date]; if (cur && cur.k !== "present") return;
+    const cur = out[a.date]; if (cur && cur.k !== "present" && cur.src !== "shifts") return;
     if (a.kind === "late") { const m = /Late (\d+) min(?: · in (\d\d:\d\d))?/.exec(a.detected || ""); if (!m) return; out[a.date] = { k: "late", m: Number(m[1]), in: m[2] || "", r: "Confirmed from Shifts", src: "adj", adj: { confirm: true } }; }
     else if (a.kind === "absent") out[a.date] = { k: "absent", r: "Confirmed from Shifts", src: "adj", adj: { confirm: true } };
   });
@@ -19599,6 +19609,54 @@ function attMergedDays(empId, fromYMD, toYMD) {
     out[a.date] = { k, m, in: a.correctIn || "", out: a.correctOut || "", r: "Adjusted: " + a.reason, src: "adj", adj: { from: String(a.detected || "").split(" · ")[0], reason: a.reason, start: a.shiftStart && a.shiftStart !== (/(?:schedule|shift) (\d\d:\d\d)/.exec(a.detected || "") || [])[1] ? a.shiftStart : "", by: a.decidedBy, kind: a.kind } };
   });
   return out;
+}
+// Review status of one late / absent day: confirmed (employee said "It's correct"), adjusted (approved request), waiting (request open),
+// hr (entered by HR), unconfirmed (read from Shifts, nobody has looked at it yet).
+function attRevStatus(empId, ymd, d) {
+  if (!d || (d.k !== "late" && d.k !== "absent")) return "";
+  if (d.src === "adj") return d.adj && d.adj.confirm ? "confirmed" : "adjusted";
+  if (d.src === "log") return "hr";
+  if (d.src === "shifts") return attAdj.some(a => (a.type === "Adjustment" || a.type === "Offset") && a.status === "Pending" && a.empId === String(empId) && a.date === ymd) ? "waiting" : "unconfirmed";
+  return "";
+}
+const ATT_REV = { confirmed: ["Confirmed", "var(--green)"], adjusted: ["Adjusted", "var(--accent)"], waiting: ["Waiting", "var(--yellow)"], hr: ["Entered by HR", "var(--text3)"], unconfirmed: ["Unconfirmed", "var(--red, #ef4444)"] };
+function attRevChip(st) { const x = ATT_REV[st]; return x ? `<span style="font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:999px; color:${x[1]}; border:1px solid ${x[1]}; white-space:nowrap;">${x[0]}</span>` : ""; }
+function attRevCounts(empId, days) { const c = { unconfirmed: 0, waiting: 0, confirmed: 0, adjusted: 0, hr: 0 }; Object.entries(days || {}).forEach(([y, d]) => { const st = attRevStatus(empId, y, d); if (st) c[st]++; }); return c; }
+async function attShRead(month, auto) {
+  if (!(canAccessHR || isPermissionAdmin) || shDet.busy || shiftsPrev.busy) return;
+  month = month || attState.month; if (auto) shDet.tried[month] = true;
+  shDet.busy = true; shDet.err = ""; renderHRModal();
+  const sp = shiftsPrev; sp.month = month; sp.team = ""; shDet.byEmp = new Map(); shDet.month = ""; // compare Shifts with portal-only records
+  try {
+    await shiftsLoadPreview();
+    if (!sp.rows) { shDet.err = sp.msg || "Could not read Shifts"; }
+    else {
+      const [from, to] = monthBounds(month), today = toLocalYMD(new Date()), grace = Number(sp.grace || 0);
+      shDet.byEmp = new Map(); shDet.month = ""; // portal-only view while deriving "no clock-in" days
+      const by = new Map();
+      sp.rows.forEach(r => {
+        const id = String(r.e.id), m = {};
+        r.days.forEach(d => { if (d.skip || d.late == null) return; if (d.odd) m[d.ymd] = { k: "check", m: d.late, in: d.inAt }; else if (d.late > grace) m[d.ymd] = { k: "late", m: d.late, in: d.inAt }; });
+        if (r.clockIns > 0) {
+          const have = new Set(r.days.map(d => d.ymd)), sched = schedMap.get(id), pd = attMergedDays(id, from, to), rest = new Set((r.shifts || []).filter(x => x.rest).map(x => x.ymd));
+          for (let d = from; d <= to && d < today; d = ymdAdd(d, 1)) {
+            if (have.has(d) || pd[d] || m[d] || r.offMap.has(d) || rest.has(d) || !sched || !schedWindow(sched, d)) continue;
+            const ty = payDayType(sched, d); if (ty.t === "reg" || ty.t === "spl") continue;
+            m[d] = { k: "absent" };
+          }
+        }
+        if (Object.keys(m).length) by.set(id, m);
+      });
+      shDet.byEmp = by; shDet.month = month; shDet.at = new Date().toISOString(); shDet.people = sp.rows.length;
+    }
+  } catch (e) { shDet.err = e.message; }
+  shDet.busy = false; renderHRModal();
+}
+function attShStatusText(month) {
+  if (shDet.busy) return "Reading Shifts for everyone…";
+  if (shDet.err) return "✗ Shifts: " + shDet.err;
+  if (shDet.month === month) return `✓ Shifts read ${new Date(shDet.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${shDet.people} people`;
+  return "Shifts not read for this month yet — lates from Shifts are missing";
 }
 // For the evaluation form later: totals for one employee over a date range (YYYY-MM-DD inclusive).
 // Month review: the recorded days plus, for months HR has NOT closed yet, every past scheduled day without a record shown as Present
@@ -20071,8 +20129,9 @@ function renderAttendance(box) {
   box.style.width = "min(980px, 96vw)";
   const [from, to] = monthBounds(attState.month), today = toLocalYMD(new Date());
   const closed = attClosed.get(attState.month);
-  const rows = activeStaff().map(e => { const days = attMonthDays(e.id, from, to, today); return Object.keys(days).length ? { e, days, t: attTotals(days) } : null; })
-    .filter(Boolean).filter(x => { const q = String(attState.q || "").trim().toLowerCase(); return !q || (x.e.name + " " + displayTeam(x.e)).toLowerCase().includes(q); }).sort((a, b) => a.e.name.localeCompare(b.e.name));
+  if ((canAccessHR || isPermissionAdmin) && !closed && shDet.month !== attState.month && !shDet.busy && !shiftsPrev.busy && !shDet.tried[attState.month]) { shDet.tried[attState.month] = true; setTimeout(() => attShRead(attState.month, true), 50); }
+  const rows = activeStaff().map(e => { const days = attMonthDays(e.id, from, to, today); return Object.keys(days).length ? { e, days, t: attTotals(days), rv: attRevCounts(e.id, days) } : null; })
+    .filter(Boolean).filter(x => !attState.unc || x.rv.unconfirmed > 0).filter(x => { const q = String(attState.q || "").trim().toLowerCase(); return !q || (x.e.name + " " + displayTeam(x.e)).toLowerCase().includes(q); }).sort((a, b) => a.e.name.localeCompare(b.e.name));
   const num = (n, color) => `<td style="text-align:right; padding:6px 8px; ${n ? `color:${color}; font-weight:700;` : "color:var(--text3);"}">${n}</td>`;
   const sel = attState.empId ? rows.find(x => String(x.e.id) === attState.empId) : null;
   const schedInfo = sel ? schedMap.get(String(sel.e.id)) : null;
@@ -20097,15 +20156,16 @@ function renderAttendance(box) {
       ${(canAccessHR || isPermissionAdmin) && attAdjListId ? `<button class="btn btn-secondary btn-sm" onclick="openPayroll()" title="Hours, lates, absences, night work and OT for Finance's payroll (1–15 / 16–end)">Payroll export</button>` : ""}
       ${(canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openShiftsTest()" title="Check that the Shifts app data can be read (setup test)">Shifts test</button>` : ""}
       ${attListId ? (closed ? `<button class="btn btn-primary btn-sm" onclick="attExportMonth()" title="Download everyone's attendance for this month (summary + daily detail)">Export Excel</button><button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attReopenMonth()" title="Unlock this month so records can be changed again">Reopen month</button>` : `<button class="btn btn-secondary btn-sm" ${attState.busy ? "disabled" : ""} onclick="attCloseMonth()" title="Save this month's Present days and lock in the result">Close month</button>`) : ""}
-      <span class="u-cap-11">${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
+      ${(canAccessHR || isPermissionAdmin) && !closed ? `<button class="btn btn-secondary btn-sm" ${shDet.busy ? "disabled" : ""} onclick="attShRead(attState.month)" title="Read everyone's clock-ins from Teams Shifts and record lates / no-shows (employees confirm or dispute afterwards)">Read Shifts</button><button class="btn ${attState.unc ? "btn-primary" : "btn-secondary"} btn-sm" onclick="attState.unc=!attState.unc; renderHRModal()" title="Only people who still have unconfirmed late / absent days">Unconfirmed only</button>` : ""}
+      <span class="u-cap-11" style="${!closed && shDet.month !== attState.month ? "color:var(--yellow);" : ""}">${!closed && (canAccessHR || isPermissionAdmin) ? escapeHtml(attShStatusText(attState.month)) + " · " : ""}${attState.msg ? escapeHtml(attState.msg) : (closed ? "" : "Open: scheduled days without a record are projected as Present until you close the month.")}</span>
     </div>
     <div id="attListBox" style="overflow-x:auto; max-height:52vh; overflow-y:auto;">
     <table style="width:100%; border-collapse:collapse; font-size:12px;">
-      <thead><tr style="color:var(--text3); text-align:right; position:sticky; top:0; background:var(--surface);"><th style="text-align:left; padding:6px 8px;">Employee</th><th style="text-align:left;">Team</th><th>Worked</th><th>Late</th><th>Late min</th><th>Absent</th><th>Leave</th><th>Sick</th><th>Holiday</th></tr></thead>
-      <tbody>${rows.length ? rows.map(({ e, t }) => `<tr onclick="attPick('${escapeAttr(e.id)}')" style="cursor:pointer; border-top:1px solid var(--border); ${String(e.id) === attState.empId ? "background:var(--surface2);" : ""}">
+      <thead><tr style="color:var(--text3); text-align:right; position:sticky; top:0; background:var(--surface);"><th style="text-align:left; padding:6px 8px;">Employee</th><th style="text-align:left;">Team</th><th>Worked</th><th>Late</th><th>Late min</th><th>Absent</th><th>Leave</th><th>Sick</th><th>Holiday</th><th title="Late / absent days from Shifts that nobody has confirmed yet">Unconf.</th></tr></thead>
+      <tbody>${rows.length ? rows.map(({ e, t, rv }) => `<tr onclick="attPick('${escapeAttr(e.id)}')" style="cursor:pointer; border-top:1px solid var(--border); ${String(e.id) === attState.empId ? "background:var(--surface2);" : ""}">
         <td style="padding:6px 8px; font-weight:600;">${escapeHtml(e.name)}</td><td style="color:var(--text2);">${escapeHtml(displayTeam(e))}</td>
-        ${num(t.worked, "var(--green)")}${num(t.late, "var(--yellow)")}${num(t.lateMin, "var(--yellow)")}${num(t.absent, "var(--red, #ef4444)")}${num(t.leave, "var(--accent)")}${num(t.sick, "#b197fc")}${num(t.holiday, "var(--text2)")}</tr>`).join("")
-        : `<tr><td colspan="9" style="padding:14px 8px; color:var(--text3);">Nothing for this month yet. People appear once they have a schedule or a record.</td></tr>`}</tbody>
+        ${num(t.worked, "var(--green)")}${num(t.late, "var(--yellow)")}${num(t.lateMin, "var(--yellow)")}${num(t.absent, "var(--red, #ef4444)")}${num(t.leave, "var(--accent)")}${num(t.sick, "#b197fc")}${num(t.holiday, "var(--text2)")}${num(rv.unconfirmed, "var(--red, #ef4444)")}</tr>`).join("")
+        : `<tr><td colspan="10" style="padding:14px 8px; color:var(--text3);">Nothing for this month yet. People appear once they have a schedule or a record.</td></tr>`}</tbody>
     </table></div>
     ${sel ? `<div style="margin-top:12px; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
@@ -20114,8 +20174,8 @@ function renderAttendance(box) {
       <div style="display:flex; flex-direction:column; gap:4px; max-height:30vh; overflow-y:auto;">
       ${Object.keys(sel.days).sort().map(ymd => { const d = sel.days[ymd], [lab, col] = ATT_KIND_STYLE[d.k] || [d.k, "var(--text2)"];
         const extra = attExtra(d);
-        const del = d.src === "off" ? `attDeleteTimeOff('${escapeAttr(d.itemId)}')` : d.src === "auto" || d.src === "sched" || d.src === "adj" || (d.src === "log" && d.k === "present") ? "" : `attDeleteLogDay('${escapeAttr(sel.e.id)}', '${escapeAttr(ymd)}')`;
-        return `<div style="display:grid; grid-template-columns:100px 90px 140px 1fr 32px; gap:8px; font-size:12px; align-items:center;"><span>${escapeHtml(ymd)}</span><b style="color:${col}; ${d.src === "auto" ? "opacity:.7;" : ""}">${escapeHtml(lab)}</b>
+        const del = d.src === "off" ? `attDeleteTimeOff('${escapeAttr(d.itemId)}')` : d.src === "auto" || d.src === "sched" || d.src === "adj" || d.src === "shifts" || (d.src === "log" && d.k === "present") ? "" : `attDeleteLogDay('${escapeAttr(sel.e.id)}', '${escapeAttr(ymd)}')`;
+        return `<div style="display:grid; grid-template-columns:100px 190px 140px 1fr 32px; gap:8px; font-size:12px; align-items:center; ${attRevStatus(sel.e.id, ymd, d) === "unconfirmed" ? "background:rgba(239,68,68,.10); border-radius:6px; padding:2px 4px;" : ""}"><span>${escapeHtml(ymd)}</span><b style="color:${col}; ${d.src === "auto" ? "opacity:.7;" : ""}">${escapeHtml(lab)}${attRevChip(attRevStatus(sel.e.id, ymd, d)) ? " " + attRevChip(attRevStatus(sel.e.id, ymd, d)) : ""}</b>
           <span style="color:var(--text2);">${shiftOf(ymd, d) ? "shift " + escapeHtml(shiftOf(ymd, d)) : ""}</span><span class="u-muted">${escapeHtml(extra)}${attSchedEditTag(sel.e.id, ymd)}</span>${del ? `<button class="btn btn-secondary btn-sm" style="padding:1px 6px;" title="Remove" onclick="${del}">✕</button>` : "<span></span>"}</div>`; }).join("")}
       </div></div>` : ""}`;
 }
@@ -21322,14 +21382,16 @@ async function attCloseMonth() {
   const month = attState.month, [from, to] = monthBounds(month), today = toLocalYMD(new Date());
   if (month > today.slice(0, 7)) { toast("That month hasn't started yet.", "error"); return; }
   const open = month === today.slice(0, 7) ? "\n\nThis month is not over yet: days from today onward will NOT be included." : "";
-  if (!confirm(`Close ${month}?\n\nEvery scheduled day without a late / absent / leave record is saved as Present, so later schedule changes won't alter this month. You can reopen it later.${open}`)) return;
+  const unc = (() => { let n = 0; activeStaff().forEach(e => { n += attRevCounts(e.id, attMonthDays(e.id, from, to, today)).unconfirmed; }); return n; })();
+  const shWarn = shDet.month !== month ? "\n\n⚠ Shifts has NOT been read for this month (press “Read Shifts” first) — lates from Shifts would be missing." : unc ? `\n\n⚠ ${unc} late / absent day(s) read from Shifts are still unconfirmed by the employee. They will be saved as recorded.` : "";
+  if (!confirm(`Close ${month}?${shWarn}\n\nEvery scheduled day without a late / absent / leave record is saved as Present, so later schedule changes won't alter this month. You can reopen it later.${open}`)) return;
   attState.busy = true; attState.msg = "Closing…"; renderHRModal();
   try {
     const staff = activeStaff().filter(e => schedMap.has(String(e.id)));
     let n = 0;
     for (const e of staff) {
       const changes = {};
-      Object.entries(attMonthDays(e.id, from, to, today)).forEach(([ymd, rec]) => { if (rec.src === "auto") changes[ymd.slice(8)] = { k: "present", ss: rec.ss, se: rec.se }; });
+      Object.entries(attMonthDays(e.id, from, to, today)).forEach(([ymd, rec]) => { if (rec.src === "auto") changes[ymd.slice(8)] = { k: "present", ss: rec.ss, se: rec.se }; else if (rec.src === "shifts") changes[ymd.slice(8)] = rec.k === "absent" ? { k: "absent", r: "No clock-in in Shifts (not confirmed)" } : { k: "late", m: rec.m, in: rec.in || "", r: "From Shifts (not confirmed)" }; });
       if (Object.keys(changes).length) await attWriteDays(e.id, month, changes);
       attState.msg = `Closing ${month}… ${++n}/${staff.length}`; if (hrView && hrView.mode === "attendance") renderHRModal();
     }
