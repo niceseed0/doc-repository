@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-175";
+const BUILD_ID = "2026-12-18-176";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -4282,6 +4282,7 @@ function openNteCases() {
 }
 
 function openNteNewForm() {
+  evReset("NTE");
   if (!canDraftNte()) return;
   nteSelectedViolationCodes = [];
   hrView = { mode: "nteNew" };
@@ -4400,6 +4401,109 @@ function renderNteViolationBlock(codes) {
     </div>`;
 }
 
+
+// ── Evidence images for NTE / Coaching / PIP ────────────────────────────────────────────────────────────────
+// Stored in the HR Files library: Evidence/<KIND>-<case item id>/<n>-<time>.jpg (no new SharePoint columns). Images are shrunk in the
+// browser first. On a new case they are uploaded right after the case is saved; on an existing case the issuer / HR add more from the
+// detail screen. Nothing is stored in the list itself, so the case lists stay fast.
+const EV_MAX = 6;
+let evState = {}, evActive = "", evCache = {}, evBusy = {};
+const evPath = (kind, id, name) => `/sites/${siteId}/lists/${hrFilesListId}/drive/root:/Evidence/${kind}-${id}${name ? "/" + encodeURIComponent(name) : ""}`;
+function evCompress(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const sc = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.naturalWidth * sc)); c.height = Math.max(1, Math.round(img.naturalHeight * sc));
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? resolve(b) : reject(new Error("Could not read the image.")), "image/jpeg", 0.82);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not read the image.")); };
+    img.src = url;
+  });
+}
+function evPickerHtml(kind) {
+  evActive = kind; const list = evState[kind] || [];
+  return `<div class="form-group" id="evPick_${kind}"><label>Evidence images <span class="u-muted-reg">(optional · ${list.length}/${EV_MAX} · screenshots or photos that support this case)</span></label>
+    <input type="file" accept="image/*" multiple onchange="evAdd('${kind}', this.files); this.value=''" />
+    <div class="u-small" style="margin-top:4px;">You can also paste a screenshot with Ctrl+V.${hrFilesListId ? "" : " <b style='color:var(--red);'>HR Files library not found — images cannot be saved.</b>"}</div>
+    <div style="margin-top:8px;">${list.map((e, i) => `<div style="position:relative; display:inline-block; margin:0 8px 8px 0;"><img src="${e.url}" style="height:80px; border:1px solid var(--border); border-radius:6px; background:#fff; display:block;" /><span onclick="evRemovePending('${kind}', ${i})" title="Remove" style="position:absolute; top:-6px; right:-6px; background:var(--surface); border:1px solid var(--border); border-radius:50%; width:18px; height:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:11px;">✕</span></div>`).join("")}</div></div>`;
+}
+async function evAdd(kind, files) {
+  const list = evState[kind] || (evState[kind] = []);
+  for (const f of Array.from(files || [])) {
+    if (!f.type || !f.type.startsWith("image/")) { toast("Choose an image file.", "error"); continue; }
+    if (list.length >= EV_MAX) { toast(`Up to ${EV_MAX} images.`, "error"); break; }
+    try { const blob = await evCompress(f); list.push({ blob, url: URL.createObjectURL(blob) }); } catch (e) { toast(e.message, "error"); }
+  }
+  if (document.getElementById("evPick_" + kind)) { const el = document.getElementById("evPick_" + kind); const tmp = document.createElement("div"); tmp.innerHTML = evPickerHtml(kind); el.replaceWith(tmp.firstElementChild); }
+  else renderHRModal();
+}
+function evRemovePending(kind, i) { const l = evState[kind] || []; if (l[i]) { try { URL.revokeObjectURL(l[i].url); } catch (e) {} l.splice(i, 1); } const el = document.getElementById("evPick_" + kind); if (el) { const tmp = document.createElement("div"); tmp.innerHTML = evPickerHtml(kind); el.replaceWith(tmp.firstElementChild); } }
+function evReset(kind) { (evState[kind] || []).forEach(e => { try { URL.revokeObjectURL(e.url); } catch (x) {} }); evState[kind] = []; }
+document.addEventListener("paste", e => {
+  const kind = evActive, items = (e.clipboardData && e.clipboardData.items) || [];
+  const files = []; for (const it of items) if (it.kind === "file" && it.type.startsWith("image/")) { const f = it.getAsFile(); if (f) files.push(f); }
+  if (!files.length) return;
+  if (document.getElementById("evPick_" + kind)) { e.preventDefault(); evAdd(kind, files); }
+  else if (document.getElementById("evBox_" + kind) && evBusy.canAdd) { e.preventDefault(); evUploadFiles(kind, evBusy.id, files); }
+});
+async function evPut(kind, id, blob, n) {
+  const token = await getToken(), name = `${String(n).padStart(2, "0")}-${Date.now()}.jpg`;
+  const res = await fetch(GRAPH_ROOT + evPath(kind, id, name) + ":/content", { method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "image/jpeg" }, body: blob });
+  if (!res.ok) throw new Error("upload failed (" + res.status + ")");
+}
+// Called right after a new case has been saved.
+async function evUploadPending(kind, id) {
+  const list = evState[kind] || []; if (!list.length) return;
+  if (!hrFilesListId) { toast("Case saved, but the HR Files library was not found — evidence images were not saved.", "error"); evReset(kind); return; }
+  let fail = 0;
+  for (let i = 0; i < list.length; i++) { try { await evPut(kind, id, list[i].blob, i + 1); } catch (e) { fail++; console.warn("Evidence upload:", e); } }
+  evReset(kind); delete evCache[kind + "-" + id];
+  if (fail) toast(`${fail} evidence image(s) could not be saved. Open the case and add them again.`, "error");
+}
+async function evLoad(kind, id) {
+  const key = kind + "-" + id; if (evCache[key] && (evCache[key].loaded || evCache[key].busy)) return;
+  const st = evCache[key] = { busy: true, loaded: false, items: [] };
+  try {
+    let kids = [];
+    try { kids = (await graphFetch(evPath(kind, id) + ":/children?$select=name,file&$top=50")).value || []; } catch (e) { if (!/404/.test(e.message)) throw e; }
+    kids = kids.filter(k => k.file).sort((a, b) => a.name.localeCompare(b.name));
+    for (const k of kids) { try { st.items.push({ name: k.name, url: URL.createObjectURL(await graphFetchBlob(evPath(kind, id, k.name) + ":/content")) }); } catch (e) { console.warn("Evidence read:", e); } }
+  } catch (e) { st.err = e.message; }
+  st.busy = false; st.loaded = true;
+  const box = document.getElementById("evBox_" + kind); if (box && box.dataset.id === String(id)) box.outerHTML = evDetailHtml(kind, id, evBusy.canAdd);
+}
+// Detail screen block. Shows the saved images (click to enlarge); issuer / HR also get "Add image" and remove.
+function evDetailHtml(kind, id, canAdd) {
+  evBusy.id = id; evBusy.canAdd = !!canAdd; const st = evCache[kind + "-" + id];
+  if (!st) setTimeout(() => evLoad(kind, id), 0);
+  const items = st && st.items || [];
+  if (st && st.loaded && !items.length && !canAdd) return `<div id="evBox_${kind}" data-id="${escapeAttr(id)}"></div>`;
+  return `<div id="evBox_${kind}" data-id="${escapeAttr(id)}" style="margin:12px 0;"><div class="u-sh-4">Evidence images${items.length ? " (" + items.length + ")" : ""}</div>
+    ${!st || st.busy ? `<div class="u-small">Loading…</div>` : ""}${st && st.err ? `<div class="u-small" style="color:var(--red);">Could not load images: ${escapeHtml(st.err)}</div>` : ""}
+    <div>${items.map(it => `<div style="position:relative; display:inline-block; margin:0 8px 8px 0;"><img src="${it.url}" onclick="window.open('${it.url}', '_blank')" style="height:90px; border:1px solid var(--border); border-radius:6px; background:#fff; display:block; cursor:zoom-in;" />${canAdd ? `<span onclick="evDelete('${kind}', '${escapeAttr(id)}', '${escapeAttr(it.name)}')" title="Remove" style="position:absolute; top:-6px; right:-6px; background:var(--surface); border:1px solid var(--border); border-radius:50%; width:18px; height:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:11px;">✕</span>` : ""}</div>`).join("")}</div>
+    ${canAdd ? `<label class="btn btn-secondary btn-sm" style="cursor:pointer;">+ Add image<input type="file" accept="image/*" multiple style="display:none;" onchange="evUploadFiles('${kind}', '${escapeAttr(id)}', this.files); this.value=''" /></label> <span class="u-small">or paste a screenshot (Ctrl+V)</span>` : ""}</div>`;
+}
+async function evUploadFiles(kind, id, files) {
+  if (!hrFilesListId) { toast("The HR Files library was not found.", "error"); return; }
+  const key = kind + "-" + id, st = evCache[key] || (evCache[key] = { items: [], loaded: true });
+  let n = st.items.length, fail = 0;
+  for (const f of Array.from(files || [])) {
+    if (!f.type || !f.type.startsWith("image/")) continue;
+    if (n >= EV_MAX) { toast(`Up to ${EV_MAX} images per case.`, "error"); break; }
+    try { const blob = await evCompress(f); await evPut(kind, id, blob, ++n); } catch (e) { fail++; }
+  }
+  delete evCache[key]; if (fail) toast(`${fail} image(s) could not be saved.`, "error"); else toast("Image saved ✓", "success");
+  const box = document.getElementById("evBox_" + kind); if (box) { box.outerHTML = evDetailHtml(kind, id, true); }
+}
+async function evDelete(kind, id, name) {
+  if (!confirm("Remove this evidence image? This cannot be undone.")) return;
+  try { await graphFetch(evPath(kind, id, name), { method: "DELETE" }); delete evCache[kind + "-" + id]; const box = document.getElementById("evBox_" + kind); if (box) box.outerHTML = evDetailHtml(kind, id, true); toast("Removed", "success"); }
+  catch (e) { toast("Could not remove: " + e.message, "error"); }
+}
+
 async function createNteCase() {
   if (!canDraftNte()) return;
   const employeeId = document.getElementById("nteEmployeeId").value;
@@ -4430,6 +4534,7 @@ async function createNteCase() {
       requesterSignature: null, approverSignature: null, recipientSignature: null, closerSignature: null
     };
     nteCases.unshift(record);
+    await evUploadPending("NTE", created.id);
     setSyncing(false, true);
     toast("NTE draft saved ✓", "success");
     openNteDetailView(created.id);
@@ -4770,6 +4875,7 @@ function renderNteNewForm(box) {
       <div id="nteViolationOptions" style="display:none; position:absolute; z-index:10; background:var(--surface); border:1px solid var(--border); border-radius:8px; max-height:240px; overflow-y:auto; width:100%; margin-top:2px; box-shadow:0 4px 14px rgba(0,0,0,.25);"></div>
       <div id="nteSelectedViolations" style="margin-top:8px; display:flex; flex-direction:column; gap:6px;"></div>
     </div>
+    ${evPickerHtml("NTE")}
     <div class="modal-actions">
       <button class="btn btn-secondary" onclick="nteListOrClose()">Cancel</button>
       <button class="btn btn-primary" onclick="createNteCase()">Save as Draft</button>
@@ -4862,6 +4968,7 @@ function renderNteDetail(box) {
       <p style="white-space:pre-wrap; color:var(--text2); font-size:13px;">${escapeHtml(c.employeeResponse)}</p>
     </div>` : ""}
 
+    ${evDetailHtml("NTE", c.itemId, isDrafter || canApprove || canAccessHR || isPermissionAdmin)}
     ${actionPanel}
   `;
 
@@ -5169,6 +5276,7 @@ function openCoachingCases() {
   renderHRModal();
 }
 function openCoachingNewForm() {
+  evReset("COACHING");
   if (!canIssueCoaching()) return;
   hrView = { mode: "coachingNew" };
   renderHRModal();
@@ -5275,6 +5383,7 @@ async function createCoachingCase() {
       status: "Issued", acknowledgement: "", acknowledgedDate: null, declineReason: "", followUps: [], finalOutcome: "",
       closedBy: "", closedDate: null, issuerSignature: sigPayload, recipientSignature: null, closerSignature: null
     });
+    await evUploadPending("COACHING", created.id);
     setSyncing(false, true);
     toast("Coaching form issued ✓", "success");
     openCoachingDetail(created.id);
@@ -5601,6 +5710,7 @@ function renderCoachingNewForm(box) {
       <label>Supervisor Signature *</label>
       ${signaturePadHtml("coaSigIssuer")}
     </div>
+    ${evPickerHtml("COACHING")}
     <div class="modal-actions">
       <button class="btn btn-secondary" onclick="coachingListOrClose()">Cancel</button>
       <button class="btn btn-primary" onclick="createCoachingCase()">Issue to Employee</button>
@@ -5720,6 +5830,7 @@ function renderCoachingDetail(box) {
     </div>` : ""}
 
     ${coachingFollowUpsHtml(c, false)}
+    ${evDetailHtml("COACHING", c.itemId, canAccessHR || isPermissionAdmin || (c.issuedBy || "").toLowerCase() === ((currentAccount && currentAccount.username) || "").toLowerCase())}
     ${actionPanel}
   `;
   padToInit.forEach(initSignaturePad);
@@ -9224,6 +9335,7 @@ function openPipCases() {
 }
 function pipListOrClose() { if (canViewPipCaseLists()) openPipCases(); else closeHRModal(); }
 function openPipNewForm() {
+  evReset("PIP");
   if (!canIssuePip()) return;
   pipNewExpectationRows = [{ expectation: "", indicators: "", strategies: "" }];
   hrView = { mode: "pipNew" };
@@ -9323,6 +9435,7 @@ async function createPipCase() {
       status: "Issued", employeeSignature: null, employeeSignedDate: null, managerReviewNotes: "", managerSignature: null, managerReviewDate: null,
       outcome: "", clusterLeadNotes: "", clusterLeadSignature: null, clusterLeadReviewDate: null, closedBy: "", closedDate: null
     });
+    await evUploadPending("PIP", created.id);
     setSyncing(false, true);
     toast("PIP issued ✓", "success");
     openPipDetail(created.id);
@@ -9542,6 +9655,7 @@ function renderPipNewForm(box) {
       </div>`).join("")}
       ${pipNewExpectationRows.length < 5 ? `<button class="btn btn-secondary btn-sm" onclick="addPipExpectationRow()">&#65291; Add row</button>` : ""}
     </div>
+    ${evPickerHtml("PIP")}
     <div class="modal-actions">
       <button class="btn btn-secondary" onclick="pipListOrClose()">Cancel</button>
       <button class="btn btn-primary" onclick="createPipCase()">Issue PIP</button>
@@ -9636,6 +9750,7 @@ function renderPipDetail(box) {
       ${c.managerReviewNotes ? `<div class="u-mt-14"><div class="u-sh-4">Manager Review Notes</div><p style="white-space:pre-wrap; color:var(--text2);">${escapeHtml(c.managerReviewNotes)}</p></div>` : ""}
       ${c.clusterLeadNotes ? `<div style="margin-top:10px;"><div class="u-sh-4">Final Review Notes</div><p style="white-space:pre-wrap; color:var(--text2);">${escapeHtml(c.clusterLeadNotes)}</p></div>` : ""}
     </div>
+    ${evDetailHtml("PIP", c.itemId, canAccessHR || isPermissionAdmin || (c.issuedBy || "").toLowerCase() === ((currentAccount && currentAccount.username) || "").toLowerCase())}
     ${actionPanel}
   `;
   padToInit.forEach(initSignaturePad);
