@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-21-178";
+const BUILD_ID = "2026-12-21-179";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -4483,7 +4483,7 @@ function evDetailHtml(kind, id, canAdd) {
   if (st && st.loaded && !items.length && !canAdd) return `<div id="evBox_${kind}" data-id="${escapeAttr(id)}"></div>`;
   return `<div id="evBox_${kind}" data-id="${escapeAttr(id)}" style="margin:12px 0;"><div class="u-sh-4">Evidence images${items.length ? " (" + items.length + ")" : ""}</div>
     ${!st || st.busy ? `<div class="u-small">Loading…</div>` : ""}${st && st.err ? `<div class="u-small" style="color:var(--red);">Could not load images: ${escapeHtml(st.err)}</div>` : ""}
-    <div>${items.map(it => `<div style="position:relative; display:inline-block; margin:0 8px 8px 0;"><img src="${it.url}" onclick="window.open('${it.url}', '_blank')" style="height:90px; border:1px solid var(--border); border-radius:6px; background:#fff; display:block; cursor:zoom-in;" />${canAdd ? `<span onclick="evDelete('${kind}', '${escapeAttr(id)}', '${escapeAttr(it.name)}')" title="Remove" style="position:absolute; top:-6px; right:-6px; background:var(--surface); border:1px solid var(--border); border-radius:50%; width:18px; height:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:11px;">✕</span>` : ""}</div>`).join("")}</div>
+    <div>${items.map(it => `<div style="position:relative; display:inline-block; margin:0 8px 8px 0;"><img src="${it.url}" onclick="evOpen('${it.url}')" style="height:90px; border:1px solid var(--border); border-radius:6px; background:#fff; display:block; cursor:zoom-in;" />${canAdd ? `<span onclick="evDelete('${kind}', '${escapeAttr(id)}', '${escapeAttr(it.name)}')" title="Remove" style="position:absolute; top:-6px; right:-6px; background:var(--surface); border:1px solid var(--border); border-radius:50%; width:18px; height:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:11px;">✕</span>` : ""}</div>`).join("")}</div>
     ${canAdd ? `<label class="btn btn-secondary btn-sm" style="cursor:pointer;">+ Add image<input type="file" accept="image/*" multiple style="display:none;" onchange="evUploadFiles('${kind}', '${escapeAttr(id)}', this.files); this.value=''" /></label> <span class="u-small">or paste a screenshot (Ctrl+V)</span>` : ""}</div>`;
 }
 async function evUploadFiles(kind, id, files) {
@@ -4515,6 +4515,23 @@ async function evPdfSection(kind, id) {
     return `<h3 style="margin-top:24px;">Evidence (${urls.filter(Boolean).length})</h3>` + urls.filter(Boolean).map(u => `<div style="margin:8px 0; page-break-inside:avoid;"><img src="${u}" style="max-width:100%; max-height:420px; border:1px solid #e1e4ec;" /></div>`).join("");
   } catch (e) { console.warn("Evidence for PDF:", e); return ""; }
 }
+
+
+// Full-size viewer for evidence images: stays inside the app with a close button (✕), Esc, or a click outside the picture.
+function evOpen(url) {
+  evClose();
+  const o = document.createElement("div"); o.id = "evViewer";
+  o.style.cssText = "position:fixed; inset:0; z-index:100000; background:rgba(0,0,0,.82); display:flex; align-items:center; justify-content:center; padding:24px;";
+  o.onclick = e => { if (e.target === o) evClose(); };
+  o.innerHTML = `<img src="${url}" style="max-width:100%; max-height:100%; background:#fff; border-radius:6px; box-shadow:0 8px 40px rgba(0,0,0,.5);" />
+    <div style="position:absolute; top:14px; right:14px; display:flex; gap:8px;">
+      <a href="${url}" download="evidence.jpg" style="background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 12px; font-size:12px; text-decoration:none;">Download</a>
+      <button onclick="evClose()" style="background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 12px; font-size:14px; cursor:pointer;" title="Close (Esc)">✕</button>
+    </div>`;
+  document.body.appendChild(o);
+}
+function evClose() { const o = document.getElementById("evViewer"); if (o) o.remove(); }
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.getElementById("evViewer")) { e.stopPropagation(); evClose(); } }, true);
 
 async function createNteCase() {
   if (!canDraftNte()) return;
