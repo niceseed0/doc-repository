@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-21-181";
+const BUILD_ID = "2026-12-21-182";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -11546,6 +11546,7 @@ function renderQfBoard(box) {
         <span style="font-size:11px; color:var(--text3); white-space:nowrap;">due ${escapeHtml(qfDueYMD(year, q))}</span>
         <div class="u-grow">${qfBarHtml(r, started)}</div>
         <span style="font-size:12px; font-weight:600; color:${qfRateColor(r, started)}; white-space:nowrap;">${started ? `${r.done}/${r.total}` : "—"}</span>
+        ${canViewAllQuarterlyFeedback() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); qfExportRaw(${year}, ${q}, true)" title="Download the teams that have written at least one session so far (.xlsx)">⬇ Written teams</button><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); qfExportRaw(${year}, ${q})" title="Download every team, including empty ones (.xlsx)">⬇ All teams</button>` : ""}
         ${qfCloseControlHtml(year, q)}
       </div>
       ${open ? `<div style="padding:10px 12px; display:flex; flex-direction:column; gap:5px;">${rows || `<div class="u-cap-12">No eligible team members.</div>`}</div>` : ""}
