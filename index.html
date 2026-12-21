@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-18-176";
+const BUILD_ID = "2026-12-21-177";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -4504,6 +4504,18 @@ async function evDelete(kind, id, name) {
   catch (e) { toast("Could not remove: " + e.message, "error"); }
 }
 
+
+// Evidence section for the printable (PDF) versions: images are inlined as data URLs so the print window needs no sign-in.
+async function evPdfSection(kind, id) {
+  try {
+    const key = kind + "-" + id; if (!evCache[key]) await evLoad(kind, id);
+    for (let t = 0; evCache[key] && evCache[key].busy && t < 100; t++) await new Promise(r => setTimeout(r, 200));
+    const items = (evCache[key] && evCache[key].items) || []; if (!items.length) return "";
+    const urls = await Promise.all(items.map(async it => { const b = await (await fetch(it.url)).blob(); return new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(""); fr.readAsDataURL(b); }); }));
+    return `<h3 style="margin-top:24px;">Evidence (${urls.filter(Boolean).length})</h3>` + urls.filter(Boolean).map(u => `<div style="margin:8px 0; page-break-inside:avoid;"><img src="${u}" style="max-width:100%; max-height:420px; border:1px solid #e1e4ec;" /></div>`).join("");
+  } catch (e) { console.warn("Evidence for PDF:", e); return ""; }
+}
+
 async function createNteCase() {
   if (!canDraftNte()) return;
   const employeeId = document.getElementById("nteEmployeeId").value;
@@ -4979,9 +4991,12 @@ function renderNteDetail(box) {
 
 // Opens a clean, print-ready copy of the NTE in a new tab and triggers the browser's
 // print dialog — "Save as PDF" from there is how it gets archived outside the app.
-function downloadNteCasePdf(itemId) {
+async function downloadNteCasePdf(itemId) {
+  const win = window.open("", "_blank"); // opened first (inside the click) so the pop-up is not blocked while the images load
+  if (!win) { toast("Please allow pop-ups to download the PDF.", "error"); return; }
   const c = nteCases.find(x => x.itemId === itemId);
-  if (!c) return;
+  if (!c) { win.close(); return; }
+  const evHtml = await evPdfSection("NTE", itemId);
   const dueDateDisplay = c.responseDueDate ? dateOnly(c.responseDueDate) : "—";
   const violationsHtml = renderNteViolationBlock(c.violationCodes)
     .replace(/var\(--surface2\)/g, "#f1f3f9").replace(/var\(--border\)/g, "#e1e4ec")
@@ -5040,11 +5055,10 @@ function downloadNteCasePdf(itemId) {
     ${responseHtml}
     ${outcomeHtml}
     ${signaturesHtml}
+    ${evHtml}
     <script>window.onload = () => setTimeout(() => window.print(), 200);<\/script>
     </body></html>`;
 
-  const win = window.open("", "_blank");
-  if (!win) { toast("Please allow pop-ups to download the PDF.", "error"); return; }
   win.document.open();
   win.document.write(doc);
   win.document.close();
@@ -5860,9 +5874,12 @@ function renderCoachingAckForm(box) {
 }
 
 // Print-ready copy (new tab → browser "Save as PDF"), laid out like the paper form.
-function downloadCoachingPdf(itemId) {
+async function downloadCoachingPdf(itemId) {
+  const win = window.open("", "_blank"); // opened first (inside the click) so the pop-up is not blocked while the images load
+  if (!win) { toast("Please allow pop-ups to download the PDF.", "error"); return; }
   const c = coachingCases.find(x => x.itemId === itemId);
-  if (!c) return;
+  if (!c) { win.close(); return; }
+  const evHtml = await evPdfSection("COACHING", itemId);
   const declinedHtml = c.acknowledgement === "Declined" ? `<h3>Decline Reason</h3><p style="color:#8891a3;">${escapeHtml(dateOnly(c.acknowledgedDate))}</p><p style="white-space:pre-wrap;">${escapeHtml(c.declineReason)}</p>` : "";
   const resultHtml = c.status === "Closed" ? `<h3>Result</h3><p><strong>${escapeHtml(c.finalOutcome)}</strong></p><p style="color:#8891a3; font-size:12px;">Closed by ${escapeHtml(c.closedBy)} on ${escapeHtml(dateOnly(c.closedDate))}</p>` : "";
   const doc = `<!DOCTYPE html><html><head><meta charset="UTF-8" />
@@ -5901,10 +5918,9 @@ function downloadCoachingPdf(itemId) {
     ${c.followUps.length ? `<h3 style="margin-top:28px; font-size:15px;">Follow-Up Coaching</h3>` : ""}
     ${coachingFollowUpsHtml(c, true)}
     ${resultHtml}
+    ${evHtml}
     <script>window.onload = () => setTimeout(() => window.print(), 200);<\/script>
     </body></html>`;
-  const win = window.open("", "_blank");
-  if (!win) { toast("Please allow pop-ups to download the PDF.", "error"); return; }
   win.document.open();
   win.document.write(doc);
   win.document.close();
