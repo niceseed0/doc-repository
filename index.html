@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-21-177";
+const BUILD_ID = "2026-12-21-178";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -9678,6 +9678,63 @@ function renderPipNewForm(box) {
     </div>`;
 }
 
+async function downloadPipPdf(itemId) {
+  const win = window.open("", "_blank"); // opened first (inside the click) so the pop-up is not blocked while the images load
+  if (!win) { toast("Please allow pop-ups to download the PDF.", "error"); return; }
+  const c = pipCases.find(x => x.itemId === itemId);
+  if (!c) { win.close(); return; }
+  const evHtml = await evPdfSection("PIP", itemId);
+  const st = pipStatusLabel(c.status);
+  const doc = `<!DOCTYPE html><html><head><meta charset="UTF-8" />
+    <title>${escapeHtml(c.refNo)} — Performance Improvement Plan</title>
+    <style>
+      :root { --border:#e1e4ec; --surface:#fff; --surface2:#f4f5f9; --text2:#333; --text3:#8891a3; }
+      body { font-family: -apple-system, "Segoe UI", Arial, sans-serif; color: #1a1f2b; max-width: 760px; margin: 40px auto; line-height: 1.6; font-size: 13px; }
+      h1 { font-size: 18px; margin: 10px 0 2px; }
+      h3 { font-size: 13px; margin: 20px 0 4px; }
+      .addr { color: #525a6e; font-size: 11px; }
+      .meta { color: #8891a3; font-size: 12px; margin-bottom: 18px; }
+      .info { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; font-size: 12px; margin-bottom: 16px; border-top: 1px solid #e1e4ec; border-bottom: 1px solid #e1e4ec; padding: 10px 0; }
+      .info span, .u-muted, .u-muted-reg, .u-cap-12 { color: #8891a3; } .u-muted-reg { font-weight: 400; } .u-cap-12 { font-size: 12px; }
+      p { margin: 4px 0 10px; white-space: pre-wrap; } table { page-break-inside: auto; } tr { page-break-inside: avoid; }
+      @media print { body { margin: 0; } }
+    </style></head><body>
+    <img src="${COMPANY_LOGO_DATA_URL}" alt="Elite Global Sourcing" style="height:34px; width:auto; display:block; margin-bottom:6px;" />
+    <div class="addr">ELITE GLOBAL SOURCING PHIL. INC.<br>${COMPANY_ADDRESS_LINES.map(escapeHtml).join("<br>")}</div>
+    <h1>Performance Improvement Plan</h1>
+    <div class="meta">${escapeHtml(c.refNo)} · ${escapeHtml(st.text)}</div>
+    <div class="info">
+      <div><span>Employee:</span> ${escapeHtml(c.title)}</div>
+      <div><span>Position:</span> ${escapeHtml(c.position)}</div>
+      <div><span>Work Area:</span> ${escapeHtml(c.team)}</div>
+      <div><span>Issued by:</span> ${escapeHtml(c.issuedByName)}</div>
+      <div><span>PIP Ref No:</span> ${escapeHtml(c.refNo)}</div>
+      <div><span>Date Issued:</span> ${escapeHtml(dateOnly(c.issuedDate))}</div>
+    </div>
+    <h3>Performance Improvement Period</h3>
+    <p>${escapeHtml(dateOnly(c.periodStart))} to ${escapeHtml(dateOnly(c.periodEnd))}</p>
+    ${c.employeeResponsibilities ? `<h3>Employee Responsibilities</h3><p>${escapeHtml(c.employeeResponsibilities)}</p>` : ""}
+    ${c.managerResponsibilities ? `<h3>Manager Responsibilities</h3><p>${escapeHtml(c.managerResponsibilities)}</p>` : ""}
+    <h3>Performance Issues Being Addressed</h3>
+    <p>${escapeHtml(c.performanceIssues)}</p>
+    <h3>Performance Expectations and Assessment</h3>
+    ${pipExpectationsTableHtml(c.expectationsRows)}
+    ${c.managerReviewNotes ? `<h3>Manager Review Notes</h3><p>${escapeHtml(c.managerReviewNotes)}</p>` : ""}
+    ${c.clusterLeadNotes ? `<h3>Final Review Notes</h3><p>${escapeHtml(c.clusterLeadNotes)}</p>` : ""}
+    ${c.status === "Closed" ? `<h3>Outcome</h3><p><strong>${escapeHtml(c.outcome)}</strong></p><p style="color:#8891a3; font-size:12px;">Closed by ${escapeHtml(c.closedBy)} on ${escapeHtml(dateOnly(c.closedDate))}</p>` : ""}
+    <div style="display:flex; flex-wrap:wrap; gap:18px; margin-top:22px; padding-top:14px; border-top:1px solid #e1e4ec; page-break-inside:avoid;">
+      ${pipSignatureBlockHtml("Employee", c.employeeSignature, c.employeeSignedDate)}
+      ${pipSignatureBlockHtml("Manager — Review Date", c.managerSignature, c.managerReviewDate)}
+      ${pipSignatureBlockHtml("Cluster Lead — Review Date", c.clusterLeadSignature, c.clusterLeadReviewDate)}
+    </div>
+    ${evHtml}
+    <script>window.onload = () => setTimeout(() => window.print(), 200);<\/script>
+    </body></html>`;
+  win.document.open();
+  win.document.write(doc);
+  win.document.close();
+}
+
 function renderPipDetail(box) {
   box.style.width = "min(760px, 95vw)";
   const c = pipCases.find(x => x.itemId === hrView.caseId);
@@ -9735,7 +9792,10 @@ function renderPipDetail(box) {
         <h3 class="u-mb-2">Performance Improvement Plan — ${escapeHtml(c.title)}</h3>
         <div class="u-small">${escapeHtml(c.refNo)} · <span style="color:${st.color};">${escapeHtml(st.text)}</span></div>
       </div>
-      <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
+      <div style="display:flex; gap:6px; flex-shrink:0;">
+        <button class="btn btn-secondary" onclick="downloadPipPdf('${c.itemId}')" style="padding:4px 10px; font-size:12px;"><svg class='i ei'><use href='#i-file'/></svg> PDF</button>
+        <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
+      </div>
     </div>
 
     <div style="background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:16px 18px; margin-top:14px; font-size:13px; line-height:1.6;">
