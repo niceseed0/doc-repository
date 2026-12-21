@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-21-179";
+const BUILD_ID = "2026-12-21-180";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -20091,8 +20091,14 @@ function schedMgrRowsHtml() {
   return rows.map(({ e, sum, sh }) => `<div style="display:flex; align-items:center; gap:10px; padding:8px 4px; border-top:1px solid var(--border);">
     <div style="flex:1; min-width:0;"><div style="font-size:13px; font-weight:600;">${escapeHtml(e.name)}</div>
       <div class="u-t2-11">${escapeHtml(displayTeam(e))}${e.position ? " — " + escapeHtml(e.position) : ""}</div>${isPermissionAdmin && live.state === "ready" ? `<div onclick="noClockToggle('${escapeAttr(e.id)}')" style="font-size:11px; cursor:pointer; margin-top:1px; color:${empNoClock(e) ? "var(--yellow)" : "var(--text3)"};" title="Turn off to show this person from their working schedule only (no clock-in check, never “Not in yet”)">${empNoClock(e) ? "Schedule only (no clock-in) · change" : "Clock-in tracked · change"}</div>` : ""}</div>
-    <div style="text-align:right; max-width:50%;"><div style="font-size:12px; color:${sum || sh ? "var(--text2)" : "var(--yellow)"}; font-weight:${sum || sh ? 400 : 700};">${sum ? escapeHtml(sum) : sh ? "Schedule is in Shifts" : "No schedule"}</div>${schedTodayChipHtml(e)}</div>
+    <div style="text-align:right; max-width:50%;"><div style="font-size:12px; color:${sum || sh ? "var(--text2)" : "var(--yellow)"}; font-weight:${sum || sh ? 400 : 700};">${sum ? escapeHtml(sum) : sh ? "Schedule is in Shifts" : "No schedule"}</div>${schedTodayChipHtml(e)}${schedMgrOtHtml(e)}</div>
     <button class="btn ${sum ? "btn-secondary" : "btn-primary"} btn-sm" style="min-width:56px;" onclick="openMySchedule('${escapeAttr(e.id)}','manage')">${sum ? "Edit" : "Set"}</button></div>`).join("");
+}
+// OT in the next 7 days for one person (approved / waiting), shown in the schedule list.
+function schedMgrOtHtml(e) {
+  const t = toLocalYMD(new Date()); let out = "";
+  for (let i = 0; i < 7; i++) { const y = ymdAdd(t, i), l = otBadgeList(e.id, y); if (l.length) out += `<div style="font-size:11px; font-weight:700; color:${l.every(a => a.status === "Approved") ? "var(--green)" : "var(--yellow)"};">${i === 0 ? "Today" : new Date(y + "T00:00:00").toLocaleDateString("en-US", { weekday: "short" })}: ${l.map(a => "+OT " + escapeHtml(otShortTime(a.correctIn)) + "–" + escapeHtml(otShortTime(a.correctOut)) + (a.status === "Approved" ? "" : " (waiting)")).join(", ")}</div>`; }
+  return out;
 }
 function schedMgrSearch(v) { schedMgr.q = v; const el = document.getElementById("schedMgrRows"); if (el) el.innerHTML = schedMgrRowsHtml(); }
 function renderSchedManage(box) {
@@ -21900,6 +21906,12 @@ function mySchedEffective(me) {
   const c = mySchedShifts; if (c.state === "ready" && c.rec && c.mon === mySchedMonday()) return c.rec;
   return me ? schedMap.get(String(me.id)) : null;
 }
+// Overtime on schedule views: approved (green) or waiting for approval (yellow) OT of one person on one day, e.g. "+OT 5–6 PM".
+function otShortTime(hm) { return String(fmt12(hm)).replace(":00", ""); }
+function otBadgeList(empId, ymd) { return otRows().filter(a => String(a.empId) === String(empId) && a.date === ymd && (a.status === "Approved" || a.status === "Pending")); }
+function otBadgeHtml(empId, ymd, big) {
+  return otBadgeList(empId, ymd).map(a => { const ok = a.status === "Approved", c = ok ? "var(--green)" : "var(--yellow)"; return `<div title="Overtime ${escapeAttr(a.correctIn + "–" + a.correctOut)} · ${ok ? "approved" : "waiting for approval"}" style="margin-top:3px; font-size:${big ? 11.5 : 10}px; font-weight:700; color:${c}; line-height:1.25;">+OT ${escapeHtml(otShortTime(a.correctIn))}–${escapeHtml(otShortTime(a.correctOut))}${ok ? "" : " (waiting)"}</div>`; }).join("");
+}
 function mySchedWorkHtml(me) {
   if (!schedListId || !me) return `<div style="font-size:12.5px; color:var(--text3);">The schedule list is not set up yet.</div>`;
   const rec = mySchedEffective(me), fromSh = !!(rec && rec.fromShifts);
@@ -21926,7 +21938,7 @@ function mySchedWorkHtml(me) {
         : `<div style="font-size:11px; margin-top:2px; color:var(--text); line-height:1.3;">${escapeHtml(fmt12(x.s))}<br>${escapeHtml(fmt12(x.e))}</div><div style="font-size:10px; font-weight:700; color:${c}; margin-top:1px;">Adjusted</div>`;
     } else body = `<div style="font-size:11px; margin-top:2px; color:${w ? "var(--text)" : "var(--text3)"};">${w ? `${escapeHtml(fmt12(w.s))}<br>${escapeHtml(fmt12(w.e))}` : "Off"}</div>`;
     return `<div style="text-align:center; padding:6px 2px; min-width:0; border-radius:8px; border:${x ? 2 : 1}px solid ${border}; background:${bg};">
-      <div style="font-size:11px; color:var(--text2); font-weight:600;">${DOW_NAME[d].slice(0, 3)} <span style="color:var(--text3); font-weight:500;">${dayNo}</span></div>${body}</div>`;
+      <div style="font-size:11px; color:var(--text2); font-weight:600;">${DOW_NAME[d].slice(0, 3)} <span style="color:var(--text3); font-weight:500;">${dayNo}</span></div>${body}${otBadgeHtml(me.id, ymd)}</div>`;
   }).join("");
   const exc = fromSh ? "" : Object.keys(rec.exceptions || {}).filter(k => k >= todayYmd).sort().slice(0, 5)
     .map(k => { const x = rec.exceptions[k], c = excColor(x); return `<div style="font-size:13px; color:var(--text); display:flex; gap:8px; align-items:center; padding:2px 0;"><span style="width:7px; height:7px; border-radius:50%; background:${c}; flex:none;"></span><span style="color:var(--text2); min-width:84px;">${escapeHtml(mySchedMD(k))}</span><b style="color:${c};">${x.off ? escapeHtml(x.label || "Day off") : `Adjusted: ${escapeHtml(fmt12(x.s))} – ${escapeHtml(fmt12(x.e))}`}</b>${x.off && x.note ? `<span style="color:var(--text3); font-size:12px;">— ${escapeHtml(x.note)}</span>` : ""}</div>`; }).join("");
