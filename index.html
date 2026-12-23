@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-23-188";
+const BUILD_ID = "2026-12-23-190";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -19874,7 +19874,10 @@ async function attShRead(month, auto) {
       });
       shDet.cache[month] = { byEmp: by, at: new Date().toISOString(), people: sp.rows.length }; shDetSave();
       shDet.pub = "Sharing with employees…"; renderHRModal();
-      try { const u = await shsPublish(month, by, sp.rows); shDet.pub = `Shared with employees ✓ (${u.created} new, ${u.changed} changed, ${u.cleared} cleared${u.removed ? ", " + u.removed + " old removed" : ""})`; }
+      try { await loadAttAdjust(); } catch (e) {}
+      const sm = attAdj.find(a => a.type === "ShMeta" && a.kind === month), srv = sm && /"src":"server"/.test(sm.note || "") && Date.now() - Date.parse(sm.requestedAt) < 30 * 60000;
+      if (srv) { shDet.pub = "Employees already get Shifts data automatically (server run " + new Date(sm.requestedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ") — not overwritten."; }
+      else try { const u = await shsPublish(month, by, sp.rows); shDet.pub = `Shared with employees ✓ (${u.created} new, ${u.changed} changed, ${u.cleared} cleared${u.removed ? ", " + u.removed + " old removed" : ""})`; }
       catch (e) { shDet.pub = "✗ Could not share with employees: " + e.message; console.warn("Shifts snapshot:", e); }
     }
   } catch (e) { shDet.err = e.message; if (oldC && !shDet.cache[month]) shDet.cache[month] = oldC; }
@@ -20130,7 +20133,7 @@ function tmDays(empId, month) {
   const [from, to] = monthBounds(month), today = toLocalYMD(new Date()), upto = to < today ? to : today;
   const out = attMergedDays(empId, from, upto);
   attAdj.forEach(a => {
-    if (a.type !== "ShDay" || a.status !== "Active" || a.empId !== String(empId) || a.date.slice(0, 7) !== month || a.date > upto || out[a.date]) return;
+    if (a.type !== "ShDay" || a.status !== "Active" || a.empId !== String(empId) || a.date.slice(0, 7) !== month || a.date > upto || out[a.date] || shsPortalSkip(empId, a.date, a.kind)) return;
     if (a.kind === "absent") { out[a.date] = { k: "absent", r: "No clock-in in Shifts", src: "shifts" }; return; }
     const late = (hmToMin(a.correctIn) != null && hmToMin(a.shiftStart) != null) ? hmToMin(a.correctIn) - hmToMin(a.shiftStart) : 0;
     if (late > 0 && late <= SH_MAX_LATE) out[a.date] = { k: "late", m: late, in: a.correctIn || "", r: "From Shifts", src: "shifts" };
@@ -20167,8 +20170,8 @@ function renderTeamAtt(box) {
     .sort((a, b) => (b.s.flags.length > 0) - (a.s.flags.length > 0) || b.s.lates - a.s.lates || a.e.name.localeCompare(b.e.name));
   const watch = rows.filter(x => x.s.flags.length).length;
   const meta = attAdj.find(a => a.type === "ShMeta" && a.kind === month);
-  const snap = meta ? `<span style="color:var(--text3);">HR snapshot as of ${escapeHtml(new Date(meta.requestedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</span>`
-    : `<span style="color:var(--yellow); font-weight:600;">HR has not shared Shifts data for this month yet. Lates and absences from Shifts are missing.</span>`;
+  const snap = meta ? `<span style="color:var(--text3);">Shifts data as of ${escapeHtml(new Date(meta.requestedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</span>`
+    : `<span style="color:var(--yellow); font-weight:600;">Shifts data for this month has not been shared yet. Lates and absences from Shifts are missing.</span>`;
   const mb = m => `<button class="btn ${m === month ? "btn-primary" : "btn-secondary"} btn-sm" onclick="tmSet('month','${m}')">${m}</button>`;
   const chip = (t, c) => `<span style="font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:999px; color:${c}; border:1px solid ${c}; white-space:nowrap;">${t}</span>`;
   const num = (v, bad) => `<td style="text-align:right; padding:7px 6px; ${bad ? "color:var(--yellow); font-weight:700;" : ""}">${v}</td>`;
@@ -20955,7 +20958,7 @@ function refreshAttCheck() {
   if (el && activeTab === "Welcome" && !hrView) el.innerHTML = attCheckInnerHtml();
 }
 // The check reads Shifts live (Graph), but only when it runs: on page load, on "Check again", and when the tab is opened again after 3+ minutes.
-const attCheckAgainHtml = () => `<span class="u-small" style="margin-left:6px;">${attCheck.snapAt ? "HR snapshot " + new Date(attCheck.snapAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · " : attCheck.t0 ? "Checked " + new Date(attCheck.t0).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · " : ""}<a href="#" onclick="attCheckLoad(true); return false;" style="color:var(--accent);">Check again</a></span>`;
+const attCheckAgainHtml = () => `<span class="u-small" style="margin-left:6px;">${attCheck.snapAt ? "Shifts data as of " + new Date(attCheck.snapAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · " : attCheck.t0 ? "Checked " + new Date(attCheck.t0).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · " : ""}<a href="#" onclick="attCheckLoad(true); return false;" style="color:var(--accent);">Check again</a></span>`;
 document.addEventListener("visibilitychange", () => { const c = attCheck; if (document.visibilityState === "visible" && c && ["ready", "nodata", "error"].includes(c.state) && Date.now() - (c.t0 || 0) > 180000 && activeTab === "Welcome" && !hrView) attCheckLoad(true); });
 // While the Home page is open and today's time-in has not shown up yet, look again every 5 minutes (stops once it appears).
 setInterval(() => { const c = attCheck; if (document.visibilityState === "visible" && c && ["ready", "nodata"].includes(c.state) && !c.todayCard && !c.busy && Date.now() - (c.t0 || 0) > 290000 && activeTab === "Welcome" && !hrView && attCheckEnabled()) attCheckLoad(true); }, 60000);
@@ -21021,11 +21024,18 @@ async function shsPublish(month, by, rows) {
   if (meta) { await adjPatch(meta, mf); meta.requestedAt = now; } else await adjCreate({ Title: "SHMETA|" + month, Type: "ShMeta", EmployeeId: "", EmployeeName: "", WorkDate: month + "-01", ...mf });
   return { created, changed, cleared, removed };
 }
+// Shared Shifts rows come from Shifts alone; the portal knows more (HR records, Time Off, schedule leave, holidays), so those days are not asked about / counted.
+function shsPortalSkip(empId, ymd, kind) {
+  const pd = attMergedDays(empId, ymd, ymd)[ymd];
+  if (pd && (["leave", "sick", "holiday", "rest"].includes(pd.k) || pd.src === "log" || pd.src === "off" || pd.src === "sched")) return true;
+  if (kind === "absent") { const t = payDayType(schedMap.get(String(empId)) || null, ymd).t; if (t === "reg" || t === "spl") return true; }
+  return false;
+}
 // Employee side: items for the Home check, built from the shared rows (null when HR has not shared this month yet).
 function shsItemsFor(me, month, today) {
   const meta = attAdj.find(a => a.type === "ShMeta" && a.kind === month); if (!meta) return null;
   const items = [];
-  attAdj.filter(a => a.type === "ShDay" && a.empId === String(me.id) && a.date.slice(0, 7) === month && a.status === "Active" && a.date <= today).forEach(a => {
+  attAdj.filter(a => a.type === "ShDay" && a.empId === String(me.id) && a.date.slice(0, 7) === month && a.status === "Active" && a.date <= today && !shsPortalSkip(me.id, a.date, a.kind)).forEach(a => {
     const ss = a.shiftStart, inAt = a.correctIn;
     if (a.kind === "absent") { items.push({ date: a.date, kind: "absent", detail: `No clock-in · shift ${ss}${a.correctOut ? "–" + a.correctOut : ""}`, shiftStart: ss, shiftEnd: a.correctOut }); return; }
     const late = (hmToMin(inAt) != null && hmToMin(ss) != null) ? hmToMin(inAt) - hmToMin(ss) : 0;
@@ -21033,15 +21043,22 @@ function shsItemsFor(me, month, today) {
   });
   return { items: items.sort((x, y) => x.date.localeCompare(y.date)), at: meta.requestedAt };
 }
+const SHS_FRESH_H = 6; // shared Shifts data older than this (e.g. nobody read Shifts over the weekend) → the employee's own read is used instead
+// Last resort when the direct read finds nothing / fails: show the older shared data rather than nothing.
+function attCheckUseStale(c) {
+  if (!c.stale) return false;
+  c.items = c.stale.items; c.snapAt = c.stale.at; c.todayCard = false; c.diag.push("Direct read gave no result — showing the older shared data."); c.state = "ready"; return true;
+}
 async function attCheckLoad(force) {
   const c = attCheck; if (c.busy || (!force && c.state !== "idle") || !attCheckEnabled()) return;
   const me = myEmployeeRecord(), team = displayTeam(me), linked = shiftsMapGet()[team] || [];
-  c.busy = true; c.state = "loading"; c.msg = ""; c.diag = []; c.t0 = Date.now(); refreshAttCheck();
+  c.busy = true; c.state = "loading"; c.msg = ""; c.diag = []; c.stale = null; c.t0 = Date.now(); refreshAttCheck();
   try {
     if (attAdjLoading) await attAdjLoading;
     if (force) await loadAttAdjust(); // pick up HR's latest shared snapshot
     const sh0 = shsItemsFor(me, shYmd(new Date().toISOString()).slice(0, 7), shYmd(new Date().toISOString()));
-    if (sh0) { c.items = sh0.items; c.snapAt = sh0.at; c.todayCard = false; c.diag.push(`Shared snapshot from HR, as of ${new Date(sh0.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}: ${sh0.items.length} item(s) to review.`); c.state = "ready"; c.busy = false; refreshAttCheck(); return; }
+    if (sh0 && (Date.now() - Date.parse(sh0.at)) / 3600000 > SHS_FRESH_H) { c.stale = sh0; c.diag.push(`Shared data is from ${new Date(sh0.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} (older than ${SHS_FRESH_H} h) → reading Shifts directly.`); }
+    else if (sh0) { c.items = sh0.items; c.snapAt = sh0.at; c.todayCard = false; c.diag.push(`Shared snapshot from HR, as of ${new Date(sh0.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}: ${sh0.items.length} item(s) to review.`); c.state = "ready"; c.busy = false; refreshAttCheck(); return; }
     c.snapAt = "";
     const myId = (await graphFetch("/me?$select=id")).id;
     const today = shYmd(new Date().toISOString()), from = today.slice(0, 7) + "-01", yest = ymdAdd(today, -1);
@@ -21071,7 +21088,7 @@ async function attCheckLoad(force) {
     const firstCardNear = ms => cards.map(x => Date.parse(x.inAt)).filter(t => Math.abs(t - ms) <= 12 * 3600000).sort((a, b) => a - b)[0];
     c.todayCard = cards.some(x => shYmd(x.inAt) === today); // false = still waiting for today's time-in
     c.diag.push(`Read from Shifts (${linked.map(t => t.name).join(", ")}): ${shifts.length} shifts, ${cards.length} clock-ins, ${offs.length} time-off entries; period ${from} to ${yest}.`);
-    if (!cards.length) { c.items = []; c.state = "nodata"; c.busy = false; refreshAttCheck(); return; } // no punches at all: do not guess
+    if (!cards.length) { if (!attCheckUseStale(c)) { c.items = []; c.state = "nodata"; } c.busy = false; refreshAttCheck(); return; } // no punches at all: do not guess
     c.diag.push(workShifts.length ? "Start times taken from: Shifts schedule." : "Start times taken from: portal schedule (no work shifts found in Shifts for you this month).");
     if (workShifts.length) {
       workShifts.forEach(sh => {
@@ -21095,7 +21112,7 @@ async function attCheckLoad(force) {
       }
     } else {
       const sched = schedMap.get(String(me.id));
-      if (!sched) { c.items = []; c.state = "nodata"; c.busy = false; refreshAttCheck(); return; }
+      if (!sched) { if (!attCheckUseStale(c)) { c.items = []; c.state = "nodata"; } c.busy = false; refreshAttCheck(); return; }
       for (let d = from; d <= today; d = ymdAdd(d, 1)) {
         const w = schedWindow(sched, d); if (!w || offDays.has(d) || portalOff(d)) continue;
         const dayCards = cards.map(x => Date.parse(x.inAt)).filter(t => shYmd(new Date(t).toISOString()) === d).sort((a, b) => a - b);
@@ -21106,7 +21123,7 @@ async function attCheckLoad(force) {
       }
     }
     c.items = items.sort((a, b) => a.date.localeCompare(b.date)); c.state = "ready";
-  } catch (e) { c.state = "error"; c.msg = e.message; console.warn("Attendance check:", e); }
+  } catch (e) { if (!attCheckUseStale(c)) { c.state = "error"; c.msg = e.message; } console.warn("Attendance check:", e); }
   c.busy = false; refreshAttCheck();
 }
 function attCheckPending() {
@@ -21231,7 +21248,7 @@ function attCheckInnerHtml() {
   const kindStyle = k => k === "absent" ? "color:var(--red, #ef4444);" : "color:var(--yellow);";
   const btn = "font-size:12px;";
   let h = hrCard;
-  if (attCheckEnabled() && c.state === "loading") h += `<div class="u-small" style="padding:6px 2px;">Checking your attendance in Shifts…</div>`;
+  if (attCheckEnabled() && c.state === "loading") h += `<div class="u-small" style="padding:6px 2px;">Checking your attendance in Shifts…${c.stale ? " The shared data is older than " + SHS_FRESH_H + " hours, so Shifts is read directly. This can take a few minutes the first time." : ""}${c.msg ? "<div style=\"margin-top:2px;\">" + escapeHtml(c.msg) + "</div>" : ""}</div>`;
   if (attCheckEnabled() && c.state === "error") h += `<div class="u-small" style="padding:6px 2px;">Attendance check couldn't read your Shifts data (${escapeHtml(c.msg)}).</div>`;
   if (attCheckEnabled() && c.state === "nodata") h += `<div class="u-small" style="padding:6px 2px;">Attendance check: no clock-in records found for you this month, so there is nothing to check.${attCheckAgainHtml()}</div><details class="u-small" style="padding:0 2px 6px;"><summary style="cursor:pointer;">Details (send this to HR if a clock-in is missing)</summary><div style="margin-top:4px;">${(c.diag || []).map(escapeHtml).join("<br>")}</div></details>`;
   if (attCheckEnabled() && c.state === "ready" && !pend.length) h += `<div class="u-small" style="padding:6px 2px;">Attendance check: nothing to review this month ✓${attCheckAgainHtml()}</div><details class="u-small" style="padding:0 2px 6px;"><summary style="cursor:pointer;">How this was checked</summary><div style="margin-top:4px; line-height:1.5;">${c.diag.map(escapeHtml).join("<br>")}<br>Note: only Shifts clock-ins are checked here, not records from other sources.</div></details>`;
