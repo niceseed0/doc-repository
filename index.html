@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-23-183";
+const BUILD_ID = "2026-12-23-184";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -20877,6 +20877,8 @@ function refreshAttCheck() {
 // The check reads Shifts live (Graph), but only when it runs: on page load, on "Check again", and when the tab is opened again after 3+ minutes.
 const attCheckAgainHtml = () => `<span class="u-small" style="margin-left:6px;">${attCheck.t0 ? "Checked " + new Date(attCheck.t0).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · " : ""}<a href="#" onclick="attCheckLoad(true); return false;" style="color:var(--accent);">Check again</a></span>`;
 document.addEventListener("visibilitychange", () => { const c = attCheck; if (document.visibilityState === "visible" && c && ["ready", "nodata", "error"].includes(c.state) && Date.now() - (c.t0 || 0) > 180000 && activeTab === "Welcome" && !hrView) attCheckLoad(true); });
+// While the Home page is open and today's time-in has not shown up yet, look again every 5 minutes (stops once it appears).
+setInterval(() => { const c = attCheck; if (document.visibilityState === "visible" && c && ["ready", "nodata"].includes(c.state) && !c.todayCard && !c.busy && Date.now() - (c.t0 || 0) > 290000 && activeTab === "Welcome" && !hrView && attCheckEnabled()) attCheckLoad(true); }, 60000);
 function attCheckEnabled() {
   const me = myEmployeeRecord(); if (!me || !attAdjListId) return false;
   const team = displayTeam(me);
@@ -20911,6 +20913,7 @@ async function attCheckLoad(force) {
     const pDays = attMergedDays(me.id, from, today), portalOff = d => pDays[d] && ["sick", "leave", "holiday", "rest"].includes(pDays[d].k);
     const items = [], now = Date.now(), workShifts = shifts.filter(x => !shIsRestName(x.label)).sort((a, b) => a.start.localeCompare(b.start));
     const firstCardNear = ms => cards.map(x => Date.parse(x.inAt)).filter(t => Math.abs(t - ms) <= 12 * 3600000).sort((a, b) => a - b)[0];
+    c.todayCard = cards.some(x => shYmd(x.inAt) === today); // false = still waiting for today's time-in
     c.diag.push(`Read from Shifts (${linked.map(t => t.name).join(", ")}): ${shifts.length} shifts, ${cards.length} clock-ins, ${offs.length} time-off entries; period ${from} to ${yest}.`);
     if (!cards.length) { c.items = []; c.state = "nodata"; c.busy = false; refreshAttCheck(); return; } // no punches at all: do not guess
     c.diag.push(workShifts.length ? "Start times taken from: Shifts schedule." : "Start times taken from: portal schedule (no work shifts found in Shifts for you this month).");
