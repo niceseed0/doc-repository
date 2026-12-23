@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-23-184";
+const BUILD_ID = "2026-12-23-185";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -20902,6 +20902,7 @@ async function attCheckLoad(force) {
           shiftsGetAll(`/teams/${t.id}/schedule/timeCards`, 80, `clockInEvent/dateTime ge ${fLo} and clockInEvent/dateTime lt ${fHi}`),
           shiftsGetAll(`/teams/${t.id}/schedule/timesOff`, 60, `sharedTimeOff/startDateTime ge ${fLo} and sharedTimeOff/startDateTime lt ${fHi}`)
         ]);
+        c.diag.push(`${t.name}: ${a.items.length} shifts / ${b.items.length} clock-ins / ${d.items.length} time-off read for the whole team${b.capped || a.capped ? " (capped)" : ""}; ${b.items.filter(x => x.userId === myId).length} clock-ins are yours${b.items.length ? "; first clock-in userIds: " + b.items.slice(0, 3).map(x => String(x.userId).slice(0, 8)).join(", ") + " (you: " + String(myId).slice(0, 8) + ")" : ""}`);
         a.items.forEach(x => { const sh = x.sharedShift; if (x.userId === myId && sh && sh.startDateTime && inWin(sh.startDateTime)) shifts.push({ start: sh.startDateTime, end: sh.endDateTime || "", label: sh.displayName || sh.notes || "" }); });
         b.items.forEach(x => { if (x.userId === myId && x.clockInEvent && x.clockInEvent.dateTime && inWin(x.clockInEvent.dateTime)) cards.push({ inAt: x.clockInEvent.dateTime }); });
         d.items.forEach(x => { const o = x.sharedTimeOff; if (x.userId === myId && o && o.startDateTime && inWin(o.startDateTime)) offs.push({ start: o.startDateTime, end: o.endDateTime }); });
@@ -21077,7 +21078,7 @@ function attCheckInnerHtml() {
   let h = hrCard;
   if (attCheckEnabled() && c.state === "loading") h += `<div class="u-small" style="padding:6px 2px;">Checking your attendance in Shifts…</div>`;
   if (attCheckEnabled() && c.state === "error") h += `<div class="u-small" style="padding:6px 2px;">Attendance check couldn't read your Shifts data (${escapeHtml(c.msg)}).</div>`;
-  if (attCheckEnabled() && c.state === "nodata") h += `<div class="u-small" style="padding:6px 2px;">Attendance check: no clock-in records found for you this month, so there is nothing to check.${attCheckAgainHtml()}</div>`;
+  if (attCheckEnabled() && c.state === "nodata") h += `<div class="u-small" style="padding:6px 2px;">Attendance check: no clock-in records found for you this month, so there is nothing to check.${attCheckAgainHtml()}</div><details class="u-small" style="padding:0 2px 6px;"><summary style="cursor:pointer;">Details (send this to HR if a clock-in is missing)</summary><div style="margin-top:4px;">${(c.diag || []).map(escapeHtml).join("<br>")}</div></details>`;
   if (attCheckEnabled() && c.state === "ready" && !pend.length) h += `<div class="u-small" style="padding:6px 2px;">Attendance check: nothing to review this month ✓${attCheckAgainHtml()}</div><details class="u-small" style="padding:0 2px 6px;"><summary style="cursor:pointer;">How this was checked</summary><div style="margin-top:4px; line-height:1.5;">${c.diag.map(escapeHtml).join("<br>")}<br>Note: only Shifts clock-ins are checked here, not records from other sources.</div></details>`;
   if (pend.length) {
     h += `<div class="welcome-card" style="border-color:var(--yellow);"><div class="welcome-card-header"><h2>Check your attendance</h2><span class="u-small">${pend.length} item${pend.length === 1 ? "" : "s"} this month${attCheckAgainHtml()}</span></div>
