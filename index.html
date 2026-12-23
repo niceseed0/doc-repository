@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-23-185";
+const BUILD_ID = "2026-12-23-186";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -20884,6 +20884,36 @@ function attCheckEnabled() {
   const team = displayTeam(me);
   return !!shiftsNotifyGet()[team] && (shiftsMapGet()[team] || []).length > 0;
 }
+// Employee-side read of one Shifts collection for a date window. Graph refuses the date filter for ordinary members, and then returns the
+// whole team history oldest-first (a big team has tens of thousands of rows). So: try the filter; if refused, page through once and
+// remember the link of the last page that was still older than the window, and start from there next time.
+async function shiftsGetRecent(path, filter, lo, key, dateOf, progress) {
+  const inRange = x => { const d = dateOf(x); return d && d >= lo; };
+  try {
+    let r = await shiftsGet(path + "?$top=100&$filter=" + encodeURIComponent(filter)), out = (r.value || []).slice(), url = r["@odata.nextLink"], n = 1;
+    while (url && n < 60) { r = await shiftsGet(url); out = out.concat(r.value || []); url = r["@odata.nextLink"]; n++; }
+    return { items: out, capped: !!url, filtered: true };
+  } catch (e) { /* filter refused — read page by page */ }
+  let store = {}; try { store = JSON.parse(localStorage.getItem("shResume1") || "{}"); } catch (e) {}
+  const save = () => { try { localStorage.setItem("shResume1", JSON.stringify(store)); } catch (e) {} };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const resume = attempt === 0 && store[key] && store[key].url;
+    let url = resume || path + "?$top=100", pages = 0; const out = [];
+    try {
+      while (url && pages < 900) {
+        const r = await shiftsGet(url); pages++;
+        const vals = r.value || [], next = r["@odata.nextLink"] || "";
+        vals.forEach(x => { if (inRange(x)) out.push(x); });
+        const lastD = vals.length ? dateOf(vals[vals.length - 1]) : "";
+        if (next && lastD && lastD < lo) { store[key] = { url: next, at: Date.now() }; }
+        if (progress && pages % 10 === 0) progress(pages);
+        url = next;
+      }
+      save(); return { items: out, capped: !!url, filtered: false };
+    } catch (e) { if (resume) { delete store[key]; save(); continue; } throw e; }
+  }
+  return { items: [], capped: false, filtered: false };
+}
 async function attCheckLoad(force) {
   const c = attCheck; if (c.busy || (!force && c.state !== "idle") || !attCheckEnabled()) return;
   const me = myEmployeeRecord(), team = displayTeam(me), linked = shiftsMapGet()[team] || [];
@@ -20897,10 +20927,12 @@ async function attCheckLoad(force) {
     const shifts = [], cards = [], offs = [], errs = [];
     for (const t of linked) {
       try {
+        const prog = n => { c.msg = "Reading Shifts… " + (n * 100) + " rows (first time takes longer)"; const el = document.getElementById("attCheckBox"); if (el && activeTab === "Welcome" && !hrView) el.innerHTML = attCheckInnerHtml(); };
+        const lo0 = ymdAdd(from, -1), key = t.id + "|" + from.slice(0, 7);
         const [a, b, d] = await Promise.all([
-          shiftsGetAll(`/teams/${t.id}/schedule/shifts`, 80, `sharedShift/startDateTime ge ${fLo} and sharedShift/startDateTime lt ${fHi}`),
-          shiftsGetAll(`/teams/${t.id}/schedule/timeCards`, 80, `clockInEvent/dateTime ge ${fLo} and clockInEvent/dateTime lt ${fHi}`),
-          shiftsGetAll(`/teams/${t.id}/schedule/timesOff`, 60, `sharedTimeOff/startDateTime ge ${fLo} and sharedTimeOff/startDateTime lt ${fHi}`)
+          shiftsGetRecent(`/teams/${t.id}/schedule/shifts`, `sharedShift/startDateTime ge ${fLo} and sharedShift/startDateTime lt ${fHi}`, lo0, "S" + key, x => (x.sharedShift && x.sharedShift.startDateTime || "").slice(0, 10)),
+          shiftsGetRecent(`/teams/${t.id}/schedule/timeCards`, `clockInEvent/dateTime ge ${fLo} and clockInEvent/dateTime lt ${fHi}`, lo0, "C" + key, x => (x.clockInEvent && x.clockInEvent.dateTime || "").slice(0, 10), prog),
+          shiftsGetRecent(`/teams/${t.id}/schedule/timesOff`, `sharedTimeOff/startDateTime ge ${fLo} and sharedTimeOff/startDateTime lt ${fHi}`, lo0, "T" + key, x => (x.sharedTimeOff && x.sharedTimeOff.startDateTime || "").slice(0, 10))
         ]);
         c.diag.push(`${t.name}: ${a.items.length} shifts / ${b.items.length} clock-ins / ${d.items.length} time-off read for the whole team${b.capped || a.capped ? " (capped)" : ""}; ${b.items.filter(x => x.userId === myId).length} clock-ins are yours${b.items.length ? "; first clock-in userIds: " + b.items.slice(0, 3).map(x => String(x.userId).slice(0, 8)).join(", ") + " (you: " + String(myId).slice(0, 8) + ")" : ""}`);
         a.items.forEach(x => { const sh = x.sharedShift; if (x.userId === myId && sh && sh.startDateTime && inWin(sh.startDateTime)) shifts.push({ start: sh.startDateTime, end: sh.endDateTime || "", label: sh.displayName || sh.notes || "" }); });
