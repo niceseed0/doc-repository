@@ -1153,7 +1153,7 @@
 // Bump this string every time you deploy a change (any value works — a date, a counter, etc.).
 // The app uses it to detect when someone's browser is still running a cached old version and
 // nudge them to refresh, instead of silently behaving differently from what you just deployed.
-const BUILD_ID = "2026-12-23-187";
+const BUILD_ID = "2026-12-23-188";
 try { const _bl = document.getElementById("appBuildLabel"); if (_bl) _bl.textContent = "Build " + BUILD_ID; } catch (e) { /* label only */ }
 
 const CONFIG = {
@@ -16396,6 +16396,7 @@ function renderHRModal() {
   if (hrView.mode === "statusList") { renderStatusList(box); return; }
   if (hrView.mode === "mySchedule") { renderScheduleEditor(box); return; }
   if (hrView.mode === "schedManage") { renderSchedManage(box); return; }
+  if (hrView.mode === "teamAtt") { renderTeamAtt(box); return; }
   if (hrView.mode === "nteBulk") { renderNteBulk(box); return; }
   if (hrView.mode === "attendance") { renderAttendance(box); return; }
   if (hrView.mode === "evaluation") { renderEvaluation(box); return; }
@@ -20120,6 +20121,79 @@ function renderSchedManage(box) {
     <input type="search" placeholder="Search name or team" value="${escapeAttr(schedMgr.q)}" oninput="schedMgrSearch(this.value)" style="width:100%; box-sizing:border-box; margin:8px 0; padding:7px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-size:13px;" />
     <div id="schedMgrRows" style="max-height:60vh; overflow-y:auto;">${schedMgrRowsHtml()}</div>`;
 }
+// ── Team attendance (view only, for managers): you + your team, this month / last month ─────────────────
+// Built from the portal records plus the Shifts snapshot HR shares (ShDay rows). "Watch" = a person worth a talk before it grows.
+const TM_WATCH = { lates: 7, absent: 1, minutes: 70 }; // Watch when lates >= 7, OR absences >= 1, OR late minutes > 70
+let tmAtt = { month: "", q: "", open: "", busy: false };
+function tmMonths() { const cur = toLocalYMD(new Date()).slice(0, 7); return [cur, ymdAdd(cur + "-01", -1).slice(0, 7)]; }
+function tmDays(empId, month) {
+  const [from, to] = monthBounds(month), today = toLocalYMD(new Date()), upto = to < today ? to : today;
+  const out = attMergedDays(empId, from, upto);
+  attAdj.forEach(a => {
+    if (a.type !== "ShDay" || a.status !== "Active" || a.empId !== String(empId) || a.date.slice(0, 7) !== month || a.date > upto || out[a.date]) return;
+    if (a.kind === "absent") { out[a.date] = { k: "absent", r: "No clock-in in Shifts", src: "shifts" }; return; }
+    const late = (hmToMin(a.correctIn) != null && hmToMin(a.shiftStart) != null) ? hmToMin(a.correctIn) - hmToMin(a.shiftStart) : 0;
+    if (late > 0 && late <= SH_MAX_LATE) out[a.date] = { k: "late", m: late, in: a.correctIn || "", r: "From Shifts", src: "shifts" };
+  });
+  return out;
+}
+function tmStats(empId, month) {
+  const days = tmDays(empId, month), st = { lates: 0, mins: 0, absent: 0, unc: 0, list: [] };
+  Object.keys(days).sort().forEach(y => {
+    const d = days[y], rev = attRevStatus(empId, y, d);
+    if (d.k === "late" && (d.m || 0) > 0) { st.lates++; st.mins += d.m; st.list.push({ y, d, rev }); }
+    else if (d.k === "absent") { st.absent++; st.list.push({ y, d, rev }); }
+    else return;
+    if (rev === "unconfirmed") st.unc++;
+  });
+  st.flags = []; if (st.lates >= TM_WATCH.lates) st.flags.push(st.lates + " lates"); if (st.absent >= TM_WATCH.absent) st.flags.push(st.absent + " absent"); if (st.mins > TM_WATCH.minutes) st.flags.push(st.mins + " min late");
+  return st;
+}
+async function openTeamAtt() {
+  const me = myEmployeeRecord(); if (!me || !schedManageScope().length) { toast("You have no team to show.", "error"); return; }
+  tmAtt = { month: tmMonths()[0], q: "", open: "", busy: true };
+  hrView = { mode: "teamAtt" }; document.getElementById("hrModal").classList.add("open"); renderHRModal();
+  try { if (attAdjLoading) await attAdjLoading; await loadAttAdjust(); } catch (e) {}
+  tmAtt.busy = false; if (hrView && hrView.mode === "teamAtt") renderHRModal();
+}
+function tmSet(k, v) { tmAtt[k] = v; if (k === "month") tmAtt.open = ""; renderHRModal(); }
+async function tmRefresh() { tmAtt.busy = true; renderHRModal(); try { await loadAttAdjust(); await loadAttendanceLog(); } catch (e) {} tmAtt.busy = false; if (hrView && hrView.mode === "teamAtt") renderHRModal(); }
+function tmToggle(id) { tmAtt.open = tmAtt.open === id ? "" : id; renderHRModal(); }
+function renderTeamAtt(box) {
+  box.style.width = "min(720px, 96vw)";
+  const me = myEmployeeRecord(), month = tmAtt.month, q = tmAtt.q.trim().toLowerCase();
+  const people = [me].concat(schedManageScope()).filter(Boolean);
+  const rows = people.map(e => ({ e, s: tmStats(e.id, month) })).filter(x => !q || (x.e.name + " " + displayTeam(x.e)).toLowerCase().includes(q))
+    .sort((a, b) => (b.s.flags.length > 0) - (a.s.flags.length > 0) || b.s.lates - a.s.lates || a.e.name.localeCompare(b.e.name));
+  const watch = rows.filter(x => x.s.flags.length).length;
+  const meta = attAdj.find(a => a.type === "ShMeta" && a.kind === month);
+  const snap = meta ? `<span style="color:var(--text3);">HR snapshot as of ${escapeHtml(new Date(meta.requestedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</span>`
+    : `<span style="color:var(--yellow); font-weight:600;">HR has not shared Shifts data for this month yet. Lates and absences from Shifts are missing.</span>`;
+  const mb = m => `<button class="btn ${m === month ? "btn-primary" : "btn-secondary"} btn-sm" onclick="tmSet('month','${m}')">${m}</button>`;
+  const chip = (t, c) => `<span style="font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:999px; color:${c}; border:1px solid ${c}; white-space:nowrap;">${t}</span>`;
+  const num = (v, bad) => `<td style="text-align:right; padding:7px 6px; ${bad ? "color:var(--yellow); font-weight:700;" : ""}">${v}</td>`;
+  const body = rows.map(({ e, s }) => {
+    const w = s.flags.length > 0, open = tmAtt.open === String(e.id);
+    const det = open ? `<tr><td colspan="6" style="padding:4px 6px 10px 18px; background:var(--surface);">${s.list.length ? s.list.map(x => `<div style="display:flex; gap:8px; align-items:center; font-size:12px; padding:3px 0;"><span style="min-width:62px;">${escapeHtml(adjDateLabel(x.y))}</span><span style="min-width:150px;">${x.d.k === "absent" ? "Absent" : "Late " + x.d.m + " min" + (x.d.in ? " · in " + escapeHtml(x.d.in) : "")}</span>${attRevChip(x.rev)}</div>`).join("") : `<div style="font-size:12px; color:var(--text3);">No lates or absences.</div>`}</td></tr>` : "";
+    return `<tr onclick="tmToggle('${escapeAttr(String(e.id))}')" style="cursor:pointer; border-top:1px solid var(--border);">
+      <td style="padding:7px 0;"><div style="font-weight:600;">${escapeHtml(e.name)}${String(e.id) === String(me.id) ? " <span style='font-weight:400; color:var(--text3);'>(you)</span>" : ""}</div><div class="u-t2-11">${escapeHtml(displayTeam(e))}</div></td>
+      ${num(s.lates, s.lates >= TM_WATCH.lates)}${num(s.mins, s.mins > TM_WATCH.minutes)}${num(s.absent, s.absent >= TM_WATCH.absent)}${num(s.unc, 0)}
+      <td style="padding:7px 0 7px 10px;">${w ? chip("Watch", "var(--yellow)") + `<div class="u-t2-11" style="margin-top:2px;">${escapeHtml(s.flags.join(" · "))}</div>` : ""}</td></tr>${det}`;
+  }).join("");
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
+      <div><h3 class="u-mb-2">Team attendance</h3><div class="u-small">You and your team · view only. ${snap}</div></div>
+      <button class="btn btn-secondary u-pad-4-10" onclick="closeHRModal()">✕</button>
+    </div>
+    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:8px 0;">${tmMonths().map(mb).join("")}
+      <button class="btn btn-secondary btn-sm" onclick="tmRefresh()" ${tmAtt.busy ? "disabled" : ""}>${tmAtt.busy ? "Loading…" : "Refresh"}</button>
+      <span style="font-size:12px; color:var(--text2); margin-left:auto;">${rows.length} people · <b style="color:${watch ? "var(--yellow)" : "inherit"};">${watch} Watch</b></span></div>
+    <input type="search" placeholder="Search name or team" value="${escapeAttr(tmAtt.q)}" oninput="tmAtt.q=this.value; renderHRModal();" style="width:100%; box-sizing:border-box; margin:0 0 8px; padding:7px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-size:13px;" />
+    <div style="max-height:56vh; overflow-y:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">
+      <tr style="font-size:11.5px; color:var(--text3);"><td>Name</td><td style="text-align:right; padding:0 6px;">Late</td><td style="text-align:right; padding:0 6px;">Late min</td><td style="text-align:right; padding:0 6px;">Absent</td><td style="text-align:right; padding:0 6px;">Unconf.</td><td style="padding-left:10px;">Flag</td></tr>
+      ${body || `<tr><td colspan="6" style="padding:12px 0; color:var(--text3);">No one found.</td></tr>`}</table></div>
+    <div class="u-small" style="margin-top:8px;">Watch = ${TM_WATCH.lates}+ lates, or ${TM_WATCH.absent}+ absence, or more than ${TM_WATCH.minutes} late minutes this month. “Unconf.” = the employee has not yet confirmed it on their Home page, so check with them before any warning. Click a name for the dates.</div>`;
+}
 function openMySchedule(empId, from) {
   const me = myEmployeeRecord();
   const target = empId ? employees.find(e => String(e.id) === String(empId)) : me;
@@ -22104,9 +22178,10 @@ function mySchedInnerHtml() {
   const me = myEmployeeRecord(), wk = mySchedWeekHtml();
   const editBtn = schedListId && me ? `<button class="btn btn-secondary btn-sm" onclick="openMySchedule()" title="Set your working days and hours">&#9998; Edit schedule</button>` : "";
   const teamBtn = schedListId && me && schedManageScope().length ? `<button class="btn btn-secondary btn-sm" onclick="openSchedManage()" title="Set or change schedules for ${(canAccessHR || isPermissionAdmin || isHomeLeadership()) ? "employees" : "your team"}"><svg class='i ei'><use href='#i-users'/></svg> ${(canAccessHR || isPermissionAdmin || isHomeLeadership()) ? "Everyone's schedules" : "Team schedules"}</button>` : "";
+  const teamAttBtn = attAdjListId && me && !(canAccessHR || isPermissionAdmin) && schedManageScope().length ? `<button class="btn btn-secondary btn-sm" onclick="openTeamAtt()" title="Lates and absences of you and your team (view only)"><svg class='i ei'><use href='#i-chart'/></svg> Team attendance</button>` : "";
   const attBtn = (attListId || timeOffListId) && (canAccessHR || isPermissionAdmin) ? `<button class="btn btn-secondary btn-sm" onclick="openAttendance()" title="Record and review late / absent / leave / sick"><svg class='i ei'><use href='#i-chart'/></svg> Attendance</button>` : "";
   const addBtn = peListId ? `<button class="btn btn-secondary btn-sm" onclick="openPeForm(null)" title="Add to my calendar">+ Add</button>` : "";
-  return `<div class="welcome-card-header"><h2>My Schedule</h2><div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${editBtn}${teamBtn}${attBtn}</div></div>
+  return `<div class="welcome-card-header"><h2>My Schedule</h2><div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${editBtn}${teamBtn}${teamAttBtn}${attBtn}</div></div>
     <div style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">
       ${mySchedSection("<svg class='i ei'><use href='#i-cal'/></svg>", "Work Hours", mySchedWorkHtml(me))}
       ${mySchedSection("<svg class='i ei'><use href='#i-plane'/></svg>", "Leave & Time Off", mySchedLeaveHtml(me))}
